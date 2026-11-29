@@ -2,6 +2,24 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.1 - 2026-11-29
+
+Workbench UI/UX polish release introducing a full-bleed viewport with floating compare window, 2D/3D anti-occlusion annotation layout, macOS topbar integration, a minimalist export/history modal, and a unified review tasks panel.
+
+### Added & Changed
+- **Full-Bleed Viewport & Floating Compare Window (`FloatingCompareWindow`)**:
+  - Upgraded the central 3D/2D canvas to a full-bleed workspace layout with a draggable floating comparison window (`FloatingCompareWindow`) for side-by-side model and engineering drawing inspection without splitting away main canvas area.
+- **2D/3D Anti-Occlusion Annotation Layout (`drawingAnnotationLayout` / `Gdt3dOverlayLayer`)**:
+  - Added deterministic 2D engineering drawing annotation collision avoidance (`drawingAnnotationLayout.ts`) and enhanced 3D GD&T callout placement (`Gdt3dOverlayLayer.tsx`, `gdt3dMath.ts`) to prevent overlapping dimensions, leaders, and feature control frames.
+- **macOS Topbar Integration (`WorkbenchTopBar`)**:
+  - Refined the integrated 36px custom titlebar (`WorkbenchTopBar.tsx`) with streamlined view switching, quick local browse trigger, and native macOS traffic-light safe-area alignment.
+- **Minimalist Export & History Modal (`ExportHistoryModal`)**:
+  - Consolidated formal versions, uncommitted drafts, revision history, and offline audit report export (HTML / PDF / CSV / JSON) into a single clean modal (`ExportHistoryModal.tsx`).
+- **Unified Review Tasks Panel (`ReviewTasksPanel`)**:
+  - Unified review tasks, approval gates, and collaboration workflow controls into a dedicated `ReviewTasksPanel` component for clearer engineering sign-off.
+
+---
+
 ## v1.1.0 - 2026-11-27
 
 Desktop window chrome modernization and warm-neutral UI/UX redesign release aligned pixel-for-pixel to the v4 workbench prototype across Desktop and Cloud/Web.
