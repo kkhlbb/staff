@@ -68,6 +68,7 @@ export interface WorkbenchTopBarProps {
   readonly onSwitchSidebarMode: () => void
   readonly onToggleTheme: () => void
   readonly onOpenLocalProjectSelector: () => void
+  readonly onOpenProjectFile?: () => void
   readonly onOpenLocalProject?: (item: WorkbenchLocalProject) => void
   readonly onImportStep?: () => void
   readonly onCreateNewBlock?: () => void
@@ -127,6 +128,7 @@ export function WorkbenchTopBar({
   onSwitchSidebarMode,
   onToggleTheme,
   onOpenLocalProjectSelector,
+  onOpenProjectFile,
   onOpenLocalProject,
   onImportStep,
   onCreateNewBlock,
@@ -283,7 +285,9 @@ export function WorkbenchTopBar({
                 data-testid="menu-open-project"
                 className="pa-pm-item"
                 onClick={() => {
-                  onOpenLocalProjectSelector()
+                  onCloseMoreMenu()
+                  if (onOpenProjectFile) onOpenProjectFile()
+                  else onOpenLocalProjectSelector()
                 }}
               >
                 <span>打开 .cunlian 项目…</span>

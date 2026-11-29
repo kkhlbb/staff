@@ -1259,6 +1259,46 @@ describe('V3.5 第 3 阶段：草稿候选画面与提交门禁', () => {
     expect(batches[0]).toHaveTextContent('v1.1.1')
     expect(screen.queryByText('V3 · D 批次')).toBeNull()
   })
+
+  it('P2-B: macOS 顶栏根据 windowChrome.leftInsetPx 预留左侧交通灯安全区，不与“寸链”标题重叠', async () => {
+    const originalDesktop = (window as Window & { cunlianDesktop?: unknown }).cunlianDesktop
+    Object.defineProperty(window, 'cunlianDesktop', {
+      configurable: true,
+      writable: true,
+      value: {
+        windowChrome: {
+          platform: 'darwin',
+          hasCustomTitlebar: true,
+          titlebarHeightPx: 36,
+          leftInsetPx: 72,
+          rightInsetPx: 0,
+        },
+      },
+    })
+    try {
+      render(<DesktopWorkspace />)
+      await waitFor(() => expect(screen.getByRole('button', { name: /打开内置示例/ })).toBeEnabled())
+      const startHeader = document.querySelector('.desktop-workspace__titlebar') as HTMLElement
+      expect(startHeader).toHaveAttribute('data-left-inset-px', '72')
+      expect(startHeader.style.paddingLeft).toBe('84px')
+
+      fireEvent.click(screen.getByRole('button', { name: /打开内置示例/ }))
+      await screen.findByRole('main', { name: '寸链桌面工作台' })
+      const workHeader = document.querySelector('.desktop-workspace__titlebar') as HTMLElement
+      expect(workHeader).toHaveAttribute('data-left-inset-px', '72')
+      expect(workHeader.style.paddingLeft).toBe('84px')
+    } finally {
+      if (originalDesktop === undefined) {
+        Reflect.deleteProperty(window, 'cunlianDesktop')
+      } else {
+        Object.defineProperty(window, 'cunlianDesktop', {
+          configurable: true,
+          writable: true,
+          value: originalDesktop,
+        })
+      }
+    }
+  })
 })
 
 describe('D 参数联动工作台（renderer mock 接线）', () => {

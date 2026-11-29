@@ -62,6 +62,7 @@ import {
 } from '../m2WorkbenchBridge'
 import { focusRecoveryElement } from '../focusRecovery'
 import {
+  persistWorkbenchSessionPrefs,
   persistWorkbenchTheme,
   readStoredWorkbenchTheme,
   syncWindowTitleBarTheme,
@@ -1592,6 +1593,10 @@ export function useWorkbenchSession({
     setScopeEpoch(tracker.scopeEpoch)
     setSkippedConnection(connectionSource === 'none')
     setShowOnboarding(false)
+    persistWorkbenchSessionPrefs({
+      skippedOnboarding: true,
+      ...(matchedTemplate ? { templateId: matchedTemplate.templateId } : {}),
+    })
     setActiveTemplateContext(
       clonedTemplate
         ? {
@@ -1633,6 +1638,10 @@ export function useWorkbenchSession({
     setScopeEpoch(tracker.scopeEpoch)
     setSkippedConnection(connectionSource === 'none')
     setShowOnboarding(false)
+    persistWorkbenchSessionPrefs({
+      skippedOnboarding: true,
+      templateId,
+    })
     setActiveTemplateContext({
       assembly3d: cloned.assembly3d,
       partMeshes: cloned.partMeshes,

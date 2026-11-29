@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectOpenValue, SnapshotDto } from '../../../desktop/shared/contracts'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
 import { ProjectAgentM1ReadonlyEntry } from './ProjectAgentM1ReadonlyEntry'
+import { clearWorkbenchSessionPrefs } from './workbenchTheme'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
 
@@ -106,6 +107,7 @@ function installDesktopCunlianMock(overrides: {
 
 afterEach(() => {
   restoreCunlian()
+  clearWorkbenchSessionPrefs()
 })
 
 describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测试', () => {
@@ -331,6 +333,75 @@ describe('授予项目只读权限界面：关闭 / 退出按钮与 Esc / 外部
 
     await user.keyboard('{Escape}')
     expect(onExit).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('v1.1.1 实包验收回归：原生打开 .cunlian 与只读返回保留模板状态', () => {
+  it('P1: 项目菜单「打开 .cunlian 项目…」与 Ctrl+O 触发原生文件选择器，取消不弹向导，选中后加载项目', async () => {
+    const user = userEvent.setup()
+    let callCount = 0
+    const { openProject } = installDesktopCunlianMock({
+      openProject: async () => {
+        callCount += 1
+        if (callCount === 1) {
+          return {
+            ok: false as const,
+            error: { code: 'CANCELLED', message: '已取消打开项目' },
+          }
+        }
+        return {
+          ok: true as const,
+          value: makeOpenValue({
+            sessionId: 'sess-opened-native',
+            projectId: 'proj-native-01',
+            projectName: '原生实测装配',
+          }),
+        }
+      },
+    })
+
+    render(<DesktopAgentWorkspace />)
+    // Dismiss initial onboarding first
+    await user.click(screen.getByRole('button', { name: '收起向导' }))
+    expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
+
+    // 1. Click menu-open-project -> cancelled -> stays on workbench without popping onboarding
+    await user.click(screen.getByTestId('more-menu-btn'))
+    await user.click(screen.getByTestId('menu-open-project'))
+    await waitFor(() => {
+      expect(openProject).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
+
+    // 2. Press Ctrl+O -> selects valid .cunlian -> loads opened project without popping onboarding
+    fireEvent.keyDown(window, { key: 'o', ctrlKey: true })
+    await waitFor(() => {
+      expect(openProject).toHaveBeenCalledTimes(2)
+    })
+    expect(await screen.findByRole('heading', { name: '原生实测装配' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
+  })
+
+  it('P2-A: 切换内置模板后离开并重新挂载 M1（如从只读授权视图点 × 返回），恢复模板上下文且不重弹冷启向导', async () => {
+    const user = userEvent.setup()
+    installDesktopCunlianMock({})
+
+    const first = render(<DesktopAgentWorkspace />)
+    // Cold start shows onboarding
+    expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeVisible()
+
+    // Switch to 薄铝盖板 template via topbar project menu
+    await user.click(screen.getByTestId('more-menu-btn'))
+    await user.click(screen.getByTestId('menu-template-sample-cover-warpage-01'))
+    expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /薄铝盖板/ })).toBeInTheDocument()
+
+    // Unmount and remount DesktopAgentWorkspace (simulating route switch to readonly entry and back)
+    first.unmount()
+    render(<DesktopAgentWorkspace />)
+
+    expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /薄铝盖板/ })).toBeInTheDocument()
   })
 })
 

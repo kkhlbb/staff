@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties, type KeyboardEvent } from 'react'
 import { useDesktopSession } from '../workspace/useDesktopSession'
+import { readWindowChromeInfo } from '../workspace/project-agent/workbenchTheme'
 import { version as appVersion } from '../../package.json'
 import { agentReadSources, readingSourceLabel } from '../sources/agentReadDisplay'
 import { useBuiltinAssemblyView } from '../workspace/useBuiltinAssemblyView'
@@ -345,8 +346,28 @@ export function DesktopWorkspace() {
       <button type="button" onClick={() => setDxfError(null)}>知道了</button>
     </div>
   )
+  const windowChrome = useMemo(() => readWindowChromeInfo(), [])
+  const leftInsetPx =
+    windowChrome?.hasCustomTitlebar && windowChrome.leftInsetPx > 0
+      ? windowChrome.leftInsetPx
+      : 0
+  const rightInsetPx =
+    windowChrome?.hasCustomTitlebar && windowChrome.rightInsetPx > 0
+      ? windowChrome.rightInsetPx
+      : 0
+  const titlebarStyle: CSSProperties | undefined =
+    leftInsetPx > 0 || rightInsetPx > 0
+      ? {
+          ...(leftInsetPx > 0 ? { paddingLeft: `${leftInsetPx + 12}px` } : {}),
+          ...(rightInsetPx > 0 ? { paddingRight: `${rightInsetPx + 12}px` } : {}),
+        }
+      : undefined
   if (!project) return <main className="desktop-workspace" aria-label="寸链启动页">
-    <header className="desktop-workspace__titlebar"><h1>寸链</h1><span className="desktop-workspace__batch">v{appVersion}</span></header>
+    <header
+      className="desktop-workspace__titlebar"
+      style={titlebarStyle}
+      data-left-inset-px={String(leftInsetPx)}
+    ><h1>寸链</h1><span className="desktop-workspace__batch">v{appVersion}</span></header>
     <section className="desktop-workspace__start">
       <h2>打开项目，继续设计</h2><p>轴系轴向公差链分析</p>
       <div className="desktop-workspace__start-actions">
@@ -365,7 +386,11 @@ export function DesktopWorkspace() {
     </section>{dialogs}{dxfErrorBanner}{dxfOverlay}
   </main>
   return <main className="desktop-workspace" style={style} aria-label="寸链桌面工作台">
-    <header className="desktop-workspace__titlebar">
+    <header
+      className="desktop-workspace__titlebar"
+      style={titlebarStyle}
+      data-left-inset-px={String(leftInsetPx)}
+    >
       <h1>寸链 · {project.name} · {versionLabel}</h1><span className="desktop-workspace__pending">{saveState}</span>
       {project.sourceKind === 'user-intent' && (
         <span className="desktop-workspace__source-badge" data-testid="project-source-note">{(() => {

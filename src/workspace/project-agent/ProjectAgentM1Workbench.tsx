@@ -49,6 +49,7 @@ import { WorkbenchTopBar } from './components/WorkbenchTopBar'
 import { WorkbenchStatusBanners } from './components/WorkbenchStatusBanners'
 import { OnboardingWizard } from './components/OnboardingWizard'
 import { CollaborationSidebar } from './components/CollaborationSidebar'
+import { persistWorkbenchSessionPrefs } from './workbenchTheme'
 
 export type { WorkbenchLocalProject, WorkbenchChatMessage, DesktopProjectOpenForAuthResult }
 
@@ -66,6 +67,7 @@ export interface ProjectAgentM1WorkbenchProps {
   readonly initialDraftRevision?: string | null
   /** Desktop host binding metadata for launching native file selection before readonly auth when unbound. */
   readonly desktopBoundProjectId?: string | null
+  readonly onOpenDesktopProject?: () => Promise<DesktopProjectOpenForAuthResult>
   readonly onRequestDesktopProjectForReadonlyAuth?: (
     requestedProjectId: string,
   ) => Promise<DesktopProjectOpenForAuthResult>
@@ -113,6 +115,7 @@ export function ProjectAgentM1Workbench({
   initialBaseRevision = 'v1',
   initialDraftRevision = null,
   desktopBoundProjectId,
+  onOpenDesktopProject,
   onRequestDesktopProjectForReadonlyAuth,
   autoRequestReadonlyAuth = false,
   onAutoReadonlyAuthConsumed,
@@ -265,12 +268,48 @@ export function ProjectAgentM1Workbench({
     [transport, session, physics.simulationResult, effectiveAssembly3d, effectiveSimulationSpec?.seed],
   )
 
+  const handleOpenCunlianProject = () => {
+    session.setMoreMenuOpen(false)
+    if (onOpenDesktopProject) {
+      void onOpenDesktopProject().then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(`已打开本地 .cunlian 项目（${res.projectId}）。`)
+        } else if (res.cancelled) {
+          session.setPreviewMessage('已取消打开本地 .cunlian 项目。')
+        } else {
+          session.setPreviewMessage(`打开 .cunlian 项目失败：${res.message}`)
+        }
+      })
+      return
+    }
+    const nativeOpenProject = typeof window !== 'undefined' ? window.cunlian?.openProject : undefined
+    if (typeof nativeOpenProject === 'function') {
+      void nativeOpenProject({}).then((res) => {
+        if (res.ok) {
+          session.handleOpenLocalProject({
+            projectId: res.value.snapshot.project.id,
+            projectName: res.value.snapshot.project.name,
+            baseRevision: res.value.fingerprint ?? 'v1',
+            draftRevision: null,
+          })
+        } else if (res.error.code === 'CANCELLED') {
+          session.setPreviewMessage('已取消打开本地 .cunlian 项目。')
+        } else {
+          session.setPreviewMessage(`打开 .cunlian 项目失败：${res.error.message}`)
+        }
+      })
+      return
+    }
+    session.setOnboardingChoice('skip-local')
+    session.setShowOnboarding(true)
+  }
+
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const layout = useWorkbenchLayout({
     bodyRef,
     onShortcutImportStep: () => session.setPreviewMessage('已触发 STEP 装配导入（干净导入模式）。'),
     onShortcutNewBlock: () => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true) },
-    onShortcutOpenProject: () => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true) },
+    onShortcutOpenProject: handleOpenCunlianProject,
     onShortcutSave: () => {
       if (session.hasSaveableResult && !session.showOnboarding) {
         session.setCommitFeedback(null); session.setShowCompletionView((prev) => !prev)
@@ -333,6 +372,7 @@ export function ProjectAgentM1Workbench({
         }}
         onToggleTheme={() => { session.handleToggleTheme(); session.setMoreMenuOpen(false) }}
         onOpenLocalProjectSelector={() => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true); session.setMoreMenuOpen(false) }}
+        onOpenProjectFile={handleOpenCunlianProject}
         localProjects={localProjects}
         onOpenLocalProject={session.handleOpenLocalProject}
         onImportStep={() => session.setPreviewMessage('已触发 STEP 装配导入（干净导入模式）。')}
@@ -425,7 +465,10 @@ export function ProjectAgentM1Workbench({
         <OnboardingWizard
           onboardingChoice={session.onboardingChoice}
           onSelectChoice={session.setOnboardingChoice}
-          onClose={() => session.setShowOnboarding(false)}
+          onClose={() => {
+            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+            session.setShowOnboarding(false)
+          }}
           hasLocalAgentInstallInfo={session.probe.capabilities.localAgentInstallInfo}
           hasConnectionStatus={session.probe.capabilities.connectionStatus}
           hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
@@ -454,6 +497,7 @@ export function ProjectAgentM1Workbench({
         onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
         onTakeoverForLocalAgent={() => { void session.handleTakeoverDraft('local-agent') }}
         onEnterWorkbenchExternal={() => {
+          persistWorkbenchSessionPrefs({ skippedOnboarding: true })
           session.setSidebarSection('conversation'); session.setSidebarTab('external'); session.setShowOnboarding(false)
         }}
           apiProviderId={session.apiProviderId}
@@ -499,12 +543,14 @@ export function ProjectAgentM1Workbench({
             void session.handleTestModelApi()
           }}
           onStartBuiltinModeling={() => {
+            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
             session.setSidebarSection('conversation')
             session.setSidebarTab('builtin')
             session.setShowOnboarding(false)
           }}
           localProjects={localProjects}
           onSkipDirectlyToWorkbench={() => {
+            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
             session.setSkippedConnection(true)
             session.setShowOnboarding(false)
           }}
