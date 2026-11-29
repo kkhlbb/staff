@@ -403,7 +403,8 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     expect(threeViewport).toHaveAttribute('data-render-mode', 'fallback-3d')
     expect(threeViewport).toHaveAttribute('data-triangle-count', '6')
 
-    // 2D SVG 真实 DOM 图元验证
+    // 拉出独立工程图对比窗口，验证 2D SVG 真实 DOM 图元与 3D ↔ 2D 双向高亮
+    await user.click(screen.getByTestId('popout-compare-btn'))
     const svg = screen.getByTestId('m2-drawing-svg')
     expect(svg.tagName.toLowerCase()).toBe('svg')
     expect(svg.querySelectorAll('line[data-primitive="line"]').length).toBeGreaterThanOrEqual(12)
@@ -459,7 +460,7 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
         bridge={bridge}
         initialShowOnboarding={false}
         initialDraftRevision="draft-7"
-        initialViewMode="split"
+        initialViewMode="model"
         forceNarrowViewport={false}
         initialPreviewSnapshot={{
           currentRevision: 'draft-7',
@@ -486,6 +487,7 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     )
 
     const threeSvg = screen.getByTestId('m2-three-fallback-svg')
+    await user.click(screen.getByTestId('popout-compare-btn'))
     const drawingSvg = screen.getByTestId('m2-drawing-svg')
     const initialViewBox = drawingSvg.getAttribute('viewBox')
 
@@ -504,9 +506,6 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     fireEvent.mouseUp(drawingSvg)
     fireEvent.wheel(drawingSvg, { deltaY: -100 })
     fireEvent.wheel(drawingSvg, { deltaY: -100 })
-
-    const drawingMeta = screen.getByLabelText('图纸缩放状态')
-    expect(drawingMeta).toHaveTextContent('图纸缩放 150% · 平移 (20, 10)')
     expect(drawingSvg.getAttribute('viewBox')).not.toBe(initialViewBox)
 
     // 连续修订刷新到 draft-8（新网格 + 新矢量图纸）-> 必须保留 3D 视角/缩放与 2D 平移/缩放状态
@@ -535,13 +534,17 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     })
 
     expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('视角 53°/35° · 缩放 115%')
-    expect(screen.getByLabelText('图纸缩放状态')).toHaveTextContent('图纸缩放 150% · 平移 (20, 10)')
+    // 切换到工程图主视图验证 2D 平移/缩放保留并执行复位
+    await user.click(screen.getByRole('tab', { name: /工程图/ }))
+    expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('图纸缩放 150% · 平移 (20, 10)')
 
-    // 适合窗口复位
-    await user.click(screen.getByRole('button', { name: '适合窗口' }))
     await user.click(screen.getByRole('button', { name: '图纸适合窗口' }))
+    expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('图纸缩放 100% · 平移 (0, 0)')
+
+    // 切回 3D 模型主视图执行适合窗口复位
+    await user.click(screen.getByRole('tab', { name: /模型/ }))
+    await user.click(screen.getByRole('button', { name: '适合窗口' }))
     expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('视角 35°/25° · 缩放 100%')
-    expect(screen.getByLabelText('图纸缩放状态')).toHaveTextContent('图纸缩放 100% · 平移 (0, 0)')
   })
 
   it('旧图回退（草稿 8 模型 + 草稿 7 旧图）明确标明旧图版本且不混入新修订标注', () => {
@@ -568,7 +571,7 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
         bridge={bridge}
         initialShowOnboarding={false}
         initialDraftRevision="draft-7"
-        initialViewMode="split"
+        initialViewMode="drawing"
         forceNarrowViewport={false}
         initialPreviewSnapshot={{
           currentRevision: 'draft-7',
@@ -638,13 +641,14 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     expect(svg.querySelector('g[data-svg-annotation-id="ann-d8-leaked"]')).toBeNull()
   })
 
-  it('无几何数据（未提供 modelMesh / drawingVector）时优雅降级到既有结构化特征与标注视图且零手动参数入口', () => {
+  it('无几何数据（未提供 modelMesh / drawingVector）时优雅降级到既有结构化特征与标注视图且零手动参数入口', async () => {
+    const user = userEvent.setup()
     render(
       <ProjectAgentM1Workbench
         bridge={{}}
         initialShowOnboarding={false}
         initialDraftRevision="draft-2"
-        initialViewMode="split"
+        initialViewMode="model"
         forceNarrowViewport={false}
         initialPreviewSnapshot={{
           currentRevision: 'draft-2',
@@ -669,6 +673,7 @@ describe('M2-FE-02 中央画布真 3D 网格与真 2D SVG 矢量图纸交互渲�
     expect(screen.queryByTestId('m2-three-viewport')).not.toBeInTheDocument()
     expect(screen.queryByTestId('m2-drawing-svg')).not.toBeInTheDocument()
     expect(screen.getByRole('group', { name: '三维模型特征拾取区' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /工程图/ }))
     expect(screen.getByRole('group', { name: '图纸尺寸标注拾取区' })).toBeInTheDocument()
     expect(document.querySelector('input[type="range"]')).toBeNull()
     expect(document.querySelector('input[type="number"]')).toBeNull()

@@ -92,32 +92,71 @@ export function Gdt3dOverlayLayer({
   const [inlineWarning, setInlineWarning] = useState<string | null>(null)
 
   const layoutMap = useMemo(() => {
-    const boxes = anchors.map((item) => ({
-      id: item.id,
-      anchorX: item.anchorX,
-      anchorY: item.anchorY,
-      width: item.kind === 'fcf' ? (item.control?.kind === 'composite-position' ? 164 : 136) : 78,
-      height: item.kind === 'fcf' ? (item.control?.kind === 'composite-position' ? 46 : 26) : 24,
-    }))
-    if (displayMode === 'expand-all') {
-      return computeAntiOverlapOffsets(boxes, 6)
-    }
-    const map = new Map<
-      string,
-      { readonly offsetX: number; readonly offsetY: number; readonly labelX: number; readonly labelY: number }
-    >()
-    anchors.forEach((item, idx) => {
-      const offsetX = idx % 2 === 0 ? 18 : -18
-      const offsetY = -20
-      map.set(item.id, {
-        offsetX,
-        offsetY,
-        labelX: item.anchorX + offsetX,
-        labelY: item.anchorY + offsetY,
-      })
+    // Run deterministic collision-free outer-ring layout in BOTH 'smart' and 'expand-all' modes,
+    // sizing each box according to whether it is collapsed (dot) or expanded (FCF / datum),
+    // and avoiding top-left assembly HUD and top-right popout/legend HUD areas.
+    const boxes = anchors.map((item) => {
+      if (item.kind === 'datum') {
+        return {
+          id: item.id,
+          anchorX: item.anchorX,
+          anchorY: item.anchorY,
+          width: 48,
+          height: 18,
+        }
+      }
+      const collapsed =
+        item.control
+          ? shouldCollapseGdtAnnotation(
+              {
+                id: item.id,
+                featureId: item.control.featureId,
+                partId: item.partId,
+                isPreview: item.isPreview,
+              },
+              {
+                displayMode,
+                focusedPartIds,
+                focusedFeatureIds,
+                focusedLoopFeatureIds,
+                goldenPulseFeatureIds,
+                goldenPulseGdtIds,
+                hoveredAnnotationId,
+                editingGdtId: readOnly ? null : editingGdtId,
+              },
+            )
+          : false
+      return {
+        id: item.id,
+        anchorX: item.anchorX,
+        anchorY: item.anchorY,
+        width: collapsed ? 24 : item.control?.kind === 'composite-position' ? 96 : 82,
+        height: collapsed ? 20 : item.control?.kind === 'composite-position' ? 30 : 20,
+      }
     })
-    return map
-  }, [anchors, displayMode])
+
+    return computeAntiOverlapOffsets(boxes, 6, {
+      bounds: { minX: 14, minY: 22, maxX: 306, maxY: 204 },
+      center: { x: 160, y: 112 },
+      obstacles: [
+        // Top-left assembly tree overlay trigger
+        { x: 0, y: 0, width: 78, height: 24 },
+        // Top-right pop-out compare button & heatmap legend
+        { x: 214, y: 0, width: 106, height: 28 },
+      ],
+    })
+  }, [
+    anchors,
+    displayMode,
+    focusedPartIds,
+    focusedFeatureIds,
+    focusedLoopFeatureIds,
+    goldenPulseFeatureIds,
+    goldenPulseGdtIds,
+    hoveredAnnotationId,
+    editingGdtId,
+    readOnly,
+  ])
 
   const editingAnchor = useMemo(() => {
     if (readOnly || !editingGdtId) return null

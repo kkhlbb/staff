@@ -304,10 +304,11 @@ export function getCheckStatusMeta(status: M2CheckStatus): M2CheckStatusMeta {
 
 export function resolveEffectiveViewMode(
   requestedMode: M2ViewMode,
-  isNarrow: boolean,
+  _isNarrow: boolean,
   fallbackTab: M2SingleViewTab,
-): M2ViewMode {
-  if (isNarrow && requestedMode === 'split') {
+): M2SingleViewTab {
+  // Side-by-side split view has been replaced by full-bleed single view + floating compare window.
+  if (requestedMode === 'split') {
     return fallbackTab
   }
   return requestedMode
@@ -1407,6 +1408,12 @@ export function reduceM2PreviewEvent(
     currentRevision: nextCurrentRevision,
     currentRevisionOrder: nextCurrentOrder,
     viewMode: nextViewMode,
+    lastSingleTab:
+      nextViewMode === 'model' || nextViewMode === 'drawing'
+        ? nextViewMode
+        : nextModel.status === 'ready' && state.model.status !== 'ready'
+          ? 'model'
+          : baseNext.lastSingleTab,
     hasSeenRebuildableDraft: nextHasSeenDraft,
     model: nextModel,
     drawing: nextDrawing,

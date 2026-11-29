@@ -30,7 +30,7 @@ const READY_DRAFT2_SNAPSHOT = {
 }
 
 describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与检查定位)', () => {
-  it('支持模型/图纸/并排三视图切换，并在窄屏自动降级为标签页同时保留两者就绪状态', async () => {
+  it('支持模型/工程图单视图铺满切换与独立对比窗口拉出（无并排展示），并在窄屏保留两者就绪状态', async () => {
     const user = userEvent.setup()
     const { rerender } = render(
       <ProjectAgentM1Workbench
@@ -48,27 +48,25 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     const canvas = screen.getByRole('region', { name: '中央画布' })
     const viewTabs = screen.getByRole('tablist', { name: '中央画布视图切换' })
 
-    // 默认同版就绪进入并排视图
-    expect(canvas).toHaveAttribute('data-effective-view', 'split')
-    expect(within(canvas).getByRole('region', { name: '三维模型视图' })).toBeInTheDocument()
-    expect(within(canvas).getByRole('region', { name: '二维图纸视图' })).toBeInTheDocument()
-
-    // 切到“模型”视图
-    await user.click(within(viewTabs).getByRole('tab', { name: '模型' }))
+    // 已移除“并排”入口，默认进入铺满单视图（模型）
+    expect(within(viewTabs).queryByRole('tab', { name: '并排' })).not.toBeInTheDocument()
     expect(canvas).toHaveAttribute('data-effective-view', 'model')
     expect(within(canvas).getByRole('region', { name: '三维模型视图' })).toBeInTheDocument()
     expect(within(canvas).queryByRole('region', { name: '二维图纸视图' })).not.toBeInTheDocument()
 
-    // 切到“图纸”视图
+    // 切到“工程图”视图
     await user.click(within(viewTabs).getByRole('tab', { name: /工程图/ }))
     expect(canvas).toHaveAttribute('data-effective-view', 'drawing')
     expect(within(canvas).queryByRole('region', { name: '三维模型视图' })).not.toBeInTheDocument()
     expect(within(canvas).getByRole('region', { name: '二维图纸视图' })).toBeInTheDocument()
 
-    // 切回“并排”视图，随后切到窄屏 -> 自动降级为标签页并保留模型与图纸就绪状态
-    await user.click(within(viewTabs).getByRole('tab', { name: '并排' }))
-    expect(canvas).toHaveAttribute('data-effective-view', 'split')
+    // 拉出 3D 模型独立对比窗口并归位
+    await user.click(screen.getByTestId('popout-compare-btn'))
+    expect(screen.getByTestId('floating-compare-window')).toHaveAttribute('data-floating-view', 'model')
+    await user.click(screen.getByTestId('floating-compare-dock-btn'))
+    expect(screen.queryByTestId('floating-compare-window')).not.toBeInTheDocument()
 
+    // 切到窄屏 -> 保留模型与图纸就绪状态
     rerender(
       <ProjectAgentM1Workbench
         bridge={{}}
@@ -78,15 +76,13 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         forceNarrowViewport={true}
       />,
     )
-    expect(canvas).toHaveAttribute('data-narrow-degraded', 'true')
-    expect(within(viewTabs).getByRole('tab', { name: '并排' })).toBeDisabled()
     const narrowStatus = screen.getByRole('status', { name: '窄屏标签页降级状态' })
     expect(within(narrowStatus).getByText(/窄屏标签页模式/)).toBeInTheDocument()
     expect(within(narrowStatus).getByText(/模型就绪/)).toBeInTheDocument()
     expect(within(narrowStatus).getByText(/图纸就绪/)).toBeInTheDocument()
   })
 
-  it('并排视图下支持特征 ↔ 图纸标注双向高亮联动', async () => {
+  it('独立对比窗口下支持特征 ↔ 图纸标注双向高亮联动', async () => {
     const user = userEvent.setup()
     render(
       <ProjectAgentM1Workbench
@@ -94,13 +90,14 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         initialShowOnboarding={false}
         initialDraftRevision="draft-2"
         initialPreviewSnapshot={READY_DRAFT2_SNAPSHOT}
-        initialViewMode="split"
+        initialViewMode="model"
         forceNarrowViewport={false}
       />,
     )
 
+    await user.click(screen.getByTestId('popout-compare-btn'))
     const modelPane = screen.getByRole('region', { name: '三维模型视图' })
-    const drawingPane = screen.getByRole('region', { name: '二维图纸视图' })
+    const drawingPane = screen.getByRole('region', { name: '二维图纸对比视图' })
 
     // 1. 点选模型特征“安装板 › 左孔 › 圆柱面” -> 图纸对应“两孔中心距”标注同步高亮
     await user.click(within(modelPane).getByRole('button', { name: /安装板 › 左孔 › 圆柱面/ }))
@@ -196,7 +193,6 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
 
     // 确认初始视角与缩放状态（精简版画布优先使用鼠标拖拽/滚轮缩放，连续修订刷新后保持视角/缩放）
     expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('视角 35°/25° · 缩放 100%')
-    expect(screen.getByLabelText('图纸缩放状态')).toHaveTextContent('图纸缩放 100%')
 
     // 连续刷新 draft-3（仍包含右孔）-> 保留视图模式、视角/缩放状态与选中对象
     await act(async () => {
@@ -221,10 +217,9 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     })
     expect(screen.getByRole('region', { name: '中央画布' })).toHaveAttribute(
       'data-effective-view',
-      'split',
+      'model',
     )
     expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('视角 35°/25° · 缩放 100%')
-    expect(screen.getByLabelText('图纸缩放状态')).toHaveTextContent('图纸缩放 100%')
     expect(screen.getByTestId('selection-breadcrumb')).toHaveTextContent('安装板 › 右孔 › 圆柱面')
 
     // 连续刷新 draft-4（右孔被删除）-> 明确提示“选中对象已失效，请重新选择或重绑”
@@ -319,7 +314,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     expect(await screen.findByText(/草稿 8 图纸重试成功/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '中央画布' })).toHaveAttribute(
       'data-effective-view',
-      'split',
+      'model',
     )
   })
 
@@ -432,26 +427,27 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
 
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
     expect(within(sidebarTabs).getByRole('tab', { name: /活动|对话/ })).toBeInTheDocument()
-    expect(within(sidebarTabs).getByRole('tab', { name: '要求' })).toBeInTheDocument()
-    expect(within(sidebarTabs).getByRole('tab', { name: '检查' })).toBeInTheDocument()
-    expect(within(sidebarTabs).getByRole('tab', { name: '历史' })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: /审查/ })).toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '要求' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '检查' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '历史' })).not.toBeInTheDocument()
 
-    // 切到“检查”面板时，中央零件/图纸依然可见
-    await user.click(within(sidebarTabs).getByRole('tab', { name: '检查' }))
+    // 切到“审查”面板时，中央模型依然可见
+    await user.click(within(sidebarTabs).getByRole('tab', { name: /审查/ }))
     expect(screen.getByRole('region', { name: '三维模型视图' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: '二维图纸视图' })).toBeInTheDocument()
 
-    // 验证 6 种状态均具备文字 + 图形标识
-    const checkList = screen.getByRole('list', { name: '检查条款列表' })
-    expect(within(checkList).getByLabelText('检查状态：通过')).toHaveTextContent('✓ 通过')
-    expect(within(checkList).getByLabelText('检查状态：失败')).toHaveTextContent('✕ 失败')
-    expect(within(checkList).getByLabelText('检查状态：待澄清')).toHaveTextContent('? 待澄清')
-    expect(within(checkList).getByLabelText('检查状态：未覆盖')).toHaveTextContent('○ 未覆盖')
-    expect(within(checkList).getByLabelText('检查状态：执行失败')).toHaveTextContent('! 执行失败')
-    expect(within(checkList).getByLabelText('检查状态：检查中')).toHaveTextContent('◌ 检查中')
+    // 已通过任务卡默认收纳，展开后 6 种状态均具备文字 + 图形标识
+    const reviewPanel = screen.getByLabelText('审查任务面板')
+    await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
+    expect(within(reviewPanel).getAllByLabelText('检查状态：通过')[0]).toHaveTextContent('✓ 通过')
+    expect(within(reviewPanel).getByLabelText('检查状态：失败')).toHaveTextContent('✕ 失败')
+    expect(within(reviewPanel).getAllByLabelText('检查状态：待澄清')[0]).toHaveTextContent('? 待澄清')
+    expect(within(reviewPanel).getByLabelText('检查状态：未覆盖')).toHaveTextContent('○ 未覆盖')
+    expect(within(reviewPanel).getByLabelText('检查状态：执行失败')).toHaveTextContent('! 执行失败')
+    expect(within(reviewPanel).getByLabelText('检查状态：检查中')).toHaveTextContent('◌ 检查中')
 
     // 点击“条款二：右孔边距不足” -> 调用 locateEvidence 并同步高亮模型特征、图纸标注与展示原文页/选区
-    await user.click(within(checkList).getByRole('button', { name: /条款二：右孔边距不足/ }))
+    await user.click(within(reviewPanel).getByRole('button', { name: /条款二：右孔边距不足/ }))
     expect(locateSpy).toHaveBeenCalledTimes(1)
 
     const evidenceCard = screen.getByRole('region', { name: '来源定位证据' })
@@ -465,18 +461,12 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     const clarifyInput = screen.getByLabelText('澄清输入 条款三：厚度来源冲突')
     await user.type(clarifyInput, '厚度以第 1 页 8 mm 为准')
     await user.click(
-      within(screen.getByLabelText('检查项待澄清 条款三：厚度来源冲突')).getByRole('button', {
+      within(screen.getByLabelText('待澄清项 条款三：厚度来源冲突')).getByRole('button', {
         name: '提交回答',
       }),
     )
     expect(clarifySpy).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('已保存澄清回答，进入条款重算。')).toBeInTheDocument()
-
-    // 切到“要求”与“历史”面板均正常展示
-    await user.click(within(sidebarTabs).getByRole('tab', { name: '要求' }))
-    expect(screen.getByRole('region', { name: '要求列表面板' })).toBeInTheDocument()
-    await user.click(within(sidebarTabs).getByRole('tab', { name: '历史' }))
-    expect(screen.getByRole('region', { name: '修订与事件历史面板' })).toBeInTheDocument()
   })
 
   it('locateM2Evidence 缺失时诚实提示后端未接线，不伪造后端定位成功', async () => {
@@ -490,8 +480,9 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
       />,
     )
 
-    const checkList = screen.getByRole('list', { name: '检查条款列表' })
-    await user.click(within(checkList).getByRole('button', { name: /右孔至右端面最小剩余材料/ }))
+    const reviewPanel = screen.getByLabelText('审查任务面板')
+    await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
+    await user.click(within(reviewPanel).getAllByRole('button', { name: /右孔至右端面最小剩余材料/ })[0])
 
     const evidenceCard = screen.getByRole('region', { name: '来源定位证据' })
     expect(
@@ -562,7 +553,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     expect(within(canvas).getByText(/3D · 草稿 8/)).toBeInTheDocument()
     expect(within(canvas).queryByRole('region', { name: '二维图纸视图' })).not.toBeInTheDocument()
 
-    // 3. 同版 draft-8 图纸就绪（指纹一致）且检查未完 -> 自动切至并排展示并标明“检查中”
+    // 3. 同版 draft-8 图纸就绪（指纹一致）且检查未完 -> 保持单视图并标明“检查中”
     await act(async () => {
       pushEvent?.({
         projectId: 'proj-plate-01',
@@ -574,16 +565,14 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         checksInProgress: true,
       })
     })
-    expect(canvas).toHaveAttribute('data-effective-view', 'split')
+    expect(canvas).toHaveAttribute('data-effective-view', 'model')
     expect(screen.getByLabelText('检查进行中标识')).toHaveTextContent('检查中')
 
-    // 切到“历史”标签，验证旧修订 draft-7 的迟到事件已记录在历史中
-    const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    await user.click(within(sidebarTabs).getByRole('tab', { name: '历史' }))
-    const historyList = screen.getByRole('list', { name: '历史事件列表' })
-    expect(within(historyList).getAllByText(/旧修订迟到（未覆盖当前）/).length).toBeGreaterThanOrEqual(
-      2,
-    )
+    // 导出历史弹窗仅展示有效历史版本，不混入旧修订 draft-7 迟到事件
+    await user.click(screen.getByTestId('topbar-export-btn'))
+    expect(screen.getByTestId('export-history-modal')).toBeInTheDocument()
+    expect(screen.getByTestId('export-version-strip-draft-8')).toBeInTheDocument()
+    expect(screen.queryByTestId('export-version-strip-draft-7')).not.toBeInTheDocument()
   })
 
   it('F11：任务自然完成（模型+图纸+检查同版就绪或 task_completed）自动展示并排视图与自然完成摘要，且严禁自动提交正式版', async () => {
@@ -653,7 +642,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     })
 
     const canvas = screen.getByRole('region', { name: '中央画布' })
-    expect(canvas).toHaveAttribute('data-effective-view', 'split')
+    expect(canvas).toHaveAttribute('data-effective-view', 'model')
     const naturalSummary = within(canvas).getByRole('status', { name: '自然完成摘要' })
     expect(within(naturalSummary).getByText(/草稿 9 模型、图纸与检查已同版就绪/)).toBeInTheDocument()
     expect(within(naturalSummary).getByText(/尚未自动提交正式版本 · 需人工复核确认/)).toBeInTheDocument()
@@ -798,6 +787,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         ],
       })
     })
+    await user.click(screen.getByTestId('review-passed-toggle'))
     expect(screen.getByText('重试后真实服务端检查项')).toBeInTheDocument()
   })
 })

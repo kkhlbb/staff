@@ -332,7 +332,9 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
     })
 
     await user.click(screen.getByTestId('topbar-export-btn'))
-    expect(screen.getByTestId('topbar-report-export-group')).toBeInTheDocument()
+    expect(screen.getByTestId('export-history-modal')).toBeInTheDocument()
+    await user.click(screen.getByTestId('export-action-dropdown-btn'))
+    expect(screen.getByTestId('export-format-dropdown-menu')).toBeInTheDocument()
     await user.click(screen.getByTestId('topbar-export-report-html'))
     await waitFor(() => {
       expect(capturedRequests.length).toBeGreaterThanOrEqual(5)
@@ -386,10 +388,11 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
       />,
     )
 
-    // 1) 打开内置模板 1：安装板项目（2 个零件：安装板 + 参考盖板 + 非空 2D 工程图）
+    // 1) 打开内置模板 1：安装板项目（2 个零件：安装板 + 参考盖板 + 拉出独立对比窗口查看非空 2D 工程图）
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
     await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
+    await user.click(screen.getByTestId('popout-compare-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     })
@@ -402,6 +405,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
     await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
+    await user.click(screen.getByTestId('popout-compare-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     })
@@ -412,6 +416,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
     await user.click(screen.getByRole('button', { name: '打开项目 薄铝盖板翘曲锁紧' }))
+    await user.click(screen.getByTestId('popout-compare-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     })

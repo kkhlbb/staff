@@ -44,6 +44,10 @@ import {
 import { M2VectorDrawingViewport } from './M2VectorDrawingViewport'
 import { AssemblyTreeOverlay } from './components/AssemblyTreeOverlay'
 import { ContextActionPill } from './components/ContextActionPill'
+import {
+  FloatingCompareWindow,
+  type FloatingCompareViewKind,
+} from './components/FloatingCompareWindow'
 
 const EMPTY_ASSEMBLY_FALLBACK_MESH: M2ModelMesh = {
   positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
@@ -98,6 +102,7 @@ export interface M2CenterCanvasProps {
   readonly onCopyToExternalSession: () => void
   readonly onRetryDrawing: () => void
   readonly onOpenCompletionView?: () => void
+  readonly onChangeViewMode?: (mode: M2ViewMode) => void
   readonly onUpdateCamera: (updater: (prev: M2CameraState) => M2CameraState) => void
   readonly onUpdateDrawingViewport: (
     updater: (prev: M2DrawingViewportState) => M2DrawingViewportState,
@@ -277,6 +282,7 @@ export function M2CenterCanvas({
   onCopyToExternalSession,
   onRetryDrawing,
   onOpenCompletionView,
+  onChangeViewMode,
   onUpdateCamera,
   onUpdateDrawingViewport,
   feature3dAssemblyM1 = false,
@@ -317,9 +323,20 @@ export function M2CenterCanvas({
   physicsM4,
 }: M2CenterCanvasProps) {
   const [animationPlaying, setAnimationPlaying] = useState(true)
+  const [floatingView, setFloatingView] = useState<FloatingCompareViewKind | null>(null)
   const effectiveViewMode = resolveEffectiveViewMode(viewMode, isNarrow, lastSingleTab)
-  const showModelPane = effectiveViewMode === 'model' || effectiveViewMode === 'split'
-  const showDrawingPane = effectiveViewMode === 'drawing' || effectiveViewMode === 'split'
+  const showModelPane = effectiveViewMode === 'model'
+  const showDrawingPane = effectiveViewMode === 'drawing'
+  const activeFloatingView: FloatingCompareViewKind | null =
+    floatingView === null
+      ? null
+      : floatingView === effectiveViewMode
+        ? effectiveViewMode === 'model'
+          ? 'drawing'
+          : 'model'
+        : floatingView
+  const complementaryView: FloatingCompareViewKind =
+    effectiveViewMode === 'model' ? 'drawing' : 'model'
   const sameRevisionAligned = areArtifactsRevisionAligned(model, drawing)
   const isDraftDisplay = model.isDraft || drawing.isDraft
   const selectedFeature = features.find((f) => f.objectId === selectedObjectId) ?? null
@@ -336,6 +353,128 @@ export function M2CenterCanvas({
       onSelectFeature(matched)
     }
   }
+
+  const renderModelPaneContent = (inFloatingWindow = false) =>
+    model.status === 'empty' && !(feature3dAssemblyM1 && partMeshes.length > 0) ? (
+      <div className="pa-viewport-empty">
+        <p className="pa-muted">尚未生成三维模型，可在右侧对话中描述需求开始建模。</p>
+      </div>
+    ) : (
+      <div className="pa-viewport-body">
+        {modelMesh || (feature3dAssemblyM1 && partMeshes.length > 0) ? (
+          <M2ThreeMeshViewport
+            modelMesh={modelMesh ?? EMPTY_ASSEMBLY_FALLBACK_MESH}
+            camera={camera}
+            selectedObjectId={selectedObjectId}
+            selectedObjectIds={selectedObjectIds}
+            highlightedFeatureIds={highlightedFeatureIds}
+            theme={theme}
+            onPickRange={handlePickMeshRange}
+            onUpdateCamera={onUpdateCamera}
+            partMeshes={feature3dAssemblyM1 ? partMeshes : undefined}
+            explosionFactor={feature3dAssemblyM1 ? explosionFactor : 0}
+            xrayMode={feature3dAssemblyM1 ? xrayMode : false}
+            hiddenPartIds={feature3dAssemblyM1 ? hiddenPartIds : undefined}
+            additivePickMode={feature3dAssemblyM1 ? additivePickMode : false}
+            onPickAssemblyFeature={feature3dAssemblyM1 ? onPickAssemblyFeature : undefined}
+            datums={feature3dAssemblyM1 ? datums : undefined}
+            gdtControls={feature3dAssemblyM1 ? gdtControls : undefined}
+            gdtPreviewControls={feature3dAssemblyM1 ? gdtPreviewControls : undefined}
+            gdtPreviewDatums={feature3dAssemblyM1 ? gdtPreviewDatums : undefined}
+            gdtDisplayMode={feature3dAssemblyM1 ? gdtDisplayMode : undefined}
+            onChangeGdtDisplayMode={feature3dAssemblyM1 ? onChangeGdtDisplayMode : undefined}
+            focusedLoopFeatureIds={feature3dAssemblyM1 ? focusedLoopFeatureIds : undefined}
+            goldenPulseFeatureIds={feature3dAssemblyM1 ? goldenPulseFeatureIds : undefined}
+            goldenPulseGdtIds={feature3dAssemblyM1 ? goldenPulseGdtIds : undefined}
+            editingGdtId={feature3dAssemblyM1 ? editingGdtId : null}
+            onSelectGdtCallout={feature3dAssemblyM1 ? onSelectGdtCallout : undefined}
+            onHoverGdtCallout={feature3dAssemblyM1 ? onHoverGdtCallout : undefined}
+            onUpdateGdtCallout={feature3dAssemblyM1 ? onUpdateGdtCallout : undefined}
+            onDeleteGdtCallout={feature3dAssemblyM1 ? onDeleteGdtCallout : undefined}
+            snapshotHandleRef={inFloatingWindow ? undefined : snapshotHandleRef}
+            displacementFields={feature3dAssemblyM1 ? physicsM4?.displacementFields : undefined}
+            deformationMode={feature3dAssemblyM1 ? physicsM4?.deformationMode : undefined}
+            onChangeDeformationMode={
+              feature3dAssemblyM1 ? physicsM4?.onChangeDeformationMode : undefined
+            }
+            exaggerationScale={feature3dAssemblyM1 ? physicsM4?.exaggerationScale : undefined}
+            onChangeExaggerationScale={
+              feature3dAssemblyM1 ? physicsM4?.onChangeExaggerationScale : undefined
+            }
+            showDeformationControls={feature3dAssemblyM1 && !inFloatingWindow}
+            hideDeformationControlsInViewport={feature3dAssemblyM1}
+            hideGdtModeToggle={feature3dAssemblyM1}
+            animationPlaying={animationPlaying}
+            onToggleAnimationPlaying={() => setAnimationPlaying((prev) => !prev)}
+          />
+        ) : (
+          <div className="pa-feature-canvas" role="group" aria-label="三维模型特征拾取区">
+            {features.map((feat) => {
+              const isSelected = selectedObjectId === feat.objectId
+              const isHighlighted = highlightedFeatureIds.has(feat.objectId)
+              return (
+                <button
+                  key={feat.objectId}
+                  type="button"
+                  data-feature-id={feat.objectId}
+                  data-highlighted={isHighlighted ? 'true' : 'false'}
+                  aria-pressed={isSelected}
+                  className={`pa-canvas-chip ${isHighlighted ? 'pa-canvas-chip-highlighted' : ''} ${isSelected ? 'pa-canvas-chip-selected' : ''}`}
+                  onClick={() => onSelectFeature(feat)}
+                >
+                  <span className="pa-chip-title">{feat.breadcrumb}</span>
+                  <span className="pa-mono pa-muted">{feat.featureRef}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+
+  const renderDrawingPaneContent = () =>
+    drawing.status === 'empty' ? (
+      <div className="pa-viewport-empty">
+        <p className="pa-muted">当前暂无二维图纸，等待投影完成后自动展示。</p>
+      </div>
+    ) : (
+      <div className="pa-viewport-body">
+        {drawingVector ? (
+          <M2VectorDrawingViewport
+            drawingVector={drawingVector}
+            drawingRevision={drawing.revision}
+            drawingFailure={drawingFailure}
+            annotations={annotations}
+            selectedAnnotationId={selectedAnnotationId}
+            highlightedAnnotationIds={highlightedAnnotationIds}
+            drawingViewport={drawingViewport}
+            onSelectAnnotation={onSelectAnnotation}
+            onUpdateDrawingViewport={onUpdateDrawingViewport}
+          />
+        ) : (
+          <div className="pa-annotation-list" role="group" aria-label="图纸尺寸标注拾取区">
+            {annotations.map((ann) => {
+              const isSelected = selectedAnnotationId === ann.annotationId
+              const isHighlighted = highlightedAnnotationIds.has(ann.annotationId)
+              return (
+                <button
+                  key={ann.annotationId}
+                  type="button"
+                  data-annotation-id={ann.annotationId}
+                  data-highlighted={isHighlighted ? 'true' : 'false'}
+                  aria-pressed={isSelected}
+                  className={`pa-canvas-chip ${isHighlighted ? 'pa-canvas-chip-highlighted' : ''} ${isSelected ? 'pa-canvas-chip-selected' : ''}`}
+                  onClick={() => onSelectAnnotation(ann)}
+                >
+                  <span className="pa-chip-title">{ann.label}</span>
+                  <span className="pa-mono">{ann.valueText}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
 
   return (
     <section
@@ -517,174 +656,88 @@ export function M2CenterCanvas({
           </span>
         </div>
 
-        {/* Dual View / Single View Split Canvas */}
-        <div
-          className={
-            effectiveViewMode === 'split'
-              ? 'pa-canvas-split pa-canvas-split-dual'
-              : 'pa-canvas-split'
-          }
-        >
-          {/* 3D Model View Pane */}
+        {/* Top-Right Pop-Out Independent Comparison Window Button */}
+        <div className="pa-canvas-overlay-tr">
+          <button
+            type="button"
+            data-testid="popout-compare-btn"
+            className={`pa-popout-compare-btn ${activeFloatingView !== null ? 'active' : ''}`}
+            aria-pressed={activeFloatingView !== null}
+            onClick={() =>
+              setFloatingView((prev) => (prev === complementaryView ? null : complementaryView))
+            }
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <path d="M9 3v18" />
+              <path d="m14 9 3 3-3 3" />
+            </svg>
+            <span>
+              {activeFloatingView === complementaryView
+                ? complementaryView === 'drawing'
+                  ? '工程图已拉出'
+                  : '3D 模型已拉出'
+                : complementaryView === 'drawing'
+                  ? '拉出工程图窗口对比'
+                  : '拉出 3D 模型窗口对比'}
+            </span>
+          </button>
+        </div>
+
+        {/* Full-Bleed Single View Canvas */}
+        <div className="pa-canvas-split">
           {showModelPane ? (
             <section className="pa-viewport-card pa-viewport-clean" aria-label="三维模型视图">
-              {model.status === 'empty' && !(feature3dAssemblyM1 && partMeshes.length > 0) ? (
-                <div className="pa-viewport-empty">
-                  <p className="pa-muted">尚未生成三维模型，可在右侧对话中描述需求开始建模。</p>
-                </div>
-              ) : (
-                <div className="pa-viewport-body">
-                  {modelMesh || (feature3dAssemblyM1 && partMeshes.length > 0) ? (
-                    <M2ThreeMeshViewport
-                      modelMesh={modelMesh ?? EMPTY_ASSEMBLY_FALLBACK_MESH}
-                      camera={camera}
-                      selectedObjectId={selectedObjectId}
-                      selectedObjectIds={selectedObjectIds}
-                      highlightedFeatureIds={highlightedFeatureIds}
-                      theme={theme}
-                      onPickRange={handlePickMeshRange}
-                      onUpdateCamera={onUpdateCamera}
-                      partMeshes={feature3dAssemblyM1 ? partMeshes : undefined}
-                      explosionFactor={feature3dAssemblyM1 ? explosionFactor : 0}
-                      xrayMode={feature3dAssemblyM1 ? xrayMode : false}
-                      hiddenPartIds={feature3dAssemblyM1 ? hiddenPartIds : undefined}
-                      additivePickMode={feature3dAssemblyM1 ? additivePickMode : false}
-                      onPickAssemblyFeature={feature3dAssemblyM1 ? onPickAssemblyFeature : undefined}
-                      datums={feature3dAssemblyM1 ? datums : undefined}
-                      gdtControls={feature3dAssemblyM1 ? gdtControls : undefined}
-                      gdtPreviewControls={feature3dAssemblyM1 ? gdtPreviewControls : undefined}
-                      gdtPreviewDatums={feature3dAssemblyM1 ? gdtPreviewDatums : undefined}
-                      gdtDisplayMode={feature3dAssemblyM1 ? gdtDisplayMode : undefined}
-                      onChangeGdtDisplayMode={
-                        feature3dAssemblyM1 ? onChangeGdtDisplayMode : undefined
-                      }
-                      focusedLoopFeatureIds={
-                        feature3dAssemblyM1 ? focusedLoopFeatureIds : undefined
-                      }
-                      goldenPulseFeatureIds={
-                        feature3dAssemblyM1 ? goldenPulseFeatureIds : undefined
-                      }
-                      goldenPulseGdtIds={feature3dAssemblyM1 ? goldenPulseGdtIds : undefined}
-                      editingGdtId={feature3dAssemblyM1 ? editingGdtId : null}
-                      onSelectGdtCallout={feature3dAssemblyM1 ? onSelectGdtCallout : undefined}
-                      onHoverGdtCallout={feature3dAssemblyM1 ? onHoverGdtCallout : undefined}
-                      onUpdateGdtCallout={feature3dAssemblyM1 ? onUpdateGdtCallout : undefined}
-                      onDeleteGdtCallout={feature3dAssemblyM1 ? onDeleteGdtCallout : undefined}
-                      snapshotHandleRef={snapshotHandleRef}
-                      displacementFields={feature3dAssemblyM1 ? physicsM4?.displacementFields : undefined}
-                      deformationMode={feature3dAssemblyM1 ? physicsM4?.deformationMode : undefined}
-                      onChangeDeformationMode={
-                        feature3dAssemblyM1 ? physicsM4?.onChangeDeformationMode : undefined
-                      }
-                      exaggerationScale={feature3dAssemblyM1 ? physicsM4?.exaggerationScale : undefined}
-                      onChangeExaggerationScale={
-                        feature3dAssemblyM1 ? physicsM4?.onChangeExaggerationScale : undefined
-                      }
-                      showDeformationControls={feature3dAssemblyM1}
-                      hideDeformationControlsInViewport={feature3dAssemblyM1}
-                      hideGdtModeToggle={feature3dAssemblyM1}
-                      animationPlaying={animationPlaying}
-                      onToggleAnimationPlaying={() => setAnimationPlaying((prev) => !prev)}
-                    />
-                  ) : (
-                    <div className="pa-feature-canvas" role="group" aria-label="三维模型特征拾取区">
-                      {features.map((feat) => {
-                        const isSelected = selectedObjectId === feat.objectId
-                        const isHighlighted = highlightedFeatureIds.has(feat.objectId)
-                        return (
-                          <button
-                            key={feat.objectId}
-                            type="button"
-                            data-feature-id={feat.objectId}
-                            data-highlighted={isHighlighted ? 'true' : 'false'}
-                            aria-pressed={isSelected}
-                            className={`pa-canvas-chip ${isHighlighted ? 'pa-canvas-chip-highlighted' : ''} ${isSelected ? 'pa-canvas-chip-selected' : ''}`}
-                            onClick={() => onSelectFeature(feat)}
-                          >
-                            <span className="pa-chip-title">{feat.breadcrumb}</span>
-                            <span className="pa-mono pa-muted">{feat.featureRef}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+              {renderModelPaneContent(false)}
             </section>
           ) : null}
 
-          {/* 2D Drawing View Pane */}
           {showDrawingPane ? (
             <section className="pa-viewport-card pa-viewport-clean pa-drawing-pane" aria-label="二维图纸视图">
-              <div className="pa-drawing-pane-head">
-                <span className="pa-muted pa-mono">
-                  工程图投影 · {formatRevisionDisplay(drawing.revision)}
-                </span>
-                <span className="pa-muted pa-mono" aria-label="图纸缩放状态">
-                  图纸缩放 {drawingViewport.zoomPercent}% · 平移 ({drawingViewport.panX},{' '}
-                  {drawingViewport.panY})
-                </span>
-                {drawingFailure ? (
-                  <span className="pa-muted">显示上一有效图纸</span>
-                ) : null}
-                <button
-                  type="button"
-                  className="pa-vp-opt"
-                  aria-label="图纸适合窗口"
-                  title="复位二维图纸并适合窗口"
-                  onClick={() =>
-                    onUpdateDrawingViewport(() => ({ panX: 0, panY: 0, zoomPercent: 100 }))
-                  }
-                >
-                  复位
-                </button>
-              </div>
-
-              {drawing.status === 'empty' ? (
-                <div className="pa-viewport-empty">
-                  <p className="pa-muted">当前暂无二维图纸，等待投影完成后自动展示。</p>
-                </div>
-              ) : (
-                <div className="pa-viewport-body">
-                  {drawingVector ? (
-                    <M2VectorDrawingViewport
-                      drawingVector={drawingVector}
-                      drawingRevision={drawing.revision}
-                      drawingFailure={drawingFailure}
-                      annotations={annotations}
-                      selectedAnnotationId={selectedAnnotationId}
-                      highlightedAnnotationIds={highlightedAnnotationIds}
-                      drawingViewport={drawingViewport}
-                      onSelectAnnotation={onSelectAnnotation}
-                      onUpdateDrawingViewport={onUpdateDrawingViewport}
-                    />
-                  ) : (
-                    <div className="pa-annotation-list" role="group" aria-label="图纸尺寸标注拾取区">
-                      {annotations.map((ann) => {
-                        const isSelected = selectedAnnotationId === ann.annotationId
-                        const isHighlighted = highlightedAnnotationIds.has(ann.annotationId)
-                        return (
-                          <button
-                            key={ann.annotationId}
-                            type="button"
-                            data-annotation-id={ann.annotationId}
-                            data-highlighted={isHighlighted ? 'true' : 'false'}
-                            aria-pressed={isSelected}
-                            className={`pa-canvas-chip ${isHighlighted ? 'pa-canvas-chip-highlighted' : ''} ${isSelected ? 'pa-canvas-chip-selected' : ''}`}
-                            onClick={() => onSelectAnnotation(ann)}
-                          >
-                            <span className="pa-chip-title">{ann.label}</span>
-                            <span className="pa-mono">{ann.valueText}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
+              {renderDrawingPaneContent()}
             </section>
           ) : null}
         </div>
+
+        {/* Independent Draggable & Resizable Floating Comparison Window */}
+        {activeFloatingView ? (
+          <FloatingCompareWindow
+            viewKind={activeFloatingView}
+            onDock={() => setFloatingView(null)}
+            onSwap={
+              onChangeViewMode
+                ? () => {
+                    const nextMain = activeFloatingView
+                    const nextFloat: FloatingCompareViewKind =
+                      nextMain === 'model' ? 'drawing' : 'model'
+                    onChangeViewMode(nextMain)
+                    setFloatingView(nextFloat)
+                  }
+                : undefined
+            }
+          >
+            {activeFloatingView === 'model' ? (
+              <section className="pa-viewport-card pa-viewport-clean" aria-label="三维模型对比视图">
+                {renderModelPaneContent(true)}
+              </section>
+            ) : (
+              <section
+                className="pa-viewport-card pa-viewport-clean pa-drawing-pane"
+                aria-label="二维图纸对比视图"
+              >
+                {renderDrawingPaneContent()}
+              </section>
+            )}
+          </FloatingCompareWindow>
+        ) : null}
 
         {previewMessage ? (
           <div className="pa-preview-toast" role="status">

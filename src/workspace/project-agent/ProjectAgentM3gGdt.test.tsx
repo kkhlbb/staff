@@ -339,7 +339,8 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
     expect(screen.getByTestId('gdt-datum-datum-C')).toHaveAttribute('data-preview', 'false')
     expect(screen.getByTestId('gdt-fcf-gdt-ai-base-hole-pos')).toBeInTheDocument()
 
-    // 4) 四向同步高亮：切至仿真标签页，悬停右侧 GD&T 贡献度条目 -> 3D FCF 金色脉冲 + 3D 特征高亮 + 2D 工程图标注高亮
+    // 4) 四向同步高亮：拉出独立工程图对比窗，切至仿真标签页，悬停右侧 GD&T 贡献度条目 -> 3D FCF 金色脉冲 + 3D 特征高亮 + 2D 工程图标注高亮
+    await user.click(screen.getByTestId('popout-compare-btn'))
     await user.click(screen.getByTestId('sidebar-tab-simulation'))
     await user.click(screen.getByTestId('gdt-mode-expand-all'))
     const contribItem = screen.getByTestId('gdt-contrib-item-gdt-bracket-hole-pos')

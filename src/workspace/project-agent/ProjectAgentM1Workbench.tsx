@@ -340,9 +340,12 @@ export function ProjectAgentM1Workbench({
         onOpenMigrationReport={() => {
           session.setMoreMenuOpen(false)
           if (session.migrationReport) session.setMigrationDrawerOpen(true)
-          else { session.setSidebarSection('history'); void session.handleLoadMigrationReport() }
+          else { void session.handleLoadMigrationReport(); session.setMigrationDrawerOpen(true) }
         }}
         reportExport={reportExportProps}
+        formalVersions={session.formalVersions}
+        uncommittedDrafts={session.uncommittedDrafts}
+        history={viewport.canvasState.history}
       />
 
       <WorkbenchStatusBanners
@@ -567,6 +570,7 @@ export function ProjectAgentM1Workbench({
               session.setCommitFeedback(null)
               session.setShowCompletionView(true)
             }}
+            onChangeViewMode={viewport.handleChangeViewMode}
             onUpdateCamera={viewport.updateCamera}
             onUpdateDrawingViewport={viewport.updateDrawingViewport}
             feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}

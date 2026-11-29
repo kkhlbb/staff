@@ -1741,6 +1741,7 @@ export function M2ThreeMeshViewport({
           className="pa-three-fallback-svg"
           data-testid="m2-three-fallback-svg"
           viewBox="0 0 320 220"
+          preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label="三维实体网格投影视图（无 WebGL 降级模式）"
           onMouseDown={handleFallbackMouseDown}

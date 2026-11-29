@@ -397,7 +397,8 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
 })
 
 describe('第一部分 §3 文字+图形状态标识、窄屏降级与键盘全区切换', () => {
-  it('6 种检查状态全部同时包含图形标识与文字，且窄屏降级保留模型与图纸的就绪/失败/草稿状态', () => {
+  it('6 种检查状态全部同时包含图形标识与文字，且窄屏降级保留模型与图纸的就绪/失败/草稿状态', async () => {
+    const user = userEvent.setup()
     const allStatusChecks: readonly M2CheckItem[] = [
       { checkId: 'c1', requirementId: 'r1', title: '条款1', required: true, status: 'pass', summary: '通过', linkedFeatureIds: [], linkedAnnotationIds: [] },
       { checkId: 'c2', requirementId: 'r2', title: '条款2', required: true, status: 'fail', summary: '失败', linkedFeatureIds: [], linkedAnnotationIds: [] },
@@ -412,7 +413,7 @@ describe('第一部分 §3 文字+图形状态标识、窄屏降级与键盘全�
         bridge={{}}
         initialShowOnboarding={false}
         initialSidebarSection="checks"
-        initialViewMode="split"
+        initialViewMode="model"
         forceNarrowViewport={true}
         initialDraftRevision="draft-8"
         initialPreviewSnapshot={{
@@ -430,23 +431,24 @@ describe('第一部分 §3 文字+图形状态标识、窄屏降级与键盘全�
       />,
     )
 
-    // 检查面板：6 种检查状态同时包含图形标识与中文标签
-    const checksPanel = screen.getByLabelText('检查结果面板')
-    expect(within(checksPanel).getByLabelText('检查状态：通过')).toHaveTextContent('✓ 通过')
-    expect(within(checksPanel).getByLabelText('检查状态：失败')).toHaveTextContent('✕ 失败')
-    expect(within(checksPanel).getByLabelText('检查状态：待澄清')).toHaveTextContent('? 待澄清')
-    expect(within(checksPanel).getByLabelText('检查状态：未覆盖')).toHaveTextContent('○ 未覆盖')
-    expect(within(checksPanel).getByLabelText('检查状态：执行失败')).toHaveTextContent('! 执行失败')
-    expect(within(checksPanel).getByLabelText('检查状态：检查中')).toHaveTextContent('◌ 检查中')
+    // 审查面板：已通过任务卡默认收纳，展开后 6 种检查状态全部包含图形标识与中文标签
+    const reviewPanel = screen.getByLabelText('审查任务面板')
+    await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
+    expect(within(reviewPanel).getAllByLabelText('检查状态：通过')[0]).toHaveTextContent('✓ 通过')
+    expect(within(reviewPanel).getByLabelText('检查状态：失败')).toHaveTextContent('✕ 失败')
+    expect(within(reviewPanel).getAllByLabelText('检查状态：待澄清')[0]).toHaveTextContent('? 待澄清')
+    expect(within(reviewPanel).getByLabelText('检查状态：未覆盖')).toHaveTextContent('○ 未覆盖')
+    expect(within(reviewPanel).getByLabelText('检查状态：执行失败')).toHaveTextContent('! 执行失败')
+    expect(within(reviewPanel).getByLabelText('检查状态：检查中')).toHaveTextContent('◌ 检查中')
 
     // 窄屏降级状态栏：同时展示模型就绪(草稿)与图纸失败(保留旧图)的图形+文字
     const narrowStatus = screen.getByRole('status', { name: '窄屏标签页降级状态' })
     expect(narrowStatus).toHaveTextContent(/✓\s*模型就绪 · 草稿/)
     expect(narrowStatus).toHaveTextContent(/✕\s*图纸失败（保留 草稿 7）/)
 
-    // 窄屏标签按钮本身也保留可访问名称与状态属性
+    // 顶栏视图标签保留模型与工程图（无并排展示入口）
     const viewTabs = screen.getByRole('tablist', { name: '中央画布视图切换' })
-    expect(within(viewTabs).getByRole('tab', { name: '模型' })).toHaveAttribute(
+    expect(within(viewTabs).getByRole('tab', { name: /模型/ })).toHaveAttribute(
       'data-artifact-status',
       'draft-ready',
     )
@@ -454,7 +456,7 @@ describe('第一部分 §3 文字+图形状态标识、窄屏降级与键盘全�
       'data-artifact-status',
       'failed',
     )
-    expect(within(viewTabs).getByRole('tab', { name: '并排' })).toBeDisabled()
+    expect(within(viewTabs).queryByRole('tab', { name: '并排' })).not.toBeInTheDocument()
   })
 
   it('键盘 F6 / Shift+F6 / Alt+1..3 可在对象列表、中央画布与侧栏间完整循环切换，对象列表支持方向键/Home/End', () => {

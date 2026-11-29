@@ -663,19 +663,45 @@ export interface ResolvedAnnotationOffset {
   readonly labelY: number
 }
 
+export interface ScreenAnnotationObstacleRect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface AntiOverlapLayoutOptions {
+  readonly bounds?: { readonly minX: number; readonly minY: number; readonly maxX: number; readonly maxY: number }
+  readonly center?: { readonly x: number; readonly y: number }
+  readonly obstacles?: readonly ScreenAnnotationObstacleRect[]
+}
+
 /**
- * Pure deterministic screen-space anti-overlap layout algorithm for "全部展开" mode.
- * Computes non-overlapping label positions around each anchor while keeping leaders short.
+ * Pure deterministic screen-space anti-overlap layout algorithm for 3D GD&T & Datum annotations.
+ * Computes non-overlapping outer-ring label positions around each anchor while avoiding
+ * sibling labels, viewport edge clipping, and HUD/legend obstacle rectangles.
  */
 export function computeAntiOverlapOffsets(
   items: readonly ScreenAnnotationBoxInput[],
   paddingPx = 6,
+  options?: AntiOverlapLayoutOptions,
 ): ReadonlyMap<string, ResolvedAnnotationOffset> {
   const sorted = [...items].sort((a, b) => {
     if (Math.abs(a.anchorY - b.anchorY) > 1e-3) return a.anchorY - b.anchorY
     if (Math.abs(a.anchorX - b.anchorX) > 1e-3) return a.anchorX - b.anchorX
     return a.id.localeCompare(b.id)
   })
+
+  const centerX =
+    options?.center?.x ??
+    (sorted.length > 0
+      ? sorted.reduce((acc, it) => acc + it.anchorX, 0) / sorted.length
+      : 160)
+  const centerY =
+    options?.center?.y ??
+    (sorted.length > 0
+      ? sorted.reduce((acc, it) => acc + it.anchorY, 0) / sorted.length
+      : 110)
 
   const placed: Array<{
     readonly id: string
@@ -685,12 +711,23 @@ export function computeAntiOverlapOffsets(
     readonly height: number
     labelX: number
     labelY: number
-  }> = sorted.map((item, idx) => ({
-    ...item,
-    // Small initial radial offset away from exact anchor dot so leader line is visible
-    labelX: item.anchorX + (idx % 2 === 0 ? 18 : -18),
-    labelY: item.anchorY - 22,
-  }))
+  }> = sorted.map((item, idx) => {
+    // Radial outward push from centroid so labels sit cleanly outside the 3D model silhouette
+    const dx = item.anchorX - centerX
+    const dy = item.anchorY - centerY
+    const dist = Math.hypot(dx, dy)
+    let dirX = dist > 1 ? dx / dist : idx % 2 === 0 ? 1 : -1
+    let dirY = dist > 1 ? dy / dist : -1
+    if (Math.abs(dirX) < 0.25) dirX = idx % 2 === 0 ? 0.65 : -0.65
+    if (Math.abs(dirY) < 0.25) dirY = idx % 3 === 0 ? -0.65 : 0.65
+    const norm = Math.hypot(dirX, dirY) || 1
+    const radialDist = 26
+    return {
+      ...item,
+      labelX: item.anchorX + (dirX / norm) * radialDist,
+      labelY: item.anchorY + (dirY / norm) * radialDist,
+    }
+  })
 
   const boxesOverlap = (
     a: { labelX: number; labelY: number; width: number; height: number },
@@ -701,18 +738,48 @@ export function computeAntiOverlapOffsets(
     return dx < (a.width + b.width) / 2 + paddingPx && dy < (a.height + b.height) / 2 + paddingPx
   }
 
-  const maxPasses = 32
+  const overlapsObstacle = (
+    a: { labelX: number; labelY: number; width: number; height: number },
+    obs: ScreenAnnotationObstacleRect,
+  ): boolean => {
+    const obsCx = obs.x + obs.width / 2
+    const obsCy = obs.y + obs.height / 2
+    const dx = Math.abs(a.labelX - obsCx)
+    const dy = Math.abs(a.labelY - obsCy)
+    return dx < (a.width + obs.width) / 2 + paddingPx && dy < (a.height + obs.height) / 2 + paddingPx
+  }
+
+  const clampToBounds = (item: { labelX: number; labelY: number; width: number; height: number }) => {
+    if (!options?.bounds) return
+    const { minX, minY, maxX, maxY } = options.bounds
+    const halfW = Math.min(item.width / 2, (maxX - minX) / 2)
+    const halfH = Math.min(item.height / 2, (maxY - minY) / 2)
+    item.labelX = Math.max(minX + halfW, Math.min(maxX - halfW, item.labelX))
+    item.labelY = Math.max(minY + halfH, Math.min(maxY - halfH, item.labelY))
+  }
+
+  const obstacles = options?.obstacles ?? []
+  const maxPasses = 40
   for (let pass = 0; pass < maxPasses; pass += 1) {
     let moved = false
     for (let i = 0; i < placed.length; i += 1) {
+      const a = placed[i]
+      // Push out of HUD/legend obstacles
+      for (const obs of obstacles) {
+        if (!overlapsObstacle(a, obs)) continue
+        const obsCy = obs.y + obs.height / 2
+        const pushDir = a.labelY >= obsCy ? 1 : -1
+        a.labelY += pushDir * (obs.height / 2 + a.height / 2 + paddingPx - Math.abs(a.labelY - obsCy) + 2)
+        moved = true
+      }
+
       for (let j = i + 1; j < placed.length; j += 1) {
-        const a = placed[i]
         const b = placed[j]
         if (!boxesOverlap(a, b)) continue
 
         const minSepY = (a.height + b.height) / 2 + paddingPx
         const overlapY = minSepY - Math.abs(b.labelY - a.labelY)
-        const pushY = Math.max(overlapY * 0.55, 6)
+        const pushY = Math.max(overlapY * 0.58, 6)
         if (b.labelY >= a.labelY) {
           a.labelY -= pushY * 0.45
           b.labelY += pushY * 0.55
@@ -726,6 +793,7 @@ export function computeAntiOverlapOffsets(
         b.labelX += staggerX
         moved = true
       }
+      clampToBounds(a)
     }
     if (!moved) break
   }

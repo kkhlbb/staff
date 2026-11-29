@@ -440,9 +440,10 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       })
     })
 
-    // 自动并排展示 3D 模型与 2D SVG 图纸；严禁手填参数（0 滑块、0 数字输入框）
-    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'split')
+    // 铺满展示 3D 模型并支持拉出独立工程图对比窗；严禁手填参数（0 滑块、0 数字输入框）
+    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'model')
     expect(screen.getByTestId('m2-three-viewport')).toBeInTheDocument()
+    await user.click(screen.getByTestId('popout-compare-btn'))
     const svg = screen.getByTestId('m2-drawing-svg')
     expect(svg.querySelectorAll('circle[data-primitive="circle"]')).toHaveLength(2)
     expect(within(svg).getByText(/80\.0 mm/)).toBeInTheDocument()
@@ -451,9 +452,10 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     expect(document.querySelectorAll('input[type="range"]')).toHaveLength(0)
     expect(document.querySelectorAll('input[type="number"]')).toHaveLength(0)
 
-    // 核对 A02 初始边距检查 [14.75, 15.25] mm
+    // 核对 A02 初始边距检查 [14.75, 15.25] mm（已通过任务卡默认收纳在上方抽屉，展开可见）
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    await user.click(within(sidebarTabs).getByRole('tab', { name: '检查' }))
+    await user.click(within(sidebarTabs).getByRole('tab', { name: /审查/ }))
+    await user.click(screen.getByTestId('review-passed-toggle'))
     expect(screen.getByText(/名义 15 mm，范围 \[14\.75, 15\.25\] mm/)).toBeInTheDocument()
     unmount()
 
@@ -537,8 +539,9 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       })
     })
 
-    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'split')
+    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'model')
     expect(screen.getByTestId('m2-three-viewport')).toBeInTheDocument()
+    await user.click(screen.getByTestId('popout-compare-btn'))
     expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     expect(document.querySelectorAll('input[type="range"]')).toHaveLength(0)
     expect(document.querySelectorAll('input[type="number"]')).toHaveLength(0)
@@ -655,7 +658,8 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
 
-    // A03 Step 1: 3D 拾取右孔 -> 双向高亮 SVG 标注 ann-right-margin
+    // A03 Step 1: 拉出独立工程图对比窗，3D 拾取右孔 -> 双向高亮 SVG 标注 ann-right-margin
+    await user.click(screen.getByTestId('popout-compare-btn'))
     const threeViewport = screen.getByTestId('m2-three-viewport')
     const rightHoleTri = threeViewport.querySelector('polygon[data-triangle-index="0"]')
     expect(rightHoleTri).not.toBeNull()
@@ -673,15 +677,15 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     fireEvent.mouseUp(threeSvg)
     fireEvent.wheel(threeSvg, { deltaY: -100 })
     const drawingSvg = screen.getByTestId('m2-drawing-svg')
+    const drawingViewBoxBefore = drawingSvg.getAttribute('viewBox')
     fireEvent.mouseDown(drawingSvg, { button: 0, clientX: 50, clientY: 50 })
     fireEvent.mouseMove(drawingSvg, { clientX: 90, clientY: 70 })
     fireEvent.mouseUp(drawingSvg)
     fireEvent.wheel(drawingSvg, { deltaY: -100 })
 
     const camBefore = screen.getByLabelText('模型视角状态').textContent
-    const drawBefore = screen.getByLabelText('图纸缩放状态').textContent
     expect(camBefore).toContain('视角 50°/25° · 缩放 115%')
-    expect(drawBefore).toContain('图纸缩放 125% · 平移 (20, 10)')
+    expect(drawingSvg.getAttribute('viewBox')).not.toBe(drawingViewBoxBefore)
 
     // 带入下一句话并发送“向右移 1 mm”
     await user.click(screen.getByRole('button', { name: '带入下一句话' }))
@@ -731,7 +735,6 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     })
 
     expect(screen.getByLabelText('模型视角状态')).toHaveTextContent('视角 50°/25° · 缩放 115%')
-    expect(screen.getByLabelText('图纸缩放状态')).toHaveTextContent('图纸缩放 125% · 平移 (20, 10)')
     expect(within(screen.getByTestId('m2-drawing-svg')).getByText(/14\.0 mm/)).toBeInTheDocument()
 
     // A04: 再次右移 1 mm (X=62) -> 边距 [12.75, 13.25] mm 低于要求 0.25 mm -> 阻塞正式保存
@@ -856,7 +859,8 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     )
 
     // 验证 A05 3D 变化（2 mm / [1.7, 2.3] mm）与 A06 接触/重叠（0.1 mm）分开报告
-    const checksPanel = screen.getByLabelText('检查结果面板')
+    const checksPanel = screen.getByLabelText('审查任务面板')
+    fireEvent.click(within(checksPanel).getByTestId('review-passed-toggle'))
     expect(within(checksPanel).getByText(/名义间隙 2 mm，范围 \[1\.7, 2\.3\] mm/)).toBeInTheDocument()
     expect(within(checksPanel).getByText(/检测到面接触/)).toBeInTheDocument()
     expect(within(checksPanel).getByText(/轴向重叠深度 0\.1 mm/)).toBeInTheDocument()
@@ -972,10 +976,10 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     )
 
     // 1. 缺项、冲突、未覆盖三类问题分别呈现，提交澄清后保存回答
-    const reqPanel = screen.getByLabelText('要求列表面板')
-    expect(within(reqPanel).getByText(/信息缺失/)).toBeInTheDocument()
-    expect(within(reqPanel).getByText(/来源冲突/)).toBeInTheDocument()
-    expect(within(reqPanel).getByText(/○ 未覆盖/)).toBeInTheDocument()
+    const reqPanel = screen.getByLabelText('审查任务面板')
+    expect(within(reqPanel).getAllByText(/信息缺失/).length).toBeGreaterThanOrEqual(1)
+    expect(within(reqPanel).getAllByText(/来源冲突/).length).toBeGreaterThanOrEqual(1)
+    expect(within(reqPanel).getByLabelText('检查状态：待确认')).toHaveTextContent('○ 待确认')
 
     const conflictInput = within(reqPanel).getByLabelText('回答或纠正 安装板厚度')
     await user.type(conflictInput, '以第 1 页厚度 8 mm 为准')
@@ -1098,19 +1102,20 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     })
 
     // 明确标明旧图版本（草稿 7），焦点自动落到「重试图纸」按钮
+    const retryBtn = screen.getByRole('button', { name: '重试图纸' })
+    expect(document.activeElement).toBe(retryBtn)
+    await user.click(screen.getByTestId('popout-compare-btn'))
     expect(screen.getByTestId('m2-drawing-fallback-badge')).toHaveTextContent(
       '旧图回退：保留 草稿 7 矢量与标注',
     )
-    const retryBtn = screen.getByRole('button', { name: '重试图纸' })
-    expect(document.activeElement).toBe(retryBtn)
 
-    // 点击重试图纸 -> 同版 draft-8 并排就绪，且旧图回退标记消失
+    // 点击重试图纸 -> 同版 draft-8 就绪，且旧图回退标记消失
     await user.click(retryBtn)
     expect(retryM2Drawing).toHaveBeenCalledTimes(1)
     expect(await screen.findByText(/草稿 8 图纸重试成功/)).toBeInTheDocument()
     expect(screen.queryByTestId('m2-drawing-fallback-badge')).not.toBeInTheDocument()
     expect(screen.getByLabelText('同版对齐标识')).toHaveTextContent('✓ 同版就绪')
-    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'split')
+    expect(screen.getByLabelText('中央画布')).toHaveAttribute('data-effective-view', 'model')
   })
 
   it('A09 + A10（关闭重开恢复版本/图纸/检查/连接方式 + 旧 .cunlian 隔套迁移差异与 12.00/12.04/12.10/12.05 回归）', async () => {
@@ -1159,6 +1164,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     expect(screen.getByLabelText('修订版本状态')).toHaveAttribute('title', '正式版 v1 · 草稿 draft-2')
     expect(screen.getByLabelText('当前连接来源')).toHaveTextContent('本地 Agent · Claude Desktop')
     expect(screen.getByLabelText('重开项目恢复状态')).toHaveTextContent('✓ 视图与提交快照一致')
+    await user.click(screen.getByRole('tab', { name: /工程图/ }))
     expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     reopened.unmount()
 

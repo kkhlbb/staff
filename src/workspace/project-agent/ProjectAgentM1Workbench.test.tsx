@@ -1868,6 +1868,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         ],
       })
     })
+    await user.click(screen.getByRole('tab', { name: /工程图/ }))
     expect(screen.getByText(/较新自动就绪标注/)).toBeInTheDocument()
 
     // 早先发起的迟到重试成功返回 -> 必须被严格丢弃，不覆盖较新图纸槽，且释放 loading
@@ -1883,6 +1884,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         },
       })
     })
+    await user.click(screen.getByRole('tab', { name: /工程图/ }))
     expect(screen.getByText(/较新自动就绪标注/)).toBeInTheDocument()
     expect(screen.queryByText(/图纸重试成功/)).not.toBeInTheDocument()
     expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()

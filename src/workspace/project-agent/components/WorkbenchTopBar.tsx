@@ -4,7 +4,8 @@ import type {
   M1ConnectionSource,
   M1ProjectAuthorizationState,
 } from '../m1WorkbenchBridge'
-import type { M2ViewMode } from '../m2WorkbenchBridge'
+import type { M2HistoryEntry, M2ViewMode } from '../m2WorkbenchBridge'
+import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import type { M2ArtifactStatusMeta } from '../M2CenterCanvas'
 import { readWindowChromeInfo, type WorkbenchTheme } from '../workbenchTheme'
 import {
@@ -16,7 +17,8 @@ import {
   type SidebarTab,
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
-import { ReportExportMenu, type ReportExportMenuProps } from './ReportExportMenu'
+import { ExportHistoryModal } from './ExportHistoryModal'
+import type { ReportExportMenuProps } from './ReportExportMenu'
 
 export interface WorkbenchTopBarProps {
   readonly projectId: string
@@ -71,6 +73,9 @@ export interface WorkbenchTopBarProps {
   readonly onCreateNewBlock?: () => void
   readonly onOpenMigrationReport: () => void
   readonly reportExport?: Omit<ReportExportMenuProps, 'variant'>
+  readonly formalVersions?: readonly M3FormalVersionItem[]
+  readonly uncommittedDrafts?: readonly M3UncommittedDraftItem[]
+  readonly history?: readonly M2HistoryEntry[]
 }
 
 /**
@@ -127,11 +132,13 @@ export function WorkbenchTopBar({
   onCreateNewBlock,
   onOpenMigrationReport,
   reportExport,
+  formalVersions,
+  uncommittedDrafts,
+  history,
 }: WorkbenchTopBarProps) {
   const connPopoverAnchorRef = useRef<HTMLDivElement | null>(null)
   const projMenuAnchorRef = useRef<HTMLDivElement | null>(null)
-  const exportMenuAnchorRef = useRef<HTMLDivElement | null>(null)
-  const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [exportModalOpen, setExportModalOpen] = useState(false)
 
   const windowChrome = useMemo(() => readWindowChromeInfo(), [])
   const leftInsetPx =
@@ -142,12 +149,11 @@ export function WorkbenchTopBar({
       : 0
 
   useEffect(() => {
-    if (!connectionPopoverOpen && !moreMenuOpen && !exportMenuOpen) return
+    if (!connectionPopoverOpen && !moreMenuOpen) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (connectionPopoverOpen) onCloseConnectionPopover()
         if (moreMenuOpen) onCloseMoreMenu()
-        if (exportMenuOpen) setExportMenuOpen(false)
       }
     }
     const handlePointerDown = (event: MouseEvent) => {
@@ -157,9 +163,6 @@ export function WorkbenchTopBar({
       }
       if (moreMenuOpen && projMenuAnchorRef.current && !projMenuAnchorRef.current.contains(event.target)) {
         onCloseMoreMenu()
-      }
-      if (exportMenuOpen && exportMenuAnchorRef.current && !exportMenuAnchorRef.current.contains(event.target)) {
-        setExportMenuOpen(false)
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -171,7 +174,6 @@ export function WorkbenchTopBar({
   }, [
     connectionPopoverOpen,
     moreMenuOpen,
-    exportMenuOpen,
     onCloseConnectionPopover,
     onCloseMoreMenu,
   ])
@@ -229,7 +231,7 @@ export function WorkbenchTopBar({
             aria-haspopup="menu"
             aria-expanded={moreMenuOpen}
             onClick={() => {
-              setExportMenuOpen(false)
+              setExportModalOpen(false)
               onToggleMoreMenu()
             }}
           >
@@ -416,22 +418,11 @@ export function WorkbenchTopBar({
               工程图
               {isNarrow ? <span aria-hidden="true"> {drawingStatusMeta.symbol}</span> : null}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveViewMode === 'split'}
-              disabled={isNarrow}
-              title={isNarrow ? '窗口较窄时自动退化为模型/工程图标签页' : '模型与工程图并排联动'}
-              className={effectiveViewMode === 'split' ? 'pa-tb-tab pa-btn-active' : 'pa-tb-tab'}
-              onClick={() => onChangeViewMode('split')}
-            >
-              并排
-            </button>
           </div>
         ) : null}
       </div>
 
-      {/* Right: Quiet tools + optional Win11 native caption overlay inset */}
+      {/* Right: Quiet tools + integrated 本地浏览 & 导出 + optional Win11 native caption overlay inset */}
       <div className="pa-topbar-right">
         <div
           className={rightInsetPx > 0 ? 'pa-tb-tools pa-tb-tools-divided' : 'pa-tb-tools'}
@@ -446,7 +437,7 @@ export function WorkbenchTopBar({
               aria-haspopup="dialog"
               aria-expanded={connectionPopoverOpen}
               onClick={() => {
-                setExportMenuOpen(false)
+                setExportModalOpen(false)
                 onToggleConnectionPopover()
               }}
             >
@@ -561,6 +552,33 @@ export function WorkbenchTopBar({
 
           <button
             type="button"
+            data-testid="topbar-local-browse-btn"
+            className="pa-tb-icon-btn pa-tb-bar-btn"
+            aria-label="本地浏览"
+            title="浏览并切换本地项目"
+            onClick={() => {
+              onCloseMoreMenu()
+              onCloseConnectionPopover()
+              setExportModalOpen(false)
+              onOpenLocalProjectSelector()
+            }}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+            </svg>
+            <span>本地浏览</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="theme-toggle-btn"
             className="pa-tb-icon-btn"
             aria-label="切换浅色/深色主题"
@@ -572,40 +590,35 @@ export function WorkbenchTopBar({
           </button>
 
           {reportExport ? (
-            <div className="pa-popover-anchor" ref={exportMenuAnchorRef}>
-              <button
-                type="button"
-                data-testid="topbar-export-btn"
-                className="pa-tb-icon-btn"
-                aria-label="导出仿真报告"
-                aria-haspopup="menu"
-                aria-expanded={exportMenuOpen}
-                title="导出离线仿真报告"
-                onClick={() => {
-                  onCloseMoreMenu()
-                  onCloseConnectionPopover()
-                  setExportMenuOpen((prev) => !prev)
-                }}
+            <button
+              type="button"
+              data-testid="topbar-export-btn"
+              className="pa-tb-icon-btn pa-tb-bar-btn pa-tb-export-btn"
+              aria-label="导出历史版本"
+              aria-haspopup="dialog"
+              aria-expanded={exportModalOpen}
+              title="导出历史版本与工程报告"
+              onClick={() => {
+                onCloseMoreMenu()
+                onCloseConnectionPopover()
+                setExportModalOpen((prev) => !prev)
+              }}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
               >
-                导出
-              </button>
-              {exportMenuOpen ? (
-                <div
-                  className="pa-dropdown-menu pa-export-dropdown"
-                  role="menu"
-                  aria-label="导出工程报告菜单"
-                >
-                  <ReportExportMenu
-                    {...reportExport}
-                    variant="menu-items"
-                    onExportComplete={(msg) => {
-                      reportExport.onExportComplete?.(msg)
-                      setExportMenuOpen(false)
-                    }}
-                  />
-                </div>
-              ) : null}
-            </div>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>导出</span>
+            </button>
           ) : null}
 
           {hasSaveableResult && !showOnboarding ? (
@@ -631,6 +644,17 @@ export function WorkbenchTopBar({
           />
         ) : null}
       </div>
+
+      {reportExport ? (
+        <ExportHistoryModal
+          open={exportModalOpen}
+          onClose={() => setExportModalOpen(false)}
+          reportExport={reportExport}
+          formalVersions={formalVersions}
+          uncommittedDrafts={uncommittedDrafts}
+          history={history}
+        />
+      ) : null}
     </header>
   )
 }

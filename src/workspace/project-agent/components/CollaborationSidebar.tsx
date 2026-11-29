@@ -318,55 +318,33 @@ export function CollaborationSidebar({
         <button
           type="button"
           role="tab"
-          aria-selected={sidebarSection === 'checks'}
+          data-testid="sidebar-tab-review"
+          aria-selected={sidebarSection === 'checks' || sidebarSection === 'requirements'}
           className={
-            sidebarSection === 'checks'
+            sidebarSection === 'checks' || sidebarSection === 'requirements'
               ? 'pa-sidebar-tab pa-sidebar-tab-active'
               : 'pa-sidebar-tab'
           }
           onClick={() => onSelectSidebarSection('checks')}
         >
-          检查
-          {checksSummaryCounts.total > 0 ? (
+          审查
+          {checksSummaryCounts.total + requirements.length > 0 ? (
             <span
               className={`pa-tab-badge ${
                 checksSummaryCounts.failed > 0
                   ? 'pa-tab-badge-fail'
-                  : checksSummaryCounts.pending > 0
+                  : checksSummaryCounts.pending > 0 ||
+                      requirements.some(
+                        (r) => r.status === 'needsClarification' || r.status === 'conflict',
+                      )
                     ? 'pa-tab-badge-warn'
                     : 'pa-tab-badge-pass'
               }`}
               aria-hidden="true"
             >
-              {checksSummaryCounts.passed}/{checksSummaryCounts.total}
+              {checksSummaryCounts.total + requirements.length}
             </span>
           ) : null}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={sidebarSection === 'requirements'}
-          className={
-            sidebarSection === 'requirements'
-              ? 'pa-sidebar-tab pa-sidebar-tab-active'
-              : 'pa-sidebar-tab'
-          }
-          onClick={() => onSelectSidebarSection('requirements')}
-        >
-          要求
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={sidebarSection === 'history'}
-          className={
-            sidebarSection === 'history'
-              ? 'pa-sidebar-tab pa-sidebar-tab-active'
-              : 'pa-sidebar-tab'
-          }
-          onClick={() => onSelectSidebarSection('history')}
-        >
-          历史
         </button>
         {feature3dAssemblyM1 ? (
           <button

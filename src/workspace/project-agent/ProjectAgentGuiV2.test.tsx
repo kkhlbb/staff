@@ -191,10 +191,10 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
       />,
     )
 
-    // 取消初始默认选中后，画布未选中常态仅剩 2 个按钮：「零件结构 (N)」与右下角「适配」
+    // 取消初始默认选中后，画布未选中常态仅剩 3 个按钮：「装配 (N)」、「拉出工程图窗口对比」与右下角「复位」
     await user.click(screen.getByRole('button', { name: '取消选择' }))
     const canvas = screen.getByLabelText('中央画布')
-    expect(within(canvas).getAllByRole('button').length).toBeLessThanOrEqual(2)
+    expect(within(canvas).getAllByRole('button').length).toBeLessThanOrEqual(3)
     expect(within(canvas).queryByRole('button', { name: '左旋' })).not.toBeInTheDocument()
     expect(within(canvas).queryByRole('button', { name: '右旋' })).not.toBeInTheDocument()
     expect(within(canvas).queryByRole('button', { name: '放大' })).not.toBeInTheDocument()
@@ -294,9 +294,11 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     await user.click(screen.getByRole('button', { name: '发送' }))
     expect(sendM1ChatMessage).toHaveBeenCalledTimes(1)
 
-    // Step 3: 查看检查 -> 点击顶栏「完成并保存」-> 绑定一次性确认提交
-    await user.click(within(screen.getByRole('tablist', { name: '侧栏功能切换' })).getByRole('tab', { name: /检查/ }))
-    expect(screen.getByLabelText('检查结果面板')).toHaveTextContent('右孔边距 ≥ 13 mm')
+    // Step 3: 查看审查 -> 点击顶栏「完成并保存」-> 绑定一次性确认提交
+    await user.click(within(screen.getByRole('tablist', { name: '侧栏功能切换' })).getByRole('tab', { name: /审查/ }))
+    const reviewPanel = screen.getByLabelText('审查任务面板')
+    await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
+    expect(reviewPanel).toHaveTextContent('右孔边距 ≥ 13 mm')
 
     await user.click(screen.getByTestId('complete-and-save-btn'))
     const completionView = screen.getByTestId('completion-view')
@@ -339,14 +341,15 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     await user.click(screen.getByTestId('theme-toggle-btn'))
     expect(workbench).toHaveAttribute('data-theme', 'dark')
 
-    // 6 类检查统计网格全部渲染（图形+文字）
-    const summaryGrid = screen.getByLabelText('六类检查状态统计')
-    expect(summaryGrid).toHaveTextContent('✓ 通过')
-    expect(summaryGrid).toHaveTextContent('✕ 失败')
-    expect(summaryGrid).toHaveTextContent('? 待澄清')
-    expect(summaryGrid).toHaveTextContent('○ 未覆盖')
-    expect(summaryGrid).toHaveTextContent('! 执行失败')
-    expect(summaryGrid).toHaveTextContent('◌ 检查中')
+    // 审查面板：已通过任务卡默认收纳，展开后 6 类检查状态全部渲染（图形+文字）
+    const reviewPanel = screen.getByLabelText('审查任务面板')
+    await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
+    expect(reviewPanel).toHaveTextContent('✓ 通过')
+    expect(reviewPanel).toHaveTextContent('✕ 失败')
+    expect(reviewPanel).toHaveTextContent('? 待澄清')
+    expect(reviewPanel).toHaveTextContent('○ 未覆盖')
+    expect(reviewPanel).toHaveTextContent('! 执行失败')
+    expect(reviewPanel).toHaveTextContent('◌ 检查中')
 
     // 键盘 F6 / Alt+1..3 跨区切换（自动展开零件结构浮层并聚焦）
     const canvasRegion = screen.getByLabelText('中央画布')

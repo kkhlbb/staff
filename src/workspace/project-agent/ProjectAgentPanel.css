@@ -4336,3 +4336,765 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* ============================================================================
+   UI Workbench Optimization:
+   1. Full-bleed viewport fill & draggable FloatingCompareWindow
+   2. 2D/3D anti-occluded annotation pills & legend styling
+   3. macOS topbar integrated 本地浏览 & 导出 controls
+   4. Minimalist ExportHistoryModal (Date Picker + right rail + dropdown export)
+   5. Unified ReviewTasksPanel (collapsed passed drawer + active task cards)
+   ============================================================================ */
+
+/* 1. Full-bleed viewport stage (zero wasted outer padding) */
+.pa-canvas-stage-wrap .pa-canvas-split,
+.pa-canvas-split {
+  flex: 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  gap: 0;
+}
+
+.pa-viewport-card.pa-viewport-clean {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.pa-viewport-card.pa-viewport-clean .pa-viewport-body {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+}
+
+.pa-drawing-pane {
+  border-left: none;
+}
+
+.pa-drawing-svg-stage {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.pa-drawing-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pa-three-stage,
+.pa-three-canvas,
+.pa-three-fallback-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Top-right pop-out floating compare button */
+.pa-canvas-overlay-tr {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-popout-compare-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.pa-popout-compare-btn:hover,
+.pa-popout-compare-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Draggable & resizable independent comparison window */
+.pa-floating-compare {
+  position: absolute;
+  width: 420px;
+  height: 310px;
+  min-width: 280px;
+  min-height: 210px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  border-radius: 10px;
+  background: var(--canvas);
+  border: 1.5px solid var(--accent);
+  box-shadow: var(--shadow-md), 0 14px 36px rgba(0, 0, 0, 0.28);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  resize: both;
+}
+.pa-floating-compare.dragging {
+  box-shadow: var(--shadow-md), 0 20px 44px rgba(0, 0, 0, 0.36);
+}
+.pa-floating-compare-bar {
+  height: 30px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  cursor: move;
+  user-select: none;
+  flex-shrink: 0;
+}
+.pa-floating-compare-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pa-floating-compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pa-floating-compare-btn {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.pa-floating-compare-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.pa-floating-compare-body {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 2. 2D drawing anti-occlusion pill & legend styling */
+.pa-svg-dim-bg {
+  fill: var(--panel);
+  fill-opacity: 0.94;
+  stroke: var(--line);
+  stroke-width: 0.45;
+}
+.pa-svg-annotation-selected .pa-svg-dim-bg,
+.pa-svg-annotation-highlighted .pa-svg-dim-bg {
+  stroke: var(--accent);
+  stroke-width: 0.8;
+}
+.pa-svg-legend-box {
+  fill: var(--panel);
+  fill-opacity: 0.94;
+  stroke: var(--line-2);
+  stroke-width: 0.6;
+}
+.pa-svg-legend-title {
+  font-size: 3.4px;
+  font-weight: 600;
+  fill: var(--text);
+}
+.pa-svg-legend-meta {
+  font-size: 2.9px;
+  fill: var(--text-3);
+  font-family: var(--pa-font-mono);
+}
+
+/* 3. macOS topbar integrated 本地浏览 & 导出 buttons */
+.pa-tb-bar-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pa-tb-bar-btn:hover {
+  background: var(--cap-hover);
+  border-color: var(--line-2);
+}
+.pa-tb-export-btn {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+.pa-tb-export-btn:hover {
+  opacity: 0.92;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* 4. Minimalist ExportHistoryModal */
+.pa-export-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 16, 20, 0.48);
+  backdrop-filter: blur(2px);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  -webkit-app-region: no-drag;
+}
+.pa-export-modal {
+  width: 100%;
+  max-width: 660px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md), 0 20px 50px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+}
+.pa-em-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.pa-em-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.pa-em-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pa-em-date-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pa-em-date-trigger.has-filter {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.pa-em-clear-date {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pa-em-calendar {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  width: 238px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-md);
+  z-index: 140;
+}
+.pa-em-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.pa-em-cal-month {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pa-em-cal-nav {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--elev);
+  color: var(--text);
+  cursor: pointer;
+}
+.pa-em-cal-presets {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.pa-em-cal-preset {
+  flex: 1;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--elev);
+  color: var(--text);
+  cursor: pointer;
+}
+.pa-em-cal-preset.active {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+.pa-em-cal-weekdays,
+.pa-em-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+.pa-em-cal-weekdays {
+  font-size: 10px;
+  color: var(--text-3);
+  margin-bottom: 3px;
+}
+.pa-em-cal-grid {
+  gap: 2px;
+}
+.pa-em-cal-day {
+  height: 26px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.pa-em-cal-day.no-data {
+  opacity: 0.45;
+}
+.pa-em-cal-day.selected {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.pa-em-cal-dot {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-top: 1px;
+}
+.pa-em-cal-day.selected .pa-em-cal-dot {
+  background: #ffffff;
+}
+.pa-em-body {
+  display: grid;
+  grid-template-columns: 1fr 136px;
+  height: 300px;
+}
+.pa-em-center {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--bg);
+}
+.pa-em-empty {
+  padding: 36px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pa-em-strip {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1.5px solid var(--line);
+  color: var(--text);
+  cursor: pointer;
+}
+.pa-em-strip.selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.pa-em-vtag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--elev);
+  color: var(--text);
+  flex-shrink: 0;
+}
+.pa-em-strip.selected .pa-em-vtag {
+  background: var(--accent);
+  color: #ffffff;
+}
+.pa-em-vinfo {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pa-em-vtitle {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pa-em-vmeta {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+.pa-em-vfiles {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.pa-em-fchip {
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  color: var(--text-3);
+}
+.pa-em-rail {
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--panel);
+}
+.pa-em-rail-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.pa-em-rail-item:hover {
+  background: var(--elev);
+  color: var(--text);
+}
+.pa-em-rail-item.selected {
+  background: var(--accent);
+  color: #ffffff;
+}
+.pa-em-rail-code {
+  font-weight: 600;
+}
+.pa-em-rail-dt {
+  font-size: 9.5px;
+  opacity: 0.78;
+}
+.pa-em-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+.pa-em-cancel {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pa-em-dd-wrap {
+  position: relative;
+}
+.pa-em-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 6px;
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pa-em-export-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pa-em-dropdown {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: 212px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-md);
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pa-em-dd-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 3px 6px;
+}
+.pa-em-dd-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.pa-em-dd-opt:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+.pa-em-dd-opt.bold {
+  font-weight: 600;
+}
+
+/* 5. Unified ReviewTasksPanel */
+.pa-review-passed-drawer {
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, #34c759 35%, var(--line));
+  overflow: hidden;
+}
+.pa-review-passed-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: none;
+  background: color-mix(in srgb, #34c759 9%, var(--panel));
+  color: var(--text);
+  cursor: pointer;
+}
+.pa-review-passed-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pa-review-pass-dot {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #28a745;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pa-review-passed-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pa-review-passed-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #34c759 16%, transparent);
+  color: #28a745;
+}
+.pa-review-toggle-lbl {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.pa-review-passed-list {
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  list-style: none;
+}
+.pa-review-active-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pa-review-card {
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pa-review-card-pass {
+  background: var(--elev);
+  padding: 7px 9px;
+}
+.pa-review-card-clarify {
+  border-left: 3px solid #7c3aed;
+}
+.pa-review-card-fail {
+  border-left: 3px solid #e53935;
+}
+.pa-review-card-warn {
+  border-left: 3px solid #f59e0b;
+}
+.pa-review-card-pending {
+  border-left: 3px solid var(--accent);
+}
+.pa-review-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pa-review-card-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.pa-review-code {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--elev);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.pa-review-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pa-review-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.pa-review-badge-pass {
+  background: color-mix(in srgb, #34c759 16%, transparent);
+  color: #28a745;
+}
+.pa-review-badge-clarify {
+  background: color-mix(in srgb, #7c3aed 16%, transparent);
+  color: #8b5cf6;
+}
+.pa-review-badge-fail {
+  background: color-mix(in srgb, #e53935 16%, transparent);
+  color: #ef4444;
+}
+.pa-review-badge-warn {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #f59e0b;
+}
+.pa-review-badge-pending {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pa-review-card-desc,
+.pa-review-card-anchor {
+  margin: 0;
+  font-size: 11px;
+}
+.pa-review-clarify-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, #7c3aed 7%, var(--bg));
+  border: 1px solid color-mix(in srgb, #7c3aed 26%, var(--line));
+}

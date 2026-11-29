@@ -64,8 +64,8 @@ describe('m2WorkbenchBridge pure helpers & reducers', () => {
     ).toBe('草稿 8 的模型已生成；图纸生成失败，当前显示版本 7')
   })
 
-  it('degrades split view to single tab on narrow viewports', () => {
-    expect(resolveEffectiveViewMode('split', false, 'model')).toBe('split')
+  it('normalizes legacy split view to single tab across all viewports', () => {
+    expect(resolveEffectiveViewMode('split', false, 'model')).toBe('model')
     expect(resolveEffectiveViewMode('split', true, 'model')).toBe('model')
     expect(resolveEffectiveViewMode('split', true, 'drawing')).toBe('drawing')
     expect(resolveEffectiveViewMode('drawing', true, 'model')).toBe('drawing')
