@@ -2,6 +2,30 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.3 - 2026-12-01
+
+Windows desktop polish, persistent 3D assembly feature toggle, and responsive onboarding layout release.
+
+### Added
+- **Persistent `FEATURE_3D_ASSEMBLY_M1` UI Toggle & Banner**:
+  - Added a persistent `feature-flags.json` user preference store in the Electron main process (with `localStorage` fallback in web mode) and guarded IPC/preload APIs (`getFeatureFlags`, `setFeature3dAssemblyM1`), preserving env-var override priority and immediate runtime activation.
+  - Added an accessible toggle in `OnboardingWizard` and an actionable `"3D 功能未启用，点此开启"` banner in `WorkbenchStatusBanners` so double-clicked desktop users can enable 3D/GD&T/compliance workflows without setting environment variables.
+- **Windows 3D Assembly Launcher**:
+  - Bundled `寸链-开启3D装配.cmd` (UTF-8 CRLF) in both the portable Windows ZIP and NSIS installer, plus a Start Menu shortcut `寸链（开启3D装配）.lnk`.
+
+### Fixed
+- **Windows Executable Metadata (`forge.config.ts`)**:
+  - Embedded `appCopyright` and full `win32metadata` (`CompanyName: 寸链 (Cunlian)`, `ProductName: 寸链`, `FileDescription`, `OriginalFilename`, `InternalName`) in `寸链.exe`, replacing Electron's default `GitHub, Inc.` publisher metadata.
+- **Onboarding Responsive Layout (`modals.css`)**:
+  - Collapsed `.pa-onboarding-options-two` to single-column stacking at `@media (max-width: 1460px)` with viewport-clamped modal width and `min-width: 0` card protection, eliminating right-edge clipping on `<= 1454px` viewports.
+- **Windows AV & Self-Signed Code Signing Docs**:
+  - Documented 360/antivirus silent-block troubleshooting for non-user-directory portable `.zip` installs (recommending NSIS `%LOCALAPPDATA%` installer or AV whitelist) and self-signed `.pfx` -> `.cer` trust import in `README.md` and `docs/windows-code-signing.md`.
+
+### Testing
+- Added `desktop/tests/featureFlags.test.ts`, `src/workspace/project-agent/ProjectAgentFeature3dToggle.test.tsx`, and `src/workspace/project-agent/OnboardingResponsive.test.ts`.
+
+---
+
 ## v1.1.2 - 2026-12-01
 
 Architecture refactoring and workflow reliability release splitting workbench CSS and session hooks into modular layers, fixing core desktop workflow blockers, and adding comprehensive E2E and lifecycle test coverage.
