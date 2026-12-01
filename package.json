@@ -1,7 +1,7 @@
 {
   "name": "staff",
   "private": true,
-  "version": "1.1.7",
+  "version": "1.2.0",
   "license": "MIT",
   "type": "module",
   "main": ".vite/build/main.cjs",
@@ -71,7 +71,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "dxf-parser": "^1.1.7",
+    "dxf-parser": "^1.2.0",
     "electron": "45.2.3",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",

@@ -2,6 +2,32 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.2.0 - 2026-12-01
+
+Real OCCT 3D geometry & tolerance solver end-to-end IPC, zero-mock STEP E2E & 4-layer Electron UI audit, 32k+ lines of legacy redundancy cleanup, and live layout/STEP fixes.
+
+### Added
+- **Real OCCT Assembly Runtime IPC (`assemblyRuntimeChannels.ts`, `assemblyRuntimeAdapter.ts`)**: Wired 5 real desktop IPC channels (`importStepToProject`, `evaluateAssemblyGeometry`, `suggestAssemblyMates`, `runAssemblySolver`, `exportAssemblyCad`) through Electron preload, `electronTransport`, and the Project Agent workbench.
+- **Zero-Mock STEP E2E & 4-Layer Electron Audit**:
+  - Added `desktop/tests/realStepEndToEnd.test.ts` validating real OCCT STEP import, HLR projection, SE(3)+GD&T tolerance solving, and STEP/DXF/SVG export with zero mocks.
+  - Added `npm run verify:app` (`desktop/tests/e2e/verify-app.mjs`) auditing the packaged Electron `.app` across 4 layers (runtime console/page errors, layout clipping/occlusion across `1280×720` & `1440×900` dark/light, real 3-part STEP import + CAD/ZIP export, and 28-step interactive modal/tab crawl).
+
+### Changed
+- **Removed Silent Demo Fallbacks & Fake Counters**: Eliminated silent `createDefaultM1bAssemblyFixture()` fallback and synthetic `appliedMatesCount` counters across viewport, physics, simulation, and export flows; `cliChatBridge.ts` now reloads active `.cunlian` disk snapshots before emitting `project-updated`.
+
+### Fixed
+- **Live Layout, Scroll & STEP Import Visibility Fixes (13 → 0 audit defects)**:
+  - Constrained `.pa-desktop-shell` to `100vh; overflow: hidden` so error banners no longer push the bottom viewport toolbar off-screen.
+  - Fixed sidebar flex-shrink and `.pa-chat-shell` overflow so chat scroll never overlaps `.pa-composer` or crushes draft cards.
+  - Moved `.pa-preview-toast` to bottom-right (`pointer-events: none`) so it never occludes the top-left assembly tree.
+  - Auto-enabled 3D assembly view on successful STEP import so imported parts render immediately.
+  - Made `M3CompletionView` (`.pa-completion-shell`) scroll cleanly inside `1280×720` viewports.
+
+### Removed
+- **32k+ Lines of Legacy Redundancy**: Pruned 106+ dead files including legacy 1D Web IndexedDB pages (`src/pages/*`), orphan `src/components/*` and legacy hooks, M0/v40 test scaffolds, and deprecated component props, simplifying `src/App.tsx` directly to `DesktopAgentWorkspace`.
+
+---
+
 ## v1.1.7 - 2026-12-01
 
 Minimalist onboarding declutter, banner cleanup, and human-readable error messages.
