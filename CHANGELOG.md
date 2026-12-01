@@ -2,6 +2,22 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.4 - 2026-12-01
+
+Claude Code workbench visual redesign, CSS `@layer` cascade inversion fix, project-first 2-step onboarding with recent projects, and arbitrary-path MCP project/draft workflows.
+
+### Fixed
+- **CSS `@layer` Cascade Inversion**: Removed `@layer` / `layer(...)` wrappers from `ProjectAgentPanel.css` (keeping all 14 modular `styles/*.css` files in ordered plain `@import`s) and added scoped bare-element resets (`button`, `input`, `select`, `textarea`, `h1..h3`) so unlayered `src/index.css` styles never override workbench controls. Added `CssCascadeGuard.test.ts` regression guard.
+
+### Changed
+- **Claude Code Workbench Visual Spec**: Aligned tokens and chrome to Warm Charcoal (`#141413` / `#1B1A19` / `#232220`) & Warm Parchment (`#F2F0E9` / `#FAF9F5` / `#FFFFFF`), `1px` translucent hairlines, single terracotta accent (`#D97757` / `#C6613F`), uniform 26px borderless bar controls (40px topbar / 32px viewport bar / 36px tab bar), slim top-right deformation legend, unboxed conversation stream, collapsible monospace MCP tool steps, single-layer monospace diff approval blocks, and unified `›` composer.
+- **Project-First 2-Step Onboarding**: Reordered startup onboarding to Step 1 (Create/Open `.cunlian` / Import STEP / Recent Projects / Built-in Templates) → Step 2 (Optional Local Agent MCP / Model API connection + `FEATURE_3D_ASSEMBLY_M1` toggle).
+
+### Added
+- **Arbitrary-Path MCP Create / Read / Draft Staging**: Added `create_project` and `stage_change` MCP tools and enabled arbitrary absolute `.cunlian` paths across stdio MCP and `LocalM1Authority` without requiring pre-opened GUI readonly auth, while strictly preserving human-only confirmation (`HUMAN_CONFIRMATION_REQUIRED`) for formal version commits.
+
+---
+
 ## v1.1.3 - 2026-12-01
 
 Windows desktop polish, persistent 3D assembly feature toggle, and responsive onboarding layout release.

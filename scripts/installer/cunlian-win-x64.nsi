@@ -1,8 +1,8 @@
 !ifndef APP_VERSION
-  !define APP_VERSION "1.1.3"
+  !define APP_VERSION "1.1.4"
 !endif
 !ifndef VI_VERSION
-  !define VI_VERSION "1.1.3.0"
+  !define VI_VERSION "1.1.4.0"
 !endif
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "寸链"
