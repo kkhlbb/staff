@@ -183,10 +183,11 @@ async function computeFallbackSha256Hex(content: string): Promise<string> {
   return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.repeat(4)
 }
 
-function triggerBrowserBlobDownload(
+// eslint-disable-next-line react-refresh/only-export-components
+export function triggerBrowserBlobDownload(
   fileName: string,
   mimeType: string,
-  content: string,
+  content: string | Uint8Array,
   isBase64: boolean,
 ): boolean {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
@@ -194,7 +195,11 @@ function triggerBrowserBlobDownload(
   }
   try {
     let blob: Blob
-    if (isBase64) {
+    if (content instanceof Uint8Array) {
+      const copy = new Uint8Array(content.byteLength)
+      copy.set(content)
+      blob = new Blob([copy], { type: mimeType })
+    } else if (isBase64) {
       const binary = typeof atob === 'function' ? atob(content) : content
       const bytes = new Uint8Array(binary.length)
       for (let i = 0; i < binary.length; i += 1) {
@@ -221,7 +226,8 @@ function triggerBrowserBlobDownload(
   }
 }
 
-async function buildLocalFallbackReportContent(params: {
+// eslint-disable-next-line react-refresh/only-export-components
+export async function buildLocalFallbackReportContent(params: {
   readonly format: Exclude<ReportExportFormat, 'pdf'>
   readonly projectId: string
   readonly projectName: string
@@ -345,6 +351,12 @@ export interface ExportExecutionOutcome {
   readonly fileName?: string
   readonly sha256?: string
   readonly filePath?: string
+  readonly content?: string
+  readonly mimeType?: ExportSimulationReportResult['mimeType']
+}
+
+type ExportSimulationReportRequestWithRevision = ExportSimulationReportRequest & {
+  readonly revision?: string
 }
 
 /**
@@ -365,6 +377,7 @@ export async function executeSimulationReportExport(params: {
   readonly simulationResult?: SimulationDiagnosticResult
   readonly assembly3d?: AssemblyModelV1
   readonly captureSnapshots?: () => Promise<ReportViewportSnapshots> | ReportViewportSnapshots
+  readonly skipDownload?: boolean
 }): Promise<ExportExecutionOutcome> {
   let viewportSnapshots: ReportViewportSnapshots | undefined
   try {
@@ -378,16 +391,23 @@ export async function executeSimulationReportExport(params: {
 
   if (params.transport && typeof params.transport.exportSimulationReport === 'function') {
     try {
-      const res = await params.transport.exportSimulationReport({
+      const baseRequest: ExportSimulationReportRequest = {
         projectId: params.projectId,
         format: params.format,
         includeSnapshots: true,
         ...(params.seed !== undefined ? { seed: params.seed } : {}),
         ...(viewportSnapshots ? { viewportSnapshots } : {}),
-      })
+      }
+      const requestWithRevision: ExportSimulationReportRequestWithRevision = params.revision
+        ? { ...baseRequest, revision: params.revision }
+        : baseRequest
+      let res = await params.transport.exportSimulationReport(requestWithRevision)
+      if (!res.ok && params.revision && res.error.code === 'INVALID_REQUEST') {
+        res = await params.transport.exportSimulationReport(baseRequest)
+      }
       if (res.ok) {
         const value = res.value
-        if (value.content !== undefined) {
+        if (!params.skipDownload && value.content !== undefined) {
           triggerBrowserBlobDownload(
             value.fileName,
             value.mimeType,
@@ -402,6 +422,8 @@ export async function executeSimulationReportExport(params: {
           fileName: value.fileName,
           sha256: value.sha256,
           filePath: value.filePath,
+          content: value.content,
+          mimeType: value.mimeType,
           message: `已导出 ${value.fileName}${shortHash ? `（SHA-256 ${shortHash}…）` : ''}${locationNote}`,
         }
       }
@@ -436,21 +458,29 @@ export async function executeSimulationReportExport(params: {
       viewportSnapshots,
     })
     const sha256 = await computeFallbackSha256Hex(printableHtml.content)
-    const printedViaFrame = await printHtmlViaHiddenIframe(printableHtml.content)
+    const printedViaFrame = params.skipDownload
+      ? false
+      : await printHtmlViaHiddenIframe(printableHtml.content)
     if (printedViaFrame) {
       const pdfFileName = printableHtml.fileName.replace(/\.html$/i, '.pdf')
       return {
         ok: true,
         fileName: pdfFileName,
         sha256,
+        content: printableHtml.content,
+        mimeType: 'application/pdf',
         message: `已生成工程报告并通过打印对话框导出 ${pdfFileName}（SHA-256 ${sha256.slice(0, 12)}…）`,
       }
     }
-    triggerBrowserBlobDownload(printableHtml.fileName, printableHtml.mimeType, printableHtml.content, false)
+    if (!params.skipDownload) {
+      triggerBrowserBlobDownload(printableHtml.fileName, printableHtml.mimeType, printableHtml.content, false)
+    }
     return {
       ok: true,
       fileName: printableHtml.fileName,
       sha256,
+      content: printableHtml.content,
+      mimeType: printableHtml.mimeType,
       message: `已生成可打印离线 HTML 报告 ${printableHtml.fileName}（SHA-256 ${sha256.slice(0, 12)}…，可直接使用浏览器打印为 PDF）`,
     }
   }
@@ -468,11 +498,15 @@ export async function executeSimulationReportExport(params: {
     viewportSnapshots,
   })
   const sha256 = await computeFallbackSha256Hex(localArtifact.content)
-  triggerBrowserBlobDownload(localArtifact.fileName, localArtifact.mimeType, localArtifact.content, false)
+  if (!params.skipDownload) {
+    triggerBrowserBlobDownload(localArtifact.fileName, localArtifact.mimeType, localArtifact.content, false)
+  }
   return {
     ok: true,
     fileName: localArtifact.fileName,
     sha256,
+    content: localArtifact.content,
+    mimeType: localArtifact.mimeType,
     message: `已生成本地报告 ${localArtifact.fileName}（SHA-256 ${sha256.slice(0, 12)}…）`,
   }
 }

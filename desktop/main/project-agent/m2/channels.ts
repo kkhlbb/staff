@@ -162,6 +162,7 @@ export function installM2PreviewChannels(ipc: { handle(channel: string, handler:
     state.event = event
     state.m1DraftRevision = cut.snapshot.draftRevision ?? null
     state.pipeline.fileBaseRevision = cut.baseRevision ?? null
+    state.pipeline.genericDraftRevision = state.m1DraftRevision
     state.pipeline.rebind(ports.scopeEpoch?.(sender.webContentsId) ?? 1, writerEpoch)
     return { state, verify, writable: cut.writable, writerEpoch, revisionOrder: cut.snapshot.cursor }
   }

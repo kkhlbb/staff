@@ -56,6 +56,7 @@ export interface UseAssembly3dM1bOptions {
   readonly onClearSelection: () => void
   readonly onUpdateCamera: (updater: (prev: M2CameraState) => M2CameraState) => void
   readonly onSetContextFeedback: (message: string | null) => void
+  readonly onDraftRevisionUpdated?: (nextDraftRevision: string) => void
   readonly onBringTextToChat: (promptText: string) => void
 }
 
@@ -192,6 +193,7 @@ export function useAssembly3dM1b({
   onClearSelection,
   onUpdateCamera,
   onSetContextFeedback,
+  onDraftRevisionUpdated,
   onBringTextToChat,
 }: UseAssembly3dM1bOptions) {
   const hasExplicitAssemblyContext = Boolean(
@@ -550,16 +552,24 @@ export function useAssembly3dM1b({
         })
         if (res.ok) {
           latestDraftRevisionRef.current = res.value.draftRevision
+          onDraftRevisionUpdated?.(res.value.draftRevision)
           if (res.value.warnings.length > 0) {
             setSimulationResult((prev) => ({
               ...prev,
               gdtWarnings: [...res.value.warnings],
             }))
           }
+        } else if (res.error.code === 'AUTH_REQUIRED') {
+          onFailure?.(
+            '基准仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
+          )
+        } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
+          onFailure?.(
+            `基准仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
+          )
         } else if (
           res.error.code !== 'BACKEND_UNAVAILABLE' &&
-          res.error.code !== 'FEATURE_DISABLED' &&
-          res.error.code !== 'AUTH_REQUIRED'
+          res.error.code !== 'FEATURE_DISABLED'
         ) {
           onFailure?.(`基准暂存失败（${res.error.code}）：${res.error.message}`)
         }
@@ -570,7 +580,7 @@ export function useAssembly3dM1b({
         return null
       }
     },
-    [transport, projectId, baseRevision, writerEpoch],
+    [transport, projectId, baseRevision, writerEpoch, onDraftRevisionUpdated],
   )
 
   const stageGdtToTransport = useCallback(
@@ -595,16 +605,24 @@ export function useAssembly3dM1b({
         })
         if (res.ok) {
           latestDraftRevisionRef.current = res.value.draftRevision
+          onDraftRevisionUpdated?.(res.value.draftRevision)
           if (res.value.warnings.length > 0) {
             setSimulationResult((prev) => ({
               ...prev,
               gdtWarnings: [...res.value.warnings],
             }))
           }
+        } else if (res.error.code === 'AUTH_REQUIRED') {
+          onFailure?.(
+            'GD&T 仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
+          )
+        } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
+          onFailure?.(
+            `GD&T 仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
+          )
         } else if (
           res.error.code !== 'BACKEND_UNAVAILABLE' &&
-          res.error.code !== 'FEATURE_DISABLED' &&
-          res.error.code !== 'AUTH_REQUIRED'
+          res.error.code !== 'FEATURE_DISABLED'
         ) {
           onFailure?.(`GD&T 暂存失败（${res.error.code}）：${res.error.message}`)
         }
@@ -615,7 +633,7 @@ export function useAssembly3dM1b({
         return null
       }
     },
-    [transport, projectId, baseRevision, writerEpoch],
+    [transport, projectId, baseRevision, writerEpoch, onDraftRevisionUpdated],
   )
 
   const scheduleSimulationRefresh = useCallback(

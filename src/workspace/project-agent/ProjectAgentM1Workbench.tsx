@@ -53,6 +53,11 @@ import { persistWorkbenchSessionPrefs } from './workbenchTheme'
 
 export type { WorkbenchLocalProject, WorkbenchChatMessage, DesktopProjectOpenForAuthResult }
 
+export type DesktopFileActionResult =
+  | { readonly ok: true; readonly message: string; readonly projectId?: string; readonly fileName?: string }
+  | { readonly ok: false; readonly cancelled: true }
+  | { readonly ok: false; readonly cancelled?: false; readonly message: string }
+
 export interface ProjectAgentM1WorkbenchProps {
   /** Optional unified M0 Transport (ElectronTransport or custom Transport). */
   readonly transport?: ElectronTransport | Transport
@@ -68,6 +73,12 @@ export interface ProjectAgentM1WorkbenchProps {
   /** Desktop host binding metadata for launching native file selection before readonly auth when unbound. */
   readonly desktopBoundProjectId?: string | null
   readonly onOpenDesktopProject?: () => Promise<DesktopProjectOpenForAuthResult>
+  readonly onCreateDesktopProject?: (projectName?: string) => Promise<DesktopFileActionResult>
+  readonly onSaveDesktopProject?: (options?: {
+    readonly saveAs?: boolean
+    readonly projectName?: string
+  }) => Promise<DesktopFileActionResult>
+  readonly onImportDesktopStep?: () => Promise<DesktopFileActionResult>
   readonly onRequestDesktopProjectForReadonlyAuth?: (
     requestedProjectId: string,
   ) => Promise<DesktopProjectOpenForAuthResult>
@@ -116,6 +127,9 @@ export function ProjectAgentM1Workbench({
   initialDraftRevision = null,
   desktopBoundProjectId,
   onOpenDesktopProject,
+  onCreateDesktopProject,
+  onSaveDesktopProject,
+  onImportDesktopStep,
   onRequestDesktopProjectForReadonlyAuth,
   autoRequestReadonlyAuth = false,
   onAutoReadonlyAuthConsumed,
@@ -189,6 +203,7 @@ export function ProjectAgentM1Workbench({
     selectedObjectIds: viewport.selectedObjectIds, onSelectFeature: viewport.handleSelectFeature,
     onClearSelection: viewport.handleClearSelection, onUpdateCamera: viewport.updateCamera,
     onSetContextFeedback: viewport.setContextActionFeedback,
+    onDraftRevisionUpdated: viewport.syncDraftRevision,
     onBringTextToChat: (promptText) => {
       setSimulationTabActive(false)
       session.setSidebarSection('conversation')
@@ -204,6 +219,7 @@ export function ProjectAgentM1Workbench({
     initialPhysics: effectiveAssembly3d?.physics, hasExplicitAssembly: Boolean(effectiveAssembly3d),
     initialAiPhysicsDrafts, initialDisplacementFields,
     onSetContextFeedback: viewport.setContextActionFeedback,
+    onDraftRevisionUpdated: viewport.syncDraftRevision,
   })
 
   const effectiveHighlightedFeatureIds = useMemo(() => {
@@ -304,17 +320,113 @@ export function ProjectAgentM1Workbench({
     session.setShowOnboarding(true)
   }
 
+  const handleImportStep = () => {
+    session.setMoreMenuOpen(false)
+    if (onImportDesktopStep) {
+      void onImportDesktopStep().then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(res.message)
+        } else if (res.cancelled) {
+          session.setPreviewMessage('已取消导入 STEP/STL 模型。')
+        } else {
+          session.setPreviewMessage(`导入 STEP/STL 模型失败：${res.message}`)
+        }
+      })
+      return
+    }
+    const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
+    if (typeof nativePickModel === 'function') {
+      void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(`已选择模型文件「${res.value.fileName}」。`)
+        } else if (res.error.code === 'CANCELLED') {
+          session.setPreviewMessage('已取消导入 STEP/STL 模型。')
+        } else {
+          session.setPreviewMessage(`导入 STEP/STL 模型失败：${res.error.message}`)
+        }
+      })
+      return
+    }
+    session.setPreviewMessage('当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能。')
+  }
+
+  const handleNewProject = () => {
+    session.setMoreMenuOpen(false)
+    if (onCreateDesktopProject) {
+      void onCreateDesktopProject().then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(res.message)
+        } else if (res.cancelled) {
+          session.setPreviewMessage('已取消新建项目。')
+        } else {
+          session.setPreviewMessage(`新建项目失败：${res.message}`)
+        }
+      })
+      return
+    }
+    const nativeNewProject = typeof window !== 'undefined' ? window.cunlian?.newProject : undefined
+    if (typeof nativeNewProject === 'function') {
+      void nativeNewProject({ name: '新建装配项目', template: 'empty' }).then((res) => {
+        if (res.ok) {
+          session.handleOpenLocalProject({
+            projectId: res.value.snapshot.project.id,
+            projectName: res.value.snapshot.project.name,
+            baseRevision: res.value.fingerprint ?? 'v1',
+            draftRevision: null,
+          })
+          session.setPreviewMessage(`已新建项目「${res.value.snapshot.project.name}」。`)
+        } else if (res.error.code === 'CANCELLED') {
+          session.setPreviewMessage('已取消新建项目。')
+        } else {
+          session.setPreviewMessage(`新建项目失败：${res.error.message}`)
+        }
+      })
+      return
+    }
+    session.setOnboardingChoice('skip-local')
+    session.setShowOnboarding(true)
+  }
+
+  const handleSaveProject = () => {
+    if (onSaveDesktopProject && desktopBoundProjectId !== session.projectId) {
+      void onSaveDesktopProject({ saveAs: true, projectName: session.projectName }).then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(res.message)
+        } else if (res.cancelled) {
+          session.setPreviewMessage('已取消保存本地 .cunlian 项目文件。')
+        } else {
+          session.setPreviewMessage(`保存 .cunlian 项目失败：${res.message}`)
+        }
+      })
+      return
+    }
+    if (session.hasSaveableResult && !session.showOnboarding) {
+      session.setCommitFeedback(null)
+      session.setShowCompletionView((prev) => !prev)
+      return
+    }
+    if (onSaveDesktopProject) {
+      void onSaveDesktopProject({ projectName: session.projectName }).then((res) => {
+        if (res.ok) {
+          session.setPreviewMessage(res.message)
+        } else if (res.cancelled) {
+          session.setPreviewMessage('已取消保存本地 .cunlian 项目文件。')
+        } else {
+          session.setPreviewMessage(`保存 .cunlian 项目失败：${res.message}`)
+        }
+      })
+      return
+    }
+    session.setPreviewMessage('当前暂无可保存的修订草稿。')
+  }
+
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const layout = useWorkbenchLayout({
     bodyRef,
-    onShortcutImportStep: () => session.setPreviewMessage('已触发 STEP 装配导入（干净导入模式）。'),
-    onShortcutNewBlock: () => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true) },
+    onShortcutImportStep: handleImportStep,
+    onShortcutNewBlock: handleNewProject,
     onShortcutOpenProject: handleOpenCunlianProject,
-    onShortcutSave: () => {
-      if (session.hasSaveableResult && !session.showOnboarding) {
-        session.setCommitFeedback(null); session.setShowCompletionView((prev) => !prev)
-      } else { session.setPreviewMessage('当前暂无可保存的修订草稿。') }
-    },
+    onShortcutSave: handleSaveProject,
     onShortcutOpenSettings: () => { session.setOnboardingChoice('model-api'); session.setShowOnboarding((prev) => !prev) },
   })
 
@@ -375,8 +487,8 @@ export function ProjectAgentM1Workbench({
         onOpenProjectFile={handleOpenCunlianProject}
         localProjects={localProjects}
         onOpenLocalProject={session.handleOpenLocalProject}
-        onImportStep={() => session.setPreviewMessage('已触发 STEP 装配导入（干净导入模式）。')}
-        onCreateNewBlock={() => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true) }}
+        onImportStep={handleImportStep}
+        onCreateNewBlock={handleNewProject}
         onOpenMigrationReport={() => {
           session.setMoreMenuOpen(false)
           if (session.migrationReport) session.setMigrationDrawerOpen(true)

@@ -34,6 +34,7 @@ export interface UsePhysicsM4f1Options {
   readonly initialAiPhysicsDrafts?: readonly AiPhysicsDraftItem[]
   readonly initialDisplacementFields?: readonly PartDisplacementField[]
   readonly onSetContextFeedback: (message: string | null) => void
+  readonly onDraftRevisionUpdated?: (nextDraftRevision: string) => void
 }
 
 function createPhysicsEvidence(
@@ -72,6 +73,7 @@ export function usePhysicsM4f1({
   initialAiPhysicsDrafts,
   initialDisplacementFields,
   onSetContextFeedback,
+  onDraftRevisionUpdated,
 }: UsePhysicsM4f1Options) {
   const defaultFixture = useMemo(() => createDefaultM4f1PhysicsFixture(), [])
   const resolvedInitialPhysics =
@@ -265,7 +267,7 @@ export function usePhysicsM4f1({
     ) => {
       const notify = onFeedback ?? onSetContextFeedback
       if (typeof transport.stagePhysics !== 'function') {
-        notify(`${feedbackPrefix}（本地草稿已更新）。`)
+        notify(`${feedbackPrefix}（仅本地预览，后端未连接）。`)
         scheduleCompliantAnalysis(patch)
         return
       }
@@ -283,24 +285,40 @@ export function usePhysicsM4f1({
         })
         if (res.ok) {
           latestDraftRevRef.current = res.value.draftRevision
+          onDraftRevisionUpdated?.(res.value.draftRevision)
           setPhysicsSpec(res.value.physics)
           notify(`${feedbackPrefix}（已写入草稿 ${res.value.draftRevision}）。`)
+        } else if (res.error.code === 'AUTH_REQUIRED') {
+          notify(
+            '柔性配置仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
+          )
+        } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
+          notify(
+            `柔性配置仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
+          )
         } else if (
           res.error.code === 'BACKEND_UNAVAILABLE' ||
-          res.error.code === 'FEATURE_DISABLED' ||
-          res.error.code === 'AUTH_REQUIRED'
+          res.error.code === 'FEATURE_DISABLED'
         ) {
-          notify(`${feedbackPrefix}（本地草稿已更新）。`)
+          notify(`${feedbackPrefix}（仅本地预览，后端未连接）。`)
         } else {
           notify(`柔性配置暂存失败（${res.error.code}）：${res.error.message}`)
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        notify(`柔性配置暂存异常（已保留本地草稿）：${msg}`)
+        notify(`柔性配置暂存异常（仅保留本地预览）：${msg}`)
       }
       scheduleCompliantAnalysis(patch)
     },
-    [transport, projectId, baseRevision, writerEpoch, onSetContextFeedback, scheduleCompliantAnalysis],
+    [
+      transport,
+      projectId,
+      baseRevision,
+      writerEpoch,
+      onSetContextFeedback,
+      onDraftRevisionUpdated,
+      scheduleCompliantAnalysis,
+    ],
   )
 
   const savePartPhysics = useCallback(
@@ -357,7 +375,7 @@ export function usePhysicsM4f1({
         const localRef = `mic-local-${params.payload.partId}`
         setPhysicsSpec((prev) => ({ ...prev, enabled: true, micMatrixRef: localRef }))
         setIncludeCompliant(true)
-        onSetContextFeedback(`已在本地载入 MIC 影响系数矩阵：${params.fileName}。`)
+        onSetContextFeedback(`已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（未写入后端）。`)
         scheduleCompliantAnalysis()
         return
       }
@@ -377,6 +395,7 @@ export function usePhysicsM4f1({
         })
         if (res.ok) {
           latestDraftRevRef.current = res.value.draftRevision
+          onDraftRevisionUpdated?.(res.value.draftRevision)
           setPhysicsSpec((prev) => ({
             ...prev,
             enabled: true,
@@ -387,10 +406,17 @@ export function usePhysicsM4f1({
             `已导入 MIC 影响系数矩阵「${params.fileName}」（草稿 ${res.value.draftRevision}）。`,
           )
           scheduleCompliantAnalysis()
+        } else if (res.error.code === 'AUTH_REQUIRED') {
+          onSetContextFeedback(
+            'MIC 矩阵未写入后端（AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
+          )
+        } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
+          onSetContextFeedback(
+            `MIC 矩阵未写入后端（${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
+          )
         } else if (
           res.error.code === 'BACKEND_UNAVAILABLE' ||
-          res.error.code === 'FEATURE_DISABLED' ||
-          res.error.code === 'AUTH_REQUIRED'
+          res.error.code === 'FEATURE_DISABLED'
         ) {
           setPhysicsSpec((prev) => ({
             ...prev,
@@ -398,7 +424,9 @@ export function usePhysicsM4f1({
             micMatrixRef: `mic-local-${params.payload.partId}`,
           }))
           setIncludeCompliant(true)
-          onSetContextFeedback(`已在本地载入 MIC 影响系数矩阵：${params.fileName}。`)
+          onSetContextFeedback(
+            `已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（仅本地预览，未写入后端）。`,
+          )
           scheduleCompliantAnalysis()
         } else {
           onSetContextFeedback(`MIC 矩阵导入失败（${res.error.code}）：${res.error.message}`)
@@ -408,7 +436,15 @@ export function usePhysicsM4f1({
         onSetContextFeedback(`MIC 矩阵导入异常：${msg}`)
       }
     },
-    [transport, projectId, baseRevision, writerEpoch, onSetContextFeedback, scheduleCompliantAnalysis],
+    [
+      transport,
+      projectId,
+      baseRevision,
+      writerEpoch,
+      onSetContextFeedback,
+      onDraftRevisionUpdated,
+      scheduleCompliantAnalysis,
+    ],
   )
 
   const toggleIncludeCompliant = useCallback(

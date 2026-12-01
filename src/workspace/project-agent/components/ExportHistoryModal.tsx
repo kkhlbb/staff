@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
+import type {
+  CunlianApi,
+  DrawingExportRequest,
+  ReattachedSession,
+} from '../../../../desktop/shared/contracts'
+import { selectSpacerStepInputFromSnapshot } from '../../../cad/selectSpacerStepInput'
+import { SPACER_PART_ID } from '../../../drawing/types'
 import type { M2HistoryEntry } from '../m2WorkbenchBridge'
 import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import {
+  buildLocalFallbackReportContent,
   executeSimulationReportExport,
+  triggerBrowserBlobDownload,
   type ReportExportFormat,
   type ReportExportMenuProps,
 } from './ReportExportMenu'
@@ -17,6 +27,18 @@ export interface ExportHistoryVersionItem {
   readonly files: readonly string[]
 }
 
+export type DesktopCadExportApi = Partial<
+  Pick<
+    CunlianApi,
+    | 'reattachSession'
+    | 'stepExport'
+    | 'exportDrawingSvg'
+    | 'exportDrawingDxfR12'
+    | 'exportDrawingDxf2000'
+    | 'exportDrawingPdf'
+  >
+>
+
 export interface ExportHistoryModalProps {
   readonly open: boolean
   readonly onClose: () => void
@@ -24,6 +46,7 @@ export interface ExportHistoryModalProps {
   readonly formalVersions?: readonly M3FormalVersionItem[]
   readonly uncommittedDrafts?: readonly M3UncommittedDraftItem[]
   readonly history?: readonly M2HistoryEntry[]
+  readonly desktopApi?: DesktopCadExportApi
 }
 
 type DateFilterValue = null | 'all-time' | 'recent' | string // string = YYYY-MM-DD
@@ -144,19 +167,267 @@ export function buildExportHistoryVersions(params: {
   return items
 }
 
+export type CadExportOptionId = 'step' | 'dxf-r12' | 'dxf-2000' | 'svg' | 'drawing-pdf'
+export type ExportMenuOptionId = 'bundle' | ReportExportFormat | CadExportOptionId
+
 const EXPORT_MENU_OPTIONS: readonly {
-  readonly id: 'bundle' | ReportExportFormat
+  readonly id: ExportMenuOptionId
   readonly label: string
   readonly ext: string
   readonly testId: string
   readonly bold?: boolean
+  readonly separatorBefore?: boolean
 }[] = [
   { id: 'bundle', label: '全部打包导出', ext: '.zip', testId: 'topbar-export-bundle-zip', bold: true },
-  { id: 'html', label: '导出离线报告', ext: '.html', testId: 'topbar-export-report-html' },
+  { id: 'html', label: '导出离线报告', ext: '.html', testId: 'topbar-export-report-html', separatorBefore: true },
   { id: 'pdf', label: '导出工程图 / 报告', ext: '.pdf', testId: 'topbar-export-report-pdf' },
   { id: 'csv', label: '导出尺寸链数据', ext: '.csv', testId: 'topbar-export-report-csv' },
   { id: 'json', label: '导出审计数据', ext: '.json', testId: 'topbar-export-report-json' },
+  { id: 'step', label: '导出 3D 模型', ext: '.step', testId: 'topbar-export-cad-step', separatorBefore: true },
+  { id: 'dxf-r12', label: '导出工程图 DXF R12', ext: '.dxf', testId: 'topbar-export-cad-dxf-r12' },
+  { id: 'dxf-2000', label: '导出工程图 DXF 2000', ext: '.dxf', testId: 'topbar-export-cad-dxf-2000' },
+  { id: 'svg', label: '导出矢量工程图', ext: '.svg', testId: 'topbar-export-cad-svg' },
+  { id: 'drawing-pdf', label: '导出工程图 PDF（桌面）', ext: '.pdf', testId: 'topbar-export-cad-drawing-pdf' },
 ]
+
+function sanitizeBundleSegment(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'cunlian'
+}
+
+/**
+ * Generates a real `.zip` archive in memory using `@zip.js/zip.js` containing
+ * `manifest.json` plus the exported JSON/HTML/CSV artifacts for the selected version.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export async function buildExportBundleZip(params: {
+  readonly projectId: string
+  readonly projectName: string
+  readonly revision: string
+  readonly isDraft: boolean
+  readonly checksetFingerprint: string
+  readonly files: readonly {
+    readonly path: string
+    readonly mimeType: string
+    readonly content: string
+    readonly sha256?: string
+  }[]
+}): Promise<{ readonly fileName: string; readonly bytes: Uint8Array; readonly entryCount: number }> {
+  const encoder = new TextEncoder()
+  const manifest = {
+    schemaVersion: 1,
+    projectId: params.projectId,
+    projectName: params.projectName,
+    revision: params.revision,
+    isDraft: params.isDraft,
+    checksetFingerprint: params.checksetFingerprint,
+    exportedAtIso: new Date().toISOString(),
+    files: params.files.map((file) => ({
+      path: file.path,
+      mimeType: file.mimeType,
+      byteLength: encoder.encode(file.content).byteLength,
+      ...(file.sha256 ? { sha256: file.sha256 } : {}),
+    })),
+  }
+
+  const writer = new Uint8ArrayWriter()
+  const zipWriter = new ZipWriter(writer, { useWebWorkers: false })
+  await zipWriter.add(
+    'manifest.json',
+    new Uint8ArrayReader(encoder.encode(`${JSON.stringify(manifest, null, 2)}\n`)),
+    { level: 6, useWebWorkers: false },
+  )
+  for (const file of params.files) {
+    await zipWriter.add(
+      file.path,
+      new Uint8ArrayReader(encoder.encode(file.content)),
+      { level: 6, useWebWorkers: false },
+    )
+  }
+  await zipWriter.close()
+  const bytes = await writer.getData()
+  const fileName = `${sanitizeBundleSegment(params.projectId)}-${sanitizeBundleSegment(params.revision)}-bundle.zip`
+  return { fileName, bytes, entryCount: params.files.length + 1 }
+}
+
+function isCadOption(optionId: ExportMenuOptionId): optionId is CadExportOptionId {
+  return (
+    optionId === 'step' ||
+    optionId === 'dxf-r12' ||
+    optionId === 'dxf-2000' ||
+    optionId === 'svg' ||
+    optionId === 'drawing-pdf'
+  )
+}
+
+function isReattachedSession(value: unknown): value is ReattachedSession {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'sessionId' in value &&
+    typeof (value as { sessionId?: unknown }).sessionId === 'string' &&
+    'snapshot' in value
+  )
+}
+
+async function executeDesktopCadExport(params: {
+  readonly optionId: CadExportOptionId
+  readonly selectedRevision: string
+  readonly desktopApi?: DesktopCadExportApi
+}): Promise<{ readonly ok: boolean; readonly message: string }> {
+  const api =
+    params.desktopApi ??
+    (typeof window !== 'undefined' ? (window as { cunlian?: DesktopCadExportApi }).cunlian : undefined)
+
+  const formatLabel: Record<CadExportOptionId, string> = {
+    step: 'STEP (.step)',
+    'dxf-r12': 'DXF R12 (.dxf)',
+    'dxf-2000': 'DXF 2000 (.dxf)',
+    svg: 'SVG (.svg)',
+    'drawing-pdf': '工程图 PDF (.pdf)',
+  }
+
+  const hasRequiredMethod =
+    params.optionId === 'step'
+      ? typeof api?.stepExport === 'function'
+      : params.optionId === 'svg'
+        ? typeof api?.exportDrawingSvg === 'function'
+        : params.optionId === 'dxf-r12'
+          ? typeof api?.exportDrawingDxfR12 === 'function'
+          : params.optionId === 'dxf-2000'
+            ? typeof api?.exportDrawingDxf2000 === 'function'
+            : typeof api?.exportDrawingPdf === 'function'
+
+  if (!api || !hasRequiredMethod) {
+    return {
+      ok: false,
+      message: `当前处于纯 Web 模式，桌面端 CAD 导出（${formatLabel[params.optionId]}）不可用；请在桌面客户端中打开项目文件后导出。`,
+    }
+  }
+
+  if (typeof api.reattachSession !== 'function') {
+    return {
+      ok: false,
+      message: `桌面会话接口不可用，无法导出 ${formatLabel[params.optionId]}。`,
+    }
+  }
+
+  let session: ReattachedSession | null = null
+  try {
+    const reattach = await api.reattachSession()
+    if (reattach.ok && isReattachedSession(reattach.value)) {
+      session = reattach.value
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      message: `读取桌面项目会话失败：${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+
+  if (!session) {
+    return {
+      ok: false,
+      message: `当前项目尚未绑定桌面 .cunlian 会话，请先保存或打开 .cunlian 项目文件后再导出 ${formatLabel[params.optionId]}。`,
+    }
+  }
+
+  if (params.optionId === 'step') {
+    const candidateRevisionIds = [
+      params.selectedRevision,
+      session.snapshot.project.currentRevisionId ?? '',
+      session.snapshot.fileRevisions.at(-1)?.revisionId ?? '',
+    ].filter((id, idx, arr) => id.length > 0 && arr.indexOf(id) === idx)
+
+    let selectedInput: ReturnType<typeof selectSpacerStepInputFromSnapshot> | null = null
+    let lastError = '当前项目尚无可导出的正式历史参数版本'
+    for (const revId of candidateRevisionIds) {
+      try {
+        selectedInput = selectSpacerStepInputFromSnapshot(session.snapshot, revId, SPACER_PART_ID)
+        break
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : lastError
+      }
+    }
+
+    if (!selectedInput) {
+      return {
+        ok: false,
+        message: `无法导出 STEP：${lastError}`,
+      }
+    }
+
+    const jobId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `step-${Date.now()}`
+    try {
+      const result = await api.stepExport!({
+        sessionId: session.sessionId,
+        baseEditSeq: session.editSeq,
+        revisionId: selectedInput.revisionId,
+        partId: selectedInput.partId,
+        expectedInputFingerprint: selectedInput.inputFingerprint,
+        jobId,
+      })
+      if (!result.ok) {
+        return {
+          ok: false,
+          message: `STEP 导出失败（${result.error.code}）：${result.error.message}`,
+        }
+      }
+      return {
+        ok: true,
+        message: `已导出 ${result.value.fileName}（${result.value.byteSize} 字节 · SHA-256 ${result.value.sha256.slice(0, 12)}…）`,
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        message: `STEP 导出异常：${err instanceof Error ? err.message : String(err)}`,
+      }
+    }
+  }
+
+  const record = session.snapshot.project.drawings[0]
+  if (!record) {
+    return {
+      ok: false,
+      message: `当前项目尚无有效工程图数据，请先生成工程图后再导出 ${formatLabel[params.optionId]}。`,
+    }
+  }
+
+  const drawingReq: DrawingExportRequest = {
+    sessionId: session.sessionId,
+    baseEditSeq: session.editSeq,
+    drawingId: record.drawingId,
+    drawingFingerprint: record.dataFingerprint,
+  }
+
+  try {
+    const result =
+      params.optionId === 'svg'
+        ? await api.exportDrawingSvg!(drawingReq)
+        : params.optionId === 'dxf-r12'
+          ? await api.exportDrawingDxfR12!(drawingReq)
+          : params.optionId === 'dxf-2000'
+            ? await api.exportDrawingDxf2000!(drawingReq)
+            : await api.exportDrawingPdf!(drawingReq)
+    if (!result.ok) {
+      return {
+        ok: false,
+        message: `工程图导出失败（${result.error.code}）：${result.error.message}`,
+      }
+    }
+    return {
+      ok: true,
+      message: `已导出 ${result.value.fileName}（${result.value.byteSize} 字节 · SHA-256 ${result.value.sha256.slice(0, 12)}…）`,
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      message: `工程图导出异常：${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
+}
 
 /**
  * Minimalist "导出历史版本" modal:
@@ -173,6 +444,7 @@ export function ExportHistoryModal({
   formalVersions,
   uncommittedDrafts,
   history,
+  desktopApi,
 }: ExportHistoryModalProps) {
   const versions = useMemo(
     () =>
@@ -300,17 +572,135 @@ export function ExportHistoryModal({
     }
   }
 
-  const handleRunExport = async (optionId: 'bundle' | ReportExportFormat) => {
+  const handleRunExport = async (optionId: ExportMenuOptionId) => {
     if (!selectedVersion || exportingId) return
     setExportingId(optionId)
     setExportDropdownOpen(false)
 
-    const formatToRun: ReportExportFormat = optionId === 'bundle' ? 'json' : optionId
+    if (isCadOption(optionId)) {
+      const cadOutcome = await executeDesktopCadExport({
+        optionId,
+        selectedRevision: selectedVersion.revision,
+        desktopApi,
+      })
+      setExportingId(null)
+      reportExport.onExportComplete?.(cadOutcome.message)
+      onClose()
+      return
+    }
+
+    if (optionId === 'bundle') {
+      const checksetFingerprint = reportExport.checksetFingerprint ?? 'fp-local'
+      const jsonOutcome = await executeSimulationReportExport({
+        transport: reportExport.transport,
+        projectId: reportExport.projectId,
+        projectName: reportExport.projectName,
+        format: 'json',
+        revision: selectedVersion.revision,
+        isDraft: selectedVersion.isDraft,
+        checksetFingerprint,
+        seed: reportExport.seed,
+        simulationResult: reportExport.simulationResult,
+        assembly3d: reportExport.assembly3d,
+        captureSnapshots: reportExport.captureSnapshots,
+        skipDownload: true,
+      })
+
+      if (!jsonOutcome.ok) {
+        setExportingId(null)
+        reportExport.onExportComplete?.(jsonOutcome.message)
+        onClose()
+        return
+      }
+
+      setExportingId(null)
+      onClose()
+
+      try {
+        const seed = reportExport.seed ?? 42
+        const [htmlArtifact, csvArtifact, fallbackJson] = await Promise.all([
+          buildLocalFallbackReportContent({
+            format: 'html',
+            projectId: reportExport.projectId,
+            projectName: reportExport.projectName,
+            revision: selectedVersion.revision,
+            isDraft: selectedVersion.isDraft,
+            checksetFingerprint,
+            seed,
+            simulationResult: reportExport.simulationResult,
+            assembly3d: reportExport.assembly3d,
+          }),
+          buildLocalFallbackReportContent({
+            format: 'csv',
+            projectId: reportExport.projectId,
+            projectName: reportExport.projectName,
+            revision: selectedVersion.revision,
+            isDraft: selectedVersion.isDraft,
+            checksetFingerprint,
+            seed,
+            simulationResult: reportExport.simulationResult,
+            assembly3d: reportExport.assembly3d,
+          }),
+          jsonOutcome.content !== undefined
+            ? Promise.resolve(null)
+            : buildLocalFallbackReportContent({
+                format: 'json',
+                projectId: reportExport.projectId,
+                projectName: reportExport.projectName,
+                revision: selectedVersion.revision,
+                isDraft: selectedVersion.isDraft,
+                checksetFingerprint,
+                seed,
+                simulationResult: reportExport.simulationResult,
+                assembly3d: reportExport.assembly3d,
+              }),
+        ])
+
+        const jsonContent = jsonOutcome.content ?? fallbackJson?.content ?? '{}\n'
+        const jsonFileName = jsonOutcome.fileName ?? fallbackJson?.fileName ?? 'audit.json'
+        const bundle = await buildExportBundleZip({
+          projectId: reportExport.projectId,
+          projectName: reportExport.projectName,
+          revision: selectedVersion.revision,
+          isDraft: selectedVersion.isDraft,
+          checksetFingerprint,
+          files: [
+            {
+              path: jsonFileName,
+              mimeType: 'application/json',
+              content: jsonContent,
+              sha256: jsonOutcome.sha256,
+            },
+            {
+              path: htmlArtifact.fileName,
+              mimeType: htmlArtifact.mimeType,
+              content: htmlArtifact.content,
+            },
+            {
+              path: csvArtifact.fileName,
+              mimeType: csvArtifact.mimeType,
+              content: csvArtifact.content,
+            },
+          ],
+        })
+
+        triggerBrowserBlobDownload(bundle.fileName, 'application/zip', bundle.bytes, false)
+        reportExport.onExportComplete?.(
+          `已打包导出 ${bundle.fileName}（共 ${bundle.entryCount} 个文件，${bundle.bytes.byteLength} 字节）`,
+        )
+      } catch (err) {
+        reportExport.onExportComplete?.(
+          `打包导出 .zip 失败：${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+      return
+    }
+
     const outcome = await executeSimulationReportExport({
       transport: reportExport.transport,
       projectId: reportExport.projectId,
       projectName: reportExport.projectName,
-      format: formatToRun,
+      format: optionId,
       revision: selectedVersion.revision,
       isDraft: selectedVersion.isDraft,
       checksetFingerprint: reportExport.checksetFingerprint ?? 'fp-local',
@@ -321,11 +711,7 @@ export function ExportHistoryModal({
     })
 
     setExportingId(null)
-    const msg =
-      optionId === 'bundle' && outcome.ok
-        ? `已打包导出 ${selectedVersion.revision}（.zip 归档清单） · ${outcome.message}`
-        : outcome.message
-    reportExport.onExportComplete?.(msg)
+    reportExport.onExportComplete?.(outcome.message)
     onClose()
   }
 
@@ -597,9 +983,9 @@ export function ExportHistoryModal({
                 aria-label="选择导出格式"
                 data-testid="export-format-dropdown-menu"
               >
-                {EXPORT_MENU_OPTIONS.map((opt, idx) => (
+                {EXPORT_MENU_OPTIONS.map((opt) => (
                   <div key={opt.id}>
-                    {idx === 1 ? <div className="pa-em-dd-sep" role="separator" /> : null}
+                    {opt.separatorBefore ? <div className="pa-em-dd-sep" role="separator" /> : null}
                     <button
                       type="button"
                       role="menuitem"

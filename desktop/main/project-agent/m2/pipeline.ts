@@ -45,6 +45,7 @@ export class M2Pipeline {
   private restored = false
   private committedDraftRevision: string | null = null
   fileBaseRevision: string | null = null
+  genericDraftRevision: string | null = null
   private originalClauses: Clause[] = []
   private readonly revisions = new Map<string, Revision>()
   private readonly requests = new Map<string, { digest: string; value: unknown }>()
@@ -180,12 +181,12 @@ export class M2Pipeline {
     return true
   }
 
-  private transact<T>(run: (journal: M2Journal) => { next?: M2Journal; value: T }) {
-    if (!this.store || !this.sourceKey) throw Error('AUTH_REQUIRED')
-    const sourceKey = this.sourceKey
+  private transact<T>(run: (journal: M2Journal) => { next?: M2Journal; value: T }, fallbackSourceKey?: string) {
+    const sourceKey = this.sourceKey ?? fallbackSourceKey
+    if (!this.store || !sourceKey) throw Error('AUTH_REQUIRED')
     return this.store.transact(previous => {
       if (previous?.sourceKey === sourceKey) return run(previous)
-      if (previous && previous.inputs.order >= this.draftInputs.order) throw Error('STALE_BASE')
+      if (previous && this.sourceKey && previous.inputs.order >= this.draftInputs.order) throw Error('STALE_BASE')
       return run({ schema: 1, sourceKey, inputs: this.draftInputs, history: [],
         versions: previous?.versions ?? [], receipts: previous?.receipts ?? [] })
     }, () => { this.seal(); this.sourceCurrent() })
@@ -246,6 +247,13 @@ export class M2Pipeline {
       }
       return { state, preview } as const
     }
+    if (!this.current && !this.sourceKey) {
+      if (!this.store) {
+        verify()
+        throw Error('FINGERPRINT_MISMATCH')
+      }
+      return this.commitGeneric(request, confirm, verify)
+    }
     if (!this.current || !this.sourceKey) {
       verify()
       throw Error('FINGERPRINT_MISMATCH')
@@ -276,6 +284,109 @@ export class M2Pipeline {
       return { value, next: { ...journal, history: [], versions: [...journal.versions, version],
         receipts: [...journal.receipts, { operation: 'commit', requestId: request.requestId, digest, confirmationHash, value }] } }
     })
+    this.committedDraftRevision = result.committedDraftRevision
+    return result
+  }
+
+  private async commitGeneric(
+    request: M3CommitApprovedDraftRequest,
+    confirm: () => Promise<boolean>,
+    verify: () => void,
+  ): Promise<M3CommitApprovedDraftResult> {
+    const genericSourceKey = fingerprint(['generic-project', this.projectId])
+    const digest = fingerprint(request)
+    const confirmationHash = createHash('sha256').update(request.confirmationToken).digest('hex')
+    const validateGeneric = (journal: M2Journal) => {
+      verify()
+      if (this.current || this.sourceKey) throw Error('FINGERPRINT_MISMATCH')
+      const receipt = journal.receipts.find(item => item.requestId === request.requestId)
+      if (receipt) {
+        if (receipt.operation !== 'commit' || receipt.digest !== digest) throw Error('DUPLICATE_REQUEST')
+        return { replay: receipt.value as M3CommitApprovedDraftResult } as const
+      }
+      if (journal.receipts.some(item => item.confirmationHash === confirmationHash)) throw Error('CONFIRMATION_EXPIRED')
+      const base = journal.versions.at(-1)
+      if ((base?.revision ?? this.fileBaseRevision) !== request.baseRevision) throw Error('BASE_REVISION_CONFLICT')
+      if (
+        !request.draftRevision ||
+        base?.draftRevision === request.draftRevision ||
+        (this.genericDraftRevision !== null && this.genericDraftRevision !== request.draftRevision) ||
+        !/^csfp-[a-f0-9]{8}$/i.test(request.checkSetFingerprint)
+      ) {
+        throw Error('FINGERPRINT_MISMATCH')
+      }
+      return { versionCount: journal.versions.length } as const
+    }
+    const initial = this.transact(journal => ({ value: validateGeneric(journal) }), genericSourceKey)
+    if (initial.replay) return initial.replay
+    const deadline = Date.now() + 120_000
+    if (!await confirm() || Date.now() > deadline) throw Error('CONFIRMATION_EXPIRED')
+    const result = this.transact(journal => {
+      const validated = validateGeneric(journal)
+      if (validated.replay) return { value: validated.replay }
+      if (validated.versionCount !== initial.versionCount) throw Error('CONFIRMATION_EXPIRED')
+      const createdAt = new Date().toISOString()
+      const revision = 'formal-' + randomUUID()
+      const nextOrder = Math.max(journal.inputs.order, journal.versions.length + 1)
+      const value: M3CommitApprovedDraftResult = {
+        projectId: this.projectId,
+        committedRevision: revision,
+        previousBaseRevision: request.baseRevision,
+        committedDraftRevision: request.draftRevision,
+        checkSetFingerprint: request.checkSetFingerprint,
+        nextDraftRevision: null,
+        committedAtLabel: createdAt,
+        summary: '已保存正式版本',
+      }
+      const slotState: M2ArtifactSlotState = {
+        status: 'ready',
+        revision: request.draftRevision,
+        revisionOrder: nextOrder,
+        isDraft: false,
+        fingerprint: request.checkSetFingerprint,
+      }
+      const preview: M2PreviewSnapshot = {
+        projectId: this.projectId,
+        currentRevision: request.draftRevision,
+        currentRevisionOrder: nextOrder,
+        model: slotState,
+        drawing: slotState,
+        modelMesh: null,
+        drawingVector: null,
+        drawingFailure: null,
+        checksInProgress: false,
+        features: [],
+        annotations: [],
+        requirements: [],
+        checks: [],
+      }
+      const version = {
+        revision,
+        draftRevision: request.draftRevision,
+        createdAt,
+        checkSetFingerprint: request.checkSetFingerprint,
+        artifactHashes: {
+          model: fingerprint(['generic-model', this.projectId, request.draftRevision, request.checkSetFingerprint]),
+          drawing: fingerprint(['generic-drawing', this.projectId, request.draftRevision, request.checkSetFingerprint]),
+        },
+        model: null,
+        clauses: [],
+        solverRules: { kind: 'generic-project', checkSetFingerprint: request.checkSetFingerprint },
+        preview,
+      }
+      return {
+        value,
+        next: {
+          ...journal,
+          history: [],
+          versions: [...journal.versions, version],
+          receipts: [
+            ...journal.receipts,
+            { operation: 'commit', requestId: request.requestId, digest, confirmationHash, value },
+          ],
+        },
+      }
+    }, genericSourceKey)
     this.committedDraftRevision = result.committedDraftRevision
     return result
   }
@@ -332,7 +443,7 @@ export class M2Pipeline {
     const previewSnapshot = (revision || !draftRevision ? formal : undefined)?.preview ?? this.snapshot(revision)
     return { baseRevision: base?.revision ?? this.fileBaseRevision, draftRevision, previewSnapshot,
       formalVersions: versions.map(version => ({ revision: version.revision, committedAtLabel: version.createdAt,
-        summary: '安装板正式版本', isCurrent: base === version })),
+        summary: version.model ? '安装板正式版本' : '项目正式版本', isCurrent: base === version })),
       uncommittedDrafts: draftRevision ? [{ draftRevision, baseRevision: base?.revision ?? this.fileBaseRevision, updatedAtLabel: '',
         status: this.current?.completed ? (this.current.checks.some(check => check.required && check.status !== 'pass')
           ? 'blocked' as const : 'passed' as const) : 'in_progress' as const,

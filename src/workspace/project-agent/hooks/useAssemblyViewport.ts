@@ -168,6 +168,83 @@ export function useAssemblyViewport({
     trackerRef.current.drawingStateGeneration = canvasState.drawingStateGeneration
   }, [canvasState, trackerRef])
 
+  // Fetch initial M2 preview snapshot when a real .cunlian project is opened without an embedded template snapshot
+  useEffect(() => {
+    if (initialPreviewSnapshot !== undefined || !transport.probes.m2.capabilities.previewSnapshot) {
+      return
+    }
+    let active = true
+    const tracker = trackerRef.current
+    const capturedProjectId = projectId
+    const capturedSwitchEpoch = tracker.switchProjectEpoch
+    const capturedScopeEpoch = scopeEpoch
+
+    void transport
+      .getPreviewSnapshot({
+        projectId: capturedProjectId,
+        revision: initialDraftRevision ?? initialBaseRevision ?? undefined,
+      })
+      .then((res) => {
+        if (
+          !active ||
+          !tracker.mounted ||
+          tracker.projectId !== capturedProjectId ||
+          tracker.switchProjectEpoch !== capturedSwitchEpoch ||
+          tracker.scopeEpoch !== capturedScopeEpoch
+        ) {
+          return
+        }
+        if (!res.ok) {
+          return
+        }
+        const snapshot = res.value
+        if (snapshot.requirements && snapshot.requirements.length > 0) {
+          onHasRealRequirementsContext()
+        }
+        setCanvasState((prev) => {
+          if (prev.lastEventSequence > 0) {
+            return prev
+          }
+          const hydrated = createInitialM2CanvasState({
+            projectId: capturedProjectId,
+            initialDraftRevision: initialDraftRevision ?? null,
+            initialBaseRevision: initialBaseRevision ?? null,
+            initialPreviewSnapshot: snapshot,
+            initialViewMode,
+          })
+          tracker.drawingFailureGeneration = hydrated.drawingFailureGeneration
+          tracker.drawingStateGeneration = hydrated.drawingStateGeneration
+          if (
+            hydrated.currentRevision &&
+            hydrated.currentRevision !== prev.currentRevision &&
+            /^draft/i.test(hydrated.currentRevision)
+          ) {
+            onDraftRevisionUpdated(hydrated.currentRevision)
+          }
+          return hydrated
+        })
+      })
+      .catch(() => {
+        // Keep honest empty state when snapshot fetch fails
+      })
+
+    return () => {
+      active = false
+    }
+  }, [
+    transport,
+    trackerRef,
+    projectId,
+    initialBaseRevision,
+    initialDraftRevision,
+    initialPreviewSnapshot,
+    initialViewMode,
+    scopeEpoch,
+    subscriptionRetryNonce,
+    onDraftRevisionUpdated,
+    onHasRealRequirementsContext,
+  ])
+
   // Subscribe to M2 preview/artifact/check events via Transport (out-of-order / late event guard)
   useEffect(() => {
     if (!transport.probes.m2.capabilities.previewEvents) {
@@ -758,5 +835,6 @@ export function useAssemblyViewport({
     handleSelectRequirement,
     handleSubmitClarification,
     resetViewportForProjectSwitch,
+    syncDraftRevision: onDraftRevisionUpdated,
   }
 }
