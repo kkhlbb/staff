@@ -6,6 +6,8 @@
  * JSON-RPC 的 isError 结果，绝不返回半成品。
  */
 
+import path from 'node:path'
+
 export type ToolErrorCode = 'INVALID_ARGUMENTS' | 'NOT_FOUND' | 'IO_FAILED' | 'TOOL_FAILED'
 
 export class ToolInputError extends Error {
@@ -147,10 +149,27 @@ export function readArray(
   return value
 }
 
-/** 只接受绝对路径；相对路径会让工具行为依赖启动目录，拒绝。 */
+/** 只接受安全的绝对路径；拒绝相对路径、空路径与 NUL/换行字符。 */
 export function requireAbsolutePath(value: string, key: string): string {
-  if (!value.startsWith('/')) {
+  const trimmed = value.trim()
+  if (trimmed === '' || trimmed !== value) {
+    throw new ToolInputError('INVALID_ARGUMENTS', `${key} 必须是非空绝对路径`, value)
+  }
+  if (/[\0\r\n]/.test(value)) {
+    throw new ToolInputError('INVALID_ARGUMENTS', `${key} 包含非法控制字符`, value)
+  }
+  if (!path.isAbsolute(value)) {
     throw new ToolInputError('INVALID_ARGUMENTS', `${key} 必须是绝对路径`, value)
   }
-  return value
+  return path.resolve(value)
+}
+
+/** 只接受指向 .cunlian 文件的安全绝对路径。 */
+export function requireCunlianPath(value: string, key: string): string {
+  const resolved = requireAbsolutePath(value, key)
+  const base = path.basename(resolved)
+  if (!base.toLowerCase().endsWith('.cunlian') || base.length <= '.cunlian'.length) {
+    throw new ToolInputError('INVALID_ARGUMENTS', `${key} 必须以 .cunlian 结尾且包含文件名`, value)
+  }
+  return resolved
 }

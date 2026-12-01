@@ -16,7 +16,7 @@ export type { ServerIo } from './stdio'
 
 export const SERVER_NAME = 'cunlian'
 export const INSTRUCTIONS =
-  '寸链确定性内核：读任务书、算尺寸链、判条款、出图、读项目、分析 3D 装配。只读与计算，写入必须回桌面端点确认。'
+  '寸链确定性内核：支持在任意合法绝对路径新建 .cunlian 项目、读取项目与任务书、算尺寸链、判条款、出图、分析 3D 装配及暂存草稿修改。正式版本提交必须由人工在桌面端确认。'
 
 async function packageVersion(): Promise<string> {
   try {

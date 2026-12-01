@@ -22,7 +22,7 @@ const stage = object({ projectId: text, change: (value): value is M1StageChangeR
 const move = object({ projectId: text, baseRevision: text, expectedDraftRevision: text, idempotencyKey: text, deltaQ: q })
 type MoveRightHole = Infer<typeof move>
 const empty = object({})
-const envelope = object({ id: nat, method: oneOf('hello', ...M1_LOCAL_OPERATIONS, ...gdtToolNames, ...compliantToolNames, 'export_simulation_report'), params: (value): value is object => !!value && typeof value === 'object' && !Array.isArray(value) })
+const envelope = object({ id: nat, method: oneOf('hello', ...M1_LOCAL_OPERATIONS, ...gdtToolNames, ...compliantToolNames, 'export_simulation_report', 'commitM3ApprovedDraft', 'commitFormalVersion'), params: (value): value is object => !!value && typeof value === 'object' && !Array.isArray(value) })
 const hello = object({ version: (value): value is 1 => value === M1_LOCAL_VERSION,
   clientName: isM1ClientName })
 
@@ -174,6 +174,18 @@ export async function startM1LocalEndpoint(ports: EndpointPorts) {
         ...(desktopGdtEnabled() && { gdtOperations: gdtToolNames, compliantOperations: [...compliantToolNames, 'export_simulation_report'] }) }
     }
     if (!peer.ready) throw Error('INVALID_REQUEST')
+    if (method === 'commitM3ApprovedDraft' || method === 'commitFormalVersion') {
+      authority.rejectAutonomousFormalCommit()
+    }
+    if (method === 'create_project') {
+      return authority.createProjectAtPath(params)
+    }
+    if (method === 'describe_project') {
+      return authority.describeProjectAtPath(params)
+    }
+    if (method === 'stage_change') {
+      return authority.stageDraftAtPath(params)
+    }
     if (method === 'authorizeProject') {
       if (!project(params) || params.projectId.length > 256) throw Error('INVALID_REQUEST')
       const windowId = ports.selectWindow(params.projectId)

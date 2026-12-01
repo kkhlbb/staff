@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { open } from 'node:fs/promises'
 import { z } from 'zod'
 import { recoverCandidates, stepAttachmentHashes, suggestMateDrafts } from '../../src/core/solver/mateDrafts'
@@ -6,7 +5,7 @@ import { createSolverScheduler } from '../../src/core/solver/solverScheduler.mjs
 import { assemblyModelV1Schema } from '../../src/project-file/assembly3d'
 import { decodeProjectFile } from '../../src/project-file/codec'
 import { PROJECT_FILE_MAX_SOURCE_BYTES } from '../../src/project-file/types'
-import { ToolInputError } from '../lib/args'
+import { requireAbsolutePath, ToolInputError } from '../lib/args'
 import { success } from '../lib/format'
 
 const id = z.string().min(1).max(200)
@@ -39,8 +38,8 @@ export const assembly3dDefinition = {
     allOf: [{ oneOf: [{ required: ['path'] }, { required: ['assembly'] }] }] },
 }
 
-async function loadAssembly(path: string) {
-  if (!isAbsolute(path)) throw new ToolInputError('INVALID_ARGUMENTS', 'path 必须是绝对路径')
+async function loadAssembly(rawPath: string) {
+  const path = requireAbsolutePath(rawPath, 'path')
   const file = await open(path, 'r').catch(() => {
     throw new ToolInputError('NOT_FOUND', '无法打开项目文件')
   })

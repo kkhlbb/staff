@@ -64,7 +64,7 @@ const initialize = {
 }
 
 describe('MCP stdio 协议', () => {
-  it('initialize → tools/list → 六个工具；通知不回帧；stdout 只有 JSON-RPC', async () => {
+  it('initialize → tools/list → 八个工具（含任意路径新建与草稿暂存）；通知不回帧；stdout 只有 JSON-RPC', async () => {
     const { frames, stdout, stderr } = await runFrames([
       initialize,
       { jsonrpc: '2.0', method: 'notifications/initialized' },
@@ -93,6 +93,8 @@ describe('MCP stdio 协议', () => {
       'render_drawing',
       'describe_project',
       'analyze_assembly_3d',
+      'create_project',
+      'stage_change',
     ])
     for (const tool of list.tools) {
       expect(tool.inputSchema.type).toBe('object')
@@ -240,5 +242,116 @@ describe('MCP stdio 协议', () => {
     }
     expect(check.structuredContent.status).toBe('satisfied')
     expect(check.structuredContent.margins.marginQ).toBe(0)
+  })
+
+  it('supports arbitrary-path create_project, describe_project, and stage_change over real stdio while blocking formal commit', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'cunlian-arbitrary-stdio-'))
+    const targetPath = path.join(directory, 'nested', 'agent-created.cunlian')
+    try {
+      const { frames } = await runFrames([
+        initialize,
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: {
+            name: 'create_project',
+            arguments: { path: targetPath, name: '任意路径项目', template: 'chain-demo' },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'describe_project', arguments: { path: targetPath } },
+        },
+        {
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: {
+            name: 'stage_change',
+            arguments: {
+              path: targetPath,
+              operation: 'update_draft',
+              draft: { assumptions: 'MCP stdio 草稿修改', targetMin: '0.1200', targetMax: '0.2800' },
+            },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: { name: 'create_project', arguments: { path: 'relative/nope.cunlian' } },
+        },
+        {
+          jsonrpc: '2.0',
+          id: 6,
+          method: 'tools/call',
+          params: {
+            name: 'stage_change',
+            arguments: { path: targetPath, operation: 'commitM3ApprovedDraft' },
+          },
+        },
+      ])
+
+      const created = frames.find((frame) => frame.id === 2)?.result as {
+        isError: boolean
+        structuredContent: Record<string, unknown>
+      }
+      expect(created.isError).toBe(false)
+      expect(created.structuredContent).toMatchObject({
+        path: targetPath,
+        name: '任意路径项目',
+        template: 'chain-demo',
+        fileRevisionCount: 1,
+        formalVersionCommitted: false,
+      })
+
+      const described = frames.find((frame) => frame.id === 3)?.result as {
+        isError: boolean
+        structuredContent: Record<string, unknown>
+      }
+      expect(described.isError).toBe(false)
+      expect(described.structuredContent).toMatchObject({
+        project: { name: '任意路径项目' },
+        formalVersion: { fileRevisionCount: 1 },
+      })
+
+      const staged = frames.find((frame) => frame.id === 4)?.result as {
+        isError: boolean
+        structuredContent: Record<string, unknown>
+      }
+      expect(staged.isError).toBe(false)
+      expect(staged.structuredContent).toMatchObject({
+        path: targetPath,
+        operation: 'update_draft',
+        draftStaged: true,
+        formalVersionCommitted: false,
+        fileRevisionCount: 1,
+      })
+
+      const relativeError = frames.find((frame) => frame.id === 5)?.result as {
+        isError: boolean
+        content: { text: string }[]
+      }
+      expect(relativeError.isError).toBe(true)
+      expect(JSON.parse(relativeError.content[0].text)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_ARGUMENTS' },
+      })
+
+      const formalCommitBlocked = frames.find((frame) => frame.id === 6)?.result as {
+        isError: boolean
+        content: { text: string }[]
+      }
+      expect(formalCommitBlocked.isError).toBe(true)
+      expect(JSON.parse(formalCommitBlocked.content[0].text)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_ARGUMENTS', detail: 'HUMAN_CONFIRMATION_REQUIRED' },
+      })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 })

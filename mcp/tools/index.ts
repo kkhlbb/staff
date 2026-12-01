@@ -1,11 +1,13 @@
-/** 冻结的五个通用工具及本地源码 stdio 扩展。 */
+/** 冻结的五个只读通用工具及本地源码 stdio 扩展（含任意路径创建与草稿暂存）。 */
 
 import { assembly3dDefinition, runAssembly3d } from './assembly-3d'
 import { calcChainDefinition, runCalcChain } from './calc-chain'
 import { checkRequirementDefinition, runCheckRequirement } from './check-requirement'
+import { createProjectDefinition, runCreateProject } from './create-project'
 import { describeProjectDefinition, runDescribeProject } from './describe-project'
 import { readTaskbookDefinition, runReadTaskbook } from './read-taskbook'
 import { renderDrawingDefinition, runRenderDrawing } from './render-drawing'
+import { runStageChange, stageChangeDefinition } from './stage-draft'
 
 export interface ToolSpec {
   readonly definition: {
@@ -30,6 +32,8 @@ export const TOOLS: readonly ToolSpec[] = [
 export const STDIO_TOOLS: readonly ToolSpec[] = [
   ...TOOLS,
   { definition: assembly3dDefinition, run: runAssembly3d },
+  { definition: createProjectDefinition, run: runCreateProject },
+  { definition: stageChangeDefinition, run: runStageChange },
 ]
 
 export function findTool(name: string): ToolSpec | null {

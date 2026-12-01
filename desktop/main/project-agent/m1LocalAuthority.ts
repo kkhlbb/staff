@@ -1,4 +1,8 @@
 import { reportRequestSchema } from '../../../mcp/lib/report'
+import { ToolInputError } from '../../../mcp/lib/args'
+import { runCreateProject } from '../../../mcp/tools/create-project'
+import { runDescribeProject } from '../../../mcp/tools/describe-project'
+import { runStageChange } from '../../../mcp/tools/stage-draft'
 import { exportReport } from '../../../src/report/exportReport'
 import { printSimulationReport } from './reportPdf'
 // Main-process trust owner. This module is never exposed to renderer or a local bridge.
@@ -557,6 +561,51 @@ export class LocalM1Authority {
     }) }
     if (!isM1FullEventPage(caller.projectId, after)(page)) throw Error('STEP_FAILED')
     return { page, connectionSequences }
+  }
+
+  private mapArbitraryPathError(error: unknown): never {
+    if (error instanceof ToolInputError) {
+      if (error.detail === 'HUMAN_CONFIRMATION_REQUIRED') throw Error('HUMAN_CONFIRMATION_REQUIRED')
+      if (error.detail === 'ASSEMBLY_REQUIRED') throw Error('ASSEMBLY_REQUIRED')
+      if (error.detail === 'INVALID_GDT') throw Error('INVALID_GDT')
+      if (error.detail === 'INVALID_PHYSICS') throw Error('INVALID_PHYSICS')
+      if (error.code === 'NOT_FOUND') throw Error('NOT_FOUND')
+      if (error.code === 'INVALID_ARGUMENTS') throw Error('INVALID_REQUEST')
+      throw Error('STEP_FAILED')
+    }
+    throw error
+  }
+
+  /** 允许 MCP 在任意合法绝对 `.cunlian` 路径创建项目，无需桌面窗口预先打开或只读授权。 */
+  async createProjectAtPath(raw: unknown): Promise<Record<string, unknown>> {
+    try {
+      return await runCreateProject(raw)
+    } catch (error) {
+      this.mapArbitraryPathError(error)
+    }
+  }
+
+  /** 允许 MCP 读取任意合法绝对 `.cunlian` 路径的项目摘要，无需桌面窗口预先打开或只读授权。 */
+  async describeProjectAtPath(raw: unknown): Promise<Record<string, unknown>> {
+    try {
+      return await runDescribeProject(raw)
+    } catch (error) {
+      this.mapArbitraryPathError(error)
+    }
+  }
+
+  /** 允许 MCP 在任意合法绝对 `.cunlian` 路径暂存草稿修改（绝不推进正式版本）。 */
+  async stageDraftAtPath(raw: unknown): Promise<Record<string, unknown>> {
+    try {
+      return await runStageChange(raw)
+    } catch (error) {
+      this.mapArbitraryPathError(error)
+    }
+  }
+
+  /** 正式版本提交严格保留给桌面端人工确认，任何 MCP 自主正式提交尝试一律拒绝。 */
+  rejectAutonomousFormalCommit(): never {
+    throw Error('HUMAN_CONFIRMATION_REQUIRED')
   }
 
   async dispose(): Promise<void> {

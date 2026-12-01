@@ -1,7 +1,11 @@
 import { M1_LOCAL_ERRORS } from '../../desktop/main/project-agent/m1LocalTransport'
 import type { LocalM1Client } from '../localClient'
 import { createStdioServer } from '../stdio'
+import { createProjectDefinition, runCreateProject } from '../tools/create-project'
+import { describeProjectDefinition, runDescribeProject } from '../tools/describe-project'
 import type { ToolSpec } from '../tools/index'
+import { runStageChange, stageChangeDefinition } from '../tools/stage-draft'
+import { ToolInputError } from './args'
 import catalog from '../../cloud/contracts/mcp-gdt-tools.json' with { type: 'json' }
 import compliantCatalog from '../../cloud/contracts/mcp-compliant-tools.json' with { type: 'json' }
 import { mcpLog } from './log'
@@ -45,6 +49,34 @@ const stage = {
   },
 }
 
+const OFFLINE_FALLBACK_ERRORS = new Set([
+  'DESKTOP_TIMEOUT',
+  'DESKTOP_DISCONNECTED',
+  'LOCAL_ENDPOINT_UNAVAILABLE',
+  'INITIALIZE_REQUIRED',
+])
+
+function arbitraryPathTool(
+  client: LocalM1Client,
+  spec: { definition: ToolSpec['definition']; run: ToolSpec['run'] },
+): ToolSpec {
+  return {
+    definition: spec.definition,
+    async run(args) {
+      if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('INVALID_REQUEST')
+      try {
+        return await client.call(spec.definition.name, args)
+      } catch (error) {
+        const code = error instanceof Error ? error.message : ''
+        if (OFFLINE_FALLBACK_ERRORS.has(code)) {
+          return spec.run(args)
+        }
+        throw error
+      }
+    },
+  }
+}
+
 function toolsFor(client: LocalM1Client): ToolSpec[] {
   const define = (name: string, description: string, properties: Record<string, unknown>): ToolSpec => ({
     definition: { name, title: name, description,
@@ -59,6 +91,9 @@ function toolsFor(client: LocalM1Client): ToolSpec[] {
   })
   return [
     define('capabilities', '读取本地桥接支持的操作。', {}),
+    arbitraryPathTool(client, { definition: createProjectDefinition, run: runCreateProject }),
+    arbitraryPathTool(client, { definition: describeProjectDefinition, run: runDescribeProject }),
+    arbitraryPathTool(client, { definition: stageChangeDefinition, run: runStageChange }),
     define('authorizeProject', '按项目 ID 请求用户在寸链桌面确认读取已打开的项目。', project),
     define('getContext', '读取获准项目的草稿、写入状态和外部活动。', project),
     define('getExternalActivities', '读取获准项目的外部活动和草稿修订。', project),
@@ -78,7 +113,7 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
   return createStdioServer({
     name: 'cunlian-local',
     version,
-    instructions: '打开寸链项目后，按项目 ID 申请读取权限。写入草稿需要在寸链确认。连接中断后重新申请项目权限。',
+    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、读取项目及暂存草稿修改；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
     tools: () => [
       ...toolsFor(client),
       ...featureTools.filter(tool => client.supports(tool.name)).map(tool => ({
@@ -87,6 +122,13 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
       })),
     ],
     toolError(error) {
+      if (error instanceof ToolInputError) {
+        if (error.detail === 'HUMAN_CONFIRMATION_REQUIRED') {
+          return { code: 'HUMAN_CONFIRMATION_REQUIRED', message: error.message, detail: error.detail }
+        }
+        const mapped = error.code === 'NOT_FOUND' ? 'NOT_FOUND' : error.code === 'INVALID_ARGUMENTS' ? 'INVALID_REQUEST' : 'STEP_FAILED'
+        return { code: mapped, message: error.message, detail: error.detail }
+      }
       const code = error instanceof Error ? error.message : ''
       const safe = M1_LOCAL_ERRORS.has(code) || ['DESKTOP_TIMEOUT', 'DESKTOP_DISCONNECTED', 'UNSAFE_ENDPOINT',
         'UNTRUSTED_PEER', 'INCOMPATIBLE_BRIDGE', 'INITIALIZE_REQUIRED', 'BUSY'].includes(code) ? code : 'STEP_FAILED'
