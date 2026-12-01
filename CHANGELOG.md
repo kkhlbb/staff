@@ -2,6 +2,27 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.2 - 2026-12-01
+
+Architecture refactoring and workflow reliability release splitting workbench CSS and session hooks into modular layers, fixing core desktop workflow blockers, and adding comprehensive E2E and lifecycle test coverage.
+
+### Refactored
+- **Modular `@layer` Stylesheets (`ProjectAgentPanel.css` -> `styles/*.css`)**:
+  - Split the monolithic 5,100+ line stylesheet into 14 focused `@layer` modules (`tokens`, `primitives`, `layout`, `topbar`, `sidebar`, `viewport`, `chat`, `review`, `assembly`, `drawing`, `gdt`, `simulation`, `modals`, `export-modal`) and pruned dead classes.
+- **Single-Responsibility Domain Hooks (`useWorkbenchSession`)**:
+  - Decomposed `useWorkbenchSession` into 12 cohesive domain hooks (`useAgentConnection`, `useChatComposer`, `useDraftHistoryAndMigration`, `useExternalActivities`, `useExternalNotifications`, `useLocalAgentMcp`, `useModelApiConfig`, `useProjectAuthority`, `useProjectSwitching`, `useReviewAndCommit`, `useWorkbenchEvents`, `useWorkbenchShell`).
+
+### Fixed
+- **Core Desktop Workflow & Export Reliability**:
+  - Resolved `writerEpoch` deadlock during write-authority transitions, fixed onboarding model API authentication, hardened `.cunlian` file lifecycle handling, repaired CAD/ZIP/audit report exports (`ExportHistoryModal`, `ReportExportMenu`), and enabled generic 3D assembly commit pipelines (`m2/pipeline.ts`).
+- **Native `.cunlian` Picker & macOS Titlebar Polish**:
+  - Preserved M1 template/onboarding state across read-only exit, wired native `.cunlian` file picker invocation, and fixed legacy macOS titlebar insets.
+
+### Testing
+- Added frontend full-workflow E2E tests (`ProjectAgentFullWorkflowE2E.test.tsx`), `writerEpoch` and file lifecycle tests, domain hook unit tests (`useProjectAuthority`, `useReviewAndCommit`, `useWorkbenchShell`), export modal tests, and desktop full-lifecycle / onboarding / generic 3D commit integration tests.
+
+---
+
 ## v1.1.1 - 2026-11-29
 
 Workbench UI/UX polish release introducing a full-bleed viewport with floating compare window, 2D/3D anti-occlusion annotation layout, macOS topbar integration, a minimalist export/history modal, and a unified review tasks panel.
