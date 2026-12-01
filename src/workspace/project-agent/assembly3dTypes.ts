@@ -287,6 +287,10 @@ export interface SimulationDiagnosticResult {
   readonly cpk: number
   readonly ppm: number
   readonly status: 'pass' | 'warn' | 'fail'
+  /** Monte Carlo / normal-CDF probability that gap < 0 (interference / 过盈), in [0, 1]. */
+  readonly interferenceProbability?: number
+  /** True when gap lower bound crosses below 0 (< 0) or interferenceProbability > 0. */
+  readonly hasInterferenceRisk?: boolean
   readonly sampleCount: number
   readonly histogram: readonly HistogramBin[]
   readonly pareto: readonly ParetoContributionItem[]

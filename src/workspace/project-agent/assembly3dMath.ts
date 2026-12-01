@@ -362,6 +362,59 @@ function normalCdf(z: number): number {
   return 0.5 * erfcApprox(-z / Math.SQRT2)
 }
 
+/** Computes P(gap < 0) via normal CDF fallback when raw Monte Carlo samples are unavailable. */
+export function computeInterferenceProbabilityFromNormal(meanMm: number, sigmaMm: number): number {
+  if (!Number.isFinite(meanMm)) return 0
+  if (!Number.isFinite(sigmaMm) || sigmaMm <= 0) {
+    return meanMm < 0 ? 1 : 0
+  }
+  const p = normalCdf((0 - meanMm) / sigmaMm)
+  return Math.max(0, Math.min(1, p))
+}
+
+/**
+ * Resolves interference risk (`hasInterferenceRisk`) and `P(gap < 0)` (`interferenceProbability`)
+ * for a SimulationDiagnosticResult, preferring Monte Carlo sample probability when present
+ * and falling back to normal CDF when raw samples are absent.
+ */
+export function resolveSimulationInterferenceRisk(result: SimulationDiagnosticResult): {
+  readonly hasInterferenceRisk: boolean
+  readonly interferenceProbability: number
+} {
+  const normalFallback = computeInterferenceProbabilityFromNormal(result.meanMm, result.sigmaMm)
+  const hasExplicitProb =
+    typeof result.interferenceProbability === 'number' &&
+    Number.isFinite(result.interferenceProbability)
+  if (hasExplicitProb) {
+    const rawProb = Math.max(0, Math.min(1, result.interferenceProbability))
+    const interferenceProbability =
+      result.threeSigmaLowMm < 0 && rawProb === 0 && normalFallback > 0
+        ? normalFallback
+        : rawProb
+    const hasInterferenceRisk =
+      result.threeSigmaLowMm < 0 ||
+      result.hasInterferenceRisk === true ||
+      interferenceProbability > 0
+    return {
+      hasInterferenceRisk,
+      interferenceProbability,
+    }
+  }
+  return {
+    hasInterferenceRisk: result.threeSigmaLowMm < 0 || result.hasInterferenceRisk === true,
+    interferenceProbability: normalFallback,
+  }
+}
+
+/** Formats interference probability P(gap < 0) clearly (e.g. `P(gap < 0) = 12.4%` or `P(gap < 0) < 0.01%`). */
+export function formatInterferenceProbability(probability: number): string {
+  if (!Number.isFinite(probability) || probability <= 0) return 'P(gap < 0) = 0.0%'
+  const pct = Math.min(100, probability * 100)
+  if (pct < 0.01) return 'P(gap < 0) < 0.01%'
+  if (pct < 0.1) return `P(gap < 0) = ${pct.toFixed(2)}%`
+  return `P(gap < 0) = ${pct.toFixed(1)}%`
+}
+
 /**
  * Fast deterministic 3D closed-loop RSS + seeded Monte Carlo diagnostics fallback (< 50ms).
  * Computes Nominal, ±3σ, Cp, Cpk, PPM, 18-bin SVG histogram, and descending Pareto shares.
@@ -412,14 +465,20 @@ export function computeLocalSimulationDiagnostics(
   const rng = createRng(spec.seed >>> 0)
   const drawCount = Math.min(Math.max(spec.sampleCount, 400), 4000)
 
+  let interferenceCount = 0
   for (let i = 0; i < drawCount; i += 1) {
     const u1 = Math.max(1e-12, 1 - rng.next())
     const u2 = rng.next()
     const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2)
     const sample = meanMm + z * sigmaMm
+    if (sample < 0) {
+      interferenceCount += 1
+    }
     const idx = Math.min(binCount - 1, Math.max(0, Math.floor((sample - rangeMin) / binWidth)))
     counts[idx] += 1
   }
+  const interferenceProbability = drawCount > 0 ? interferenceCount / drawCount : 0
+  const hasInterferenceRisk = threeSigmaLowMm < 0 || interferenceProbability > 0
   const maxBinCount = Math.max(1, ...counts)
   const histogram: HistogramBin[] = counts.map((count, idx) => {
     const startMm = rangeMin + idx * binWidth
@@ -466,6 +525,8 @@ export function computeLocalSimulationDiagnostics(
     cpk,
     ppm,
     status,
+    interferenceProbability,
+    hasInterferenceRisk,
     sampleCount: spec.sampleCount,
     histogram,
     pareto,

@@ -262,3 +262,94 @@
   color: var(--text-primary);
   letter-spacing: -0.01em;
 }
+
+/* Narrow-window (<= 1500px) anti-clipping: compact secondary controls & prevent horizontal overflow */
+@media (max-width: 1500px) {
+  .pa-workbench-topbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
+    column-gap: 6px;
+    padding: 0 8px;
+  }
+
+  .pa-topbar-left {
+    gap: 6px;
+  }
+
+  .pa-topbar-left > .pa-popover-anchor {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .pa-proj-trigger {
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .pa-proj-trigger .pa-project-title {
+    min-width: 0;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pa-proj-rev {
+    padding: 1px 5px;
+    font-size: 10.5px;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pa-tb-tab {
+    padding: 0 9px;
+  }
+
+  .pa-topbar-right {
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pa-tb-tools {
+    gap: 2px;
+    padding-right: 2px;
+    min-width: 0;
+  }
+
+  .pa-tb-tools-divided {
+    padding-right: 6px;
+    margin-right: 2px;
+  }
+
+  .pa-tb-icon-btn,
+  .pa-tb-bar-btn {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 11.5px;
+    min-width: 0;
+  }
+
+  .pa-tb-conn-btn {
+    max-width: 150px;
+  }
+
+  .pa-tb-conn-btn > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pa-tb-export-btn {
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .pa-thin-slider {
+    width: 48px;
+  }
+}

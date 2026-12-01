@@ -48,6 +48,7 @@
   --elev: var(--bg-elevated);
   --canvas: var(--bg-canvas);
   --bg-surface: var(--bg-app);
+  --surface: var(--bg-surface);
   --bg-subtle: var(--bg-canvas);
   --line: var(--border-hairline);
   --line-2: var(--border-subtle);
@@ -153,6 +154,7 @@
   --elev: var(--bg-elevated);
   --canvas: var(--bg-canvas);
   --bg-surface: var(--bg-app);
+  --surface: var(--bg-surface);
   --bg-subtle: var(--bg-canvas);
   --line: var(--border-hairline);
   --line-2: var(--border-subtle);

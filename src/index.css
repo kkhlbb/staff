@@ -5,7 +5,8 @@
   --text-h: #0f172a;
   --muted: #64748b;
   --bg: #f6f8fb;
-  --surface: #ffffff;
+  --bg-surface: #ffffff;
+  --surface: var(--bg-surface);
   --border: #d9e1ea;
   --accent: #6d28d9;
   --accent-bg: rgba(109, 40, 217, 0.1);
@@ -20,7 +21,6 @@
   font: 15px/1.55 var(--sans);
   color: var(--text);
   background: var(--bg);
-  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -69,7 +69,7 @@ button {
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--bg-surface);
   cursor: pointer;
   transition:
     border-color 0.15s ease,
@@ -90,7 +90,7 @@ select {
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--bg-surface);
 }
 
 input[aria-invalid='true'],

@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import {
+  formatInterferenceProbability,
+  resolveSimulationInterferenceRisk,
+} from '../assembly3dMath'
 import type {
   AssemblyPhysicsSpec,
   DatumDefinition,
@@ -47,13 +51,27 @@ export interface SimulationWhatIfPanelProps {
 
 const GDT_QUICK_MODIFIERS: readonly GdtMaterialModifier[] = ['RFS', 'MMC', 'LMC']
 
-function formatStatusLabel(status: SimulationDiagnosticResult['status']): {
+function formatStatusLabel(
+  result: SimulationDiagnosticResult,
+  hasInterferenceRisk: boolean,
+): {
   readonly text: string
   readonly toneClass: string
+  readonly riskKind: 'interference' | 'insufficient-clearance' | 'pass' | 'warn' | 'out-of-spec'
 } {
-  if (status === 'pass') return { text: '稳健达标', toneClass: 'pa-tone-pass' }
-  if (status === 'warn') return { text: '临界风险', toneClass: 'pa-tone-pending' }
-  return { text: '超差风险', toneClass: 'pa-tone-danger' }
+  if (hasInterferenceRisk) {
+    return { text: '干涉风险', toneClass: 'pa-tone-danger', riskKind: 'interference' }
+  }
+  if (result.threeSigmaLowMm >= 0 && result.threeSigmaLowMm < result.lslMm) {
+    return { text: '间隙不足', toneClass: 'pa-tone-pending', riskKind: 'insufficient-clearance' }
+  }
+  if (result.status === 'pass') {
+    return { text: '稳健达标', toneClass: 'pa-tone-pass', riskKind: 'pass' }
+  }
+  if (result.status === 'warn') {
+    return { text: '临界风险', toneClass: 'pa-tone-pending', riskKind: 'warn' }
+  }
+  return { text: '超差风险', toneClass: 'pa-tone-danger', riskKind: 'out-of-spec' }
 }
 
 /**
@@ -81,7 +99,11 @@ export function SimulationWhatIfPanel({
   defaultExpanded = false,
 }: SimulationWhatIfPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(defaultExpanded)
-  const statusMeta = formatStatusLabel(result.status)
+  const interferenceRisk = resolveSimulationInterferenceRisk(result)
+  const interferenceProbLabel = formatInterferenceProbability(
+    interferenceRisk.interferenceProbability,
+  )
+  const statusMeta = formatStatusLabel(result, interferenceRisk.hasInterferenceRisk)
   const cpkToneClass =
     result.cpk >= 1.33 ? 'pa-readout-ok' : result.cpk >= 0.95 ? 'pa-readout-warn' : 'pa-readout-bad'
   const gdtById = new Map(gdtControls.map((g) => [g.id, g]))
@@ -149,6 +171,14 @@ export function SimulationWhatIfPanel({
           <span className="pa-readout-ppm" data-testid="readout-sum-ppm">
             {result.ppm.toLocaleString('en-US')} ppm
           </span>
+          {interferenceRisk.hasInterferenceRisk && !drawerOpen ? (
+            <span
+              className="pa-pill pa-tone-danger"
+              data-testid="readout-interference-badge"
+            >
+              干涉风险
+            </span>
+          ) : null}
         </span>
         <span className="pa-readout-hint" data-testid="simulation-readout-toggle-hint">
           {drawerOpen ? '收起 ▴' : '调参 ▾'}
@@ -180,11 +210,25 @@ export function SimulationWhatIfPanel({
             <span
               className={`pa-pill ${statusMeta.toneClass}`}
               data-testid="sim-status-pill"
+              data-risk-kind={statusMeta.riskKind}
             >
               {statusMeta.text}
             </span>
           </div>
         </div>
+
+        {interferenceRisk.hasInterferenceRisk ? (
+          <div
+            className="pa-danger-box"
+            role="alert"
+            data-testid="sim-interference-alert"
+          >
+            <strong className="pa-mono" data-testid="sim-interference-prob">
+              {interferenceProbLabel}
+            </strong>
+            <span> · 间隙下界低于 0 mm（过盈），存在装配干涉风险</span>
+          </div>
+        ) : null}
 
         {onToggleIncludeCompliant && !effectiveIncludeCompliant ? (
           <div

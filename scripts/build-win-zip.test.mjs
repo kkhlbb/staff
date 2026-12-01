@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { auditWindowsZipEntries, parseZipCentralDirectory } from './build-win-zip.mjs'
+import { WIN_3D_LAUNCHER_CONTENT, WIN_3D_LAUNCHER_NAME } from './package-desktop.mjs'
 
 test('auditWindowsZipEntries flags missing UTF-8 bit, AppleDouble, __MACOSX, and symlinks', () => {
   const issues = auditWindowsZipEntries([
@@ -42,4 +43,12 @@ test('7zz -mcu=on produces UTF-8 flagged ZIP passing parseZipCentralDirectory & 
   const exeEntry = entries.find(e => e.name === '寸链-win32-x64/寸链.exe')
   assert(exeEntry, 'Expected UTF-8 寸链-win32-x64/寸链.exe entry')
   assert.equal(exeEntry.isUtf8, true)
+})
+
+test('Windows 3D launcher clears ELECTRON_RUN_AS_NODE before launching 寸链.exe', () => {
+  assert.equal(WIN_3D_LAUNCHER_NAME, '寸链-开启3D装配.cmd')
+  const clearIndex = WIN_3D_LAUNCHER_CONTENT.indexOf('set ELECTRON_RUN_AS_NODE=')
+  const launchIndex = WIN_3D_LAUNCHER_CONTENT.indexOf('寸链.exe')
+  assert(clearIndex >= 0, 'Expected launcher to clear ELECTRON_RUN_AS_NODE')
+  assert(launchIndex > clearIndex, 'Expected ELECTRON_RUN_AS_NODE to be cleared before launching 寸链.exe')
 })

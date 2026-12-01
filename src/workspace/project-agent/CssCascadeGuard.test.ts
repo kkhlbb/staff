@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url))
+const indexCssPath = path.resolve(currentDir, '../../index.css')
 const entryCssPath = path.resolve(currentDir, 'ProjectAgentPanel.css')
 const stylesDir = path.resolve(currentDir, 'styles')
+const indexCss = readFileSync(indexCssPath, 'utf8')
 const entryCss = readFileSync(entryCssPath, 'utf8')
 const styleFiles = readdirSync(stylesDir)
   .filter((name) => name.endsWith('.css'))
@@ -69,5 +71,20 @@ describe('CSS Cascade Guard & Claude Code Visual Spec Regression', () => {
     expect(viewport).toMatch(/\.pa-vp-opt\s*\{[^}]*height:\s*26px;/s)
     expect(sidebar).toMatch(/\.pa-sidebar-tabs\s*\{[^}]*height:\s*36px;/s)
     expect(sidebar).toMatch(/\.pa-sidebar-tab\s*\{[^}]*height:\s*26px;/s)
+  })
+
+  it('does not hardcode color-scheme: light in src/index.css and unifies --bg-surface / --surface tokens', () => {
+    expect(indexCss).not.toMatch(/color-scheme\s*:\s*light\s*;/i)
+    expect(indexCss).toMatch(/--bg-surface\s*:/)
+    expect(indexCss).toMatch(/--surface\s*:\s*var\(--bg-surface\)/)
+
+    const tokens = styleContents.find((f) => f.name === 'tokens.css')?.content ?? ''
+    const surfaceAliases = tokens.match(/--surface\s*:\s*var\(--bg-surface\)/g) ?? []
+    expect(surfaceAliases.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('includes narrow-window (<= 1500px) topbar anti-clipping rules in topbar.css', () => {
+    const topbar = styleContents.find((f) => f.name === 'topbar.css')?.content ?? ''
+    expect(topbar).toContain('@media (max-width: 1500px)')
   })
 })

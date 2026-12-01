@@ -12,50 +12,57 @@ import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const WIN_3D_LAUNCHER_NAME = '寸链-开启3D装配.cmd'
-const WIN_3D_LAUNCHER_CONTENT = [
+export const WIN_3D_LAUNCHER_NAME = '寸链-开启3D装配.cmd'
+export const WIN_3D_LAUNCHER_CONTENT = [
   '@echo off',
   'chcp 65001 >nul',
   'setlocal',
+  'set ELECTRON_RUN_AS_NODE=',
   'set "FEATURE_3D_ASSEMBLY_M1=true"',
   'start "" "%~dp0寸链.exe" %*',
   'endlocal',
   '',
 ].join('\r\n')
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const forge = path.join(root, 'node_modules', '.bin', 'electron-forge')
+function run() {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const forge = path.join(root, 'node_modules', '.bin', 'electron-forge')
 
-const packaged = spawnSync(forge, ['package', ...process.argv.slice(2)], {
-  cwd: root,
-  stdio: 'inherit',
-})
-if (packaged.error) throw packaged.error
-if (packaged.status !== 0) {
-  process.exit(packaged.status ?? 1)
+  const packaged = spawnSync(forge, ['package', ...process.argv.slice(2)], {
+    cwd: root,
+    stdio: 'inherit',
+  })
+  if (packaged.error) throw packaged.error
+  if (packaged.status !== 0) {
+    process.exit(packaged.status ?? 1)
+  }
+
+  const option = (name, fallback) => {
+    const args = process.argv.slice(2)
+    const inline = args.find(a => a.startsWith(`--${name}=`))
+    const i = args.indexOf(`--${name}`)
+    return inline ? inline.slice(name.length + 3) : i >= 0 ? args[i + 1] : fallback
+  }
+  const platform = option('platform', process.platform)
+  const arch = option('arch', process.arch)
+  const output = path.join(root, 'out', `寸链-${platform}-${arch}`)
+  if (platform === 'win32') {
+    const launcherPath = path.join(output, WIN_3D_LAUNCHER_NAME)
+    writeFileSync(launcherPath, WIN_3D_LAUNCHER_CONTENT, 'utf8')
+    console.log(`[package-desktop] Wrote Windows 3D launcher: ${launcherPath}`)
+  }
+  const resources = platform === 'darwin' ? path.join(output, '寸链.app/Contents/Resources') : path.join(output, 'resources')
+  for (const [script, target] of [
+    ['assert-packaged-pdf-worker.mjs', path.join(resources, 'app.asar')],
+    ['assert-packaged-step.mjs', resources],
+  ]) {
+    const asserted = spawnSync(process.execPath, [path.join(root, 'scripts', script), target], { cwd: root, stdio: 'inherit' })
+    if (asserted.error) throw asserted.error
+    if (asserted.status !== 0) process.exit(asserted.status ?? 1)
+  }
+  process.exit(0)
 }
 
-const option = (name, fallback) => {
-  const args = process.argv.slice(2)
-  const inline = args.find(a => a.startsWith(`--${name}=`))
-  const i = args.indexOf(`--${name}`)
-  return inline ? inline.slice(name.length + 3) : i >= 0 ? args[i + 1] : fallback
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  run()
 }
-const platform = option('platform', process.platform)
-const arch = option('arch', process.arch)
-const output = path.join(root, 'out', `寸链-${platform}-${arch}`)
-if (platform === 'win32') {
-  const launcherPath = path.join(output, WIN_3D_LAUNCHER_NAME)
-  writeFileSync(launcherPath, WIN_3D_LAUNCHER_CONTENT, 'utf8')
-  console.log(`[package-desktop] Wrote Windows 3D launcher: ${launcherPath}`)
-}
-const resources = platform === 'darwin' ? path.join(output, '寸链.app/Contents/Resources') : path.join(output, 'resources')
-for (const [script, target] of [
-  ['assert-packaged-pdf-worker.mjs', path.join(resources, 'app.asar')],
-  ['assert-packaged-step.mjs', resources],
-]) {
-  const asserted = spawnSync(process.execPath, [path.join(root, 'scripts', script), target], { cwd: root, stdio: 'inherit' })
-  if (asserted.error) throw asserted.error
-  if (asserted.status !== 0) process.exit(asserted.status ?? 1)
-}
-process.exit(0)
