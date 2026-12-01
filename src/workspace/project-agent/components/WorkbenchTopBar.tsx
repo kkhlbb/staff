@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ChatEngineId, CliAgentInfo } from '../../../transport/types'
 import type {
   M1ClientConnectionState,
   M1ConnectionSource,
@@ -130,6 +131,9 @@ export interface WorkbenchTopBarProps {
   readonly onToggleConnectionPopover: () => void
   readonly onCloseConnectionPopover: () => void
   readonly onToggleOnboardingFromPopover: () => void
+  readonly cliAgents?: readonly CliAgentInfo[]
+  readonly activeChatEngine?: ChatEngineId
+  readonly onQuickSelectChatEngine?: (engineId: ChatEngineId) => void
 
   // Completion CTA
   readonly hasSaveableResult: boolean
@@ -187,6 +191,9 @@ export function WorkbenchTopBar({
   onToggleConnectionPopover,
   onCloseConnectionPopover,
   onToggleOnboardingFromPopover,
+  cliAgents = [],
+  activeChatEngine,
+  onQuickSelectChatEngine,
   hasSaveableResult,
   showCompletionView,
   onToggleCompletionView,
@@ -520,6 +527,44 @@ export function WorkbenchTopBar({
                     </span>
                   </div>
                 </div>
+
+                {onQuickSelectChatEngine && cliAgents.length > 0 ? (
+                  <div className="pa-popover-engines" data-testid="popover-engine-switcher">
+                    <span className="pa-card-label">快速切换对话引擎</span>
+                    <div className="pa-list">
+                      {cliAgents.map((agent) => (
+                        <button
+                          key={agent.id}
+                          type="button"
+                          data-testid={`popover-engine-${agent.id}`}
+                          className={
+                            activeChatEngine === agent.id
+                              ? 'pa-btn pa-btn-active pa-btn-sm'
+                              : 'pa-btn pa-btn-ghost pa-btn-sm'
+                          }
+                          onClick={() => onQuickSelectChatEngine(agent.id)}
+                        >
+                          <span>
+                            {agent.installed ? '● ' : '○ '}
+                            {agent.label}
+                          </span>
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        data-testid="popover-engine-model-api"
+                        className={
+                          activeChatEngine === 'model-api'
+                            ? 'pa-btn pa-btn-active pa-btn-sm'
+                            : 'pa-btn pa-btn-ghost pa-btn-sm'
+                        }
+                        onClick={() => onQuickSelectChatEngine('model-api')}
+                      >
+                        模型 API
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="pa-popover-footer">
                   <button

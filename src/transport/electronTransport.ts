@@ -72,6 +72,11 @@ import {
   type GdtStageResult,
   type AttachmentUpload,
   type CheckSet,
+  type CliAgentInfo,
+  type CliChatAttachment,
+  type CliChatEvent,
+  type CliChatSendRequest,
+  type CliChatSendResult,
   type CommitDraftRequest,
   type CommitDraftResult,
   type CreateProjectRequest,
@@ -133,12 +138,21 @@ export interface ElectronTransport extends Transport {
 
   // Narrow M1 workbench methods
   getLocalAgentInstallInfo(): Promise<M1WorkbenchBridgeResult<M1LocalAgentInstallInfo>>
-  sendChatMessage(request: M1ChatSendRequest): Promise<M1WorkbenchBridgeResult<M1ChatSendResult>>
+  sendChatMessage(
+    request: M1ChatSendRequest & { readonly fileAttachments?: readonly CliChatAttachment[] },
+  ): Promise<M1WorkbenchBridgeResult<M1ChatSendResult>>
   cancelChatMessage(request: {
     readonly projectId: string
     readonly requestId: string
     readonly scopeEpoch: number
   }): Promise<M1WorkbenchBridgeResult<{ readonly cancelled: boolean }>>
+
+  // Unified CLI Chat IPC methods
+  readonly cliChatAvailable: boolean
+  detectCliAgents(): Promise<CliAgentInfo[]>
+  sendCliChat(request: CliChatSendRequest): Promise<CliChatSendResult>
+  stopCliChat(turnId: string): Promise<{ ok: boolean }>
+  onCliChatEvent(listener: (event: CliChatEvent) => void): () => void
   reconnectSession(request: {
     readonly projectId: string
     readonly source: 'local-agent' | 'model-api'
@@ -877,6 +891,73 @@ export function createElectronTransport(
           ok: false,
           error: normalizeWorkbenchBridgeError(err, '取消对话请求异常'),
         }
+      }
+    },
+
+    cliChatAvailable: typeof primaryRecord?.sendCliChat === 'function',
+
+    async detectCliAgents(): Promise<CliAgentInfo[]> {
+      const fn = primaryRecord?.detectCliAgents
+      if (typeof fn !== 'function') {
+        return []
+      }
+      try {
+        const result = await (fn as () => Promise<CliAgentInfo[]>).call(primaryRecord)
+        return Array.isArray(result) ? result : []
+      } catch {
+        return []
+      }
+    },
+
+    async sendCliChat(request: CliChatSendRequest): Promise<CliChatSendResult> {
+      const fn = primaryRecord?.sendCliChat
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：sendCliChat）',
+        }
+      }
+      try {
+        return await (fn as (req: CliChatSendRequest) => Promise<CliChatSendResult>).call(
+          primaryRecord,
+          request,
+        )
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, 'CLI 对话请求异常')
+        return {
+          ok: false,
+          code: normalized.code,
+          message: normalized.message,
+        }
+      }
+    },
+
+    async stopCliChat(turnId: string): Promise<{ ok: boolean }> {
+      const fn = primaryRecord?.stopCliChat
+      if (typeof fn !== 'function') {
+        return { ok: false }
+      }
+      try {
+        return await (fn as (id: string) => Promise<{ ok: boolean }>).call(primaryRecord, turnId)
+      } catch {
+        return { ok: false }
+      }
+    },
+
+    onCliChatEvent(listener: (event: CliChatEvent) => void): () => void {
+      const fn = primaryRecord?.onCliChatEvent
+      if (typeof fn !== 'function') {
+        return () => {}
+      }
+      try {
+        const unsub = (fn as (cb: (event: CliChatEvent) => void) => () => void).call(
+          primaryRecord,
+          listener,
+        )
+        return typeof unsub === 'function' ? unsub : () => {}
+      } catch {
+        return () => {}
       }
     },
 

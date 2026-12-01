@@ -426,14 +426,14 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
     )
 
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    expect(within(sidebarTabs).getByRole('tab', { name: /活动|对话/ })).toBeInTheDocument()
-    expect(within(sidebarTabs).getByRole('tab', { name: /审查/ })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '对话' })).toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '活动' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: /检查/ })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '历史' })).toBeInTheDocument()
     expect(within(sidebarTabs).queryByRole('tab', { name: '要求' })).not.toBeInTheDocument()
-    expect(within(sidebarTabs).queryByRole('tab', { name: '检查' })).not.toBeInTheDocument()
-    expect(within(sidebarTabs).queryByRole('tab', { name: '历史' })).not.toBeInTheDocument()
 
-    // 切到“审查”面板时，中央模型依然可见
-    await user.click(within(sidebarTabs).getByRole('tab', { name: /审查/ }))
+    // 切到“检查”面板时，中央模型依然可见
+    await user.click(within(sidebarTabs).getByRole('tab', { name: /检查/ }))
     expect(screen.getByRole('region', { name: '三维模型视图' })).toBeInTheDocument()
 
     // 已通过任务卡默认收纳，展开后 6 种状态均具备文字 + 图形标识

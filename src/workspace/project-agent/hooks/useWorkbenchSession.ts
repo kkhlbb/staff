@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ElectronTransport } from '../../../transport/electronTransport'
+import type { ChatEngineId } from '../../../transport/types'
 import type {
   M1ConnectionStatusSnapshot,
   M1ExternalActivityItem,
   M1SelectedObjectRef,
   M1TaskbookReference,
 } from '../m1WorkbenchBridge'
-import type {
-  M2PreviewSnapshot,
-  M2SidebarSection,
-  M2ViewMode,
+import {
+  createInitialM2CanvasState,
+  type M2PreviewSnapshot,
+  type M2SidebarSection,
+  type M2ViewMode,
 } from '../m2WorkbenchBridge'
 import type {
   M3FormalVersionItem,
@@ -24,7 +26,7 @@ import type {
 } from '../workbenchHelpers'
 import { useAssemblyViewport } from './useAssemblyViewport'
 import { useAgentConnection } from './useAgentConnection'
-import { useChatComposer } from './useChatComposer'
+import { mapLocalAgentIdToCliEngine, useChatComposer } from './useChatComposer'
 import {
   useProjectAuthority,
   type DesktopProjectOpenForAuthResult,
@@ -186,6 +188,7 @@ export function useWorkbenchSession({
   const getApiModelRef = useRef<() => string>(() => '')
   const onTakeoverSucceededRef = useRef<() => void>(() => {})
   const onExternalProjectOpenedRef = useRef<(opened: M3OpenExternalProjectResult) => void>(() => {})
+  const selectChatEngineRef = useRef<(engineId: ChatEngineId) => void>(() => {})
 
   const {
     setConnectionState,
@@ -266,6 +269,14 @@ export function useWorkbenchSession({
     onDiscardedStale: incrementDiscardedStale,
     testModelApiButtonRef: shellPublic.testModelApiButtonRef,
     clipboardWriter,
+    onLocalAgentRegistered: (agentId, agentName) => {
+      const cliEngine = mapLocalAgentIdToCliEngine(agentId)
+      if (cliEngine) {
+        selectChatEngineRef.current(cliEngine)
+        setConnectionSource('local-agent')
+        setClientName(agentName)
+      }
+    },
   })
 
   const {
@@ -295,6 +306,51 @@ export function useWorkbenchSession({
     onDiscardedStale: incrementDiscardedStale,
   })
 
+  const handleCliProjectUpdated = useCallback(() => {
+    const tracker = trackerRef.current
+    const capturedProjectId = tracker.projectId
+    shellPublic.setPreviewMessage('CLI 已更新项目，正在同步最新模型与预览…')
+    if (!transport.probes.m2.capabilities.previewSnapshot) {
+      return
+    }
+    void transport
+      .getPreviewSnapshot({
+        projectId: capturedProjectId,
+        revision: tracker.draftRevision ?? undefined,
+      })
+      .then((res) => {
+        if (!tracker.mounted || tracker.projectId !== capturedProjectId || !res.ok) {
+          return
+        }
+        const snapshot = res.value
+        if (snapshot.requirements && snapshot.requirements.length > 0) {
+          markHasRealRequirementsContext()
+        }
+        viewport.setCanvasState((prev) => {
+          const hydrated = createInitialM2CanvasState({
+            projectId: capturedProjectId,
+            initialDraftRevision: snapshot.currentRevision ?? tracker.draftRevision ?? null,
+            initialBaseRevision: baseRevision,
+            initialPreviewSnapshot: snapshot,
+            initialViewMode: prev.viewMode,
+          })
+          return {
+            ...hydrated,
+            camera: prev.camera,
+            drawingViewport: prev.drawingViewport,
+            lastEventSequence: Math.max(prev.lastEventSequence, hydrated.lastEventSequence),
+          }
+        })
+        if (snapshot.currentRevision && /^draft/i.test(snapshot.currentRevision)) {
+          setDraftRevision(snapshot.currentRevision)
+        }
+        shellPublic.setPreviewMessage('已同步 CLI 的最新项目变更。')
+      })
+      .catch(() => {
+        // Keep current canvas state on transient refresh error
+      })
+  }, [transport, baseRevision, markHasRealRequirementsContext, shellPublic, viewport])
+
   const {
     setActivities,
     setMessages,
@@ -307,6 +363,7 @@ export function useWorkbenchSession({
     projectId,
     projectName,
     draftRevision,
+    initialConnectionSource: initialConnectionSnapshot?.source,
     builtinUnlocked: agentPublic.builtinUnlocked,
     hasRealRequirementsContext,
     canvasState: viewport.canvasState,
@@ -325,11 +382,40 @@ export function useWorkbenchSession({
     setCommitFeedback: reviewPublic.setCommitFeedback,
     setContextActionFeedback: viewport.setContextActionFeedback,
     setObjectRefCopyFeedback,
+    onCliProjectUpdated: handleCliProjectUpdated,
     onDiscardedStale: incrementDiscardedStale,
     chatInputRef: shellPublic.chatInputRef,
     retryChatButtonRef: shellPublic.retryChatButtonRef,
     clipboardWriter,
   })
+
+  useEffect(() => {
+    selectChatEngineRef.current = chatPublic.selectChatEngine
+  }, [chatPublic.selectChatEngine])
+
+  const handleConnectAndStartChat = useCallback(
+    (engineId: ChatEngineId) => {
+      chatPublic.selectChatEngine(engineId)
+      if (engineId === 'model-api') {
+        setConnectionSource('model-api')
+      } else {
+        const matched = chatPublic.cliAgents.find((a) => a.id === engineId)
+        setConnectionSource('local-agent')
+        setClientName(matched?.label ?? engineId)
+        if (matched?.installed) {
+          setConnectionState('connected')
+        }
+      }
+      shellPublic.setSidebarSection('conversation')
+      shellPublic.setSidebarTab('builtin')
+      shellPublic.setConnectionPopoverOpen(false)
+      shellPublic.setShowOnboarding(false)
+      queueMicrotask(() => {
+        shellPublic.chatInputRef.current?.focus()
+      })
+    },
+    [chatPublic, setConnectionSource, setClientName, setConnectionState, shellPublic],
+  )
 
   useWorkbenchEvents({
     transport,
@@ -459,6 +545,7 @@ export function useWorkbenchSession({
     compactConnectionLabel,
     showDisconnectBanner,
     discardedStaleCount,
+    handleConnectAndStartChat,
     ...shellPublic,
     ...authorityPublic,
     ...agentPublic,

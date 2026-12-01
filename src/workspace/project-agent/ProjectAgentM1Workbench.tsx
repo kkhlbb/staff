@@ -842,8 +842,20 @@ export function ProjectAgentM1Workbench({
               setHasSelectedProject(true)
               setCanDismissOnboarding(true)
               session.setSidebarSection('conversation')
-              session.setSidebarTab('external')
+              session.setSidebarTab('builtin')
               session.setShowOnboarding(false)
+              queueMicrotask(() => {
+                session.chatInputRef.current?.focus()
+              })
+            }}
+            cliAgents={session.hasDetectedCliAgents ? session.cliAgents : []}
+            activeChatEngine={session.activeChatEngine}
+            onConnectAndStartCliChat={(engineId) => {
+              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+              setHasSelectedProject(true)
+              setCanDismissOnboarding(true)
+              setSimulationTabActive(false)
+              session.handleConnectAndStartChat(engineId)
             }}
             apiProviderId={session.apiProviderId}
             currentProviderPreset={session.currentProviderPreset}
@@ -891,9 +903,8 @@ export function ProjectAgentM1Workbench({
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
               setHasSelectedProject(true)
               setCanDismissOnboarding(true)
-              session.setSidebarSection('conversation')
-              session.setSidebarTab('builtin')
-              session.setShowOnboarding(false)
+              setSimulationTabActive(false)
+              session.handleConnectAndStartChat('model-api')
             }}
             localProjects={localProjects}
             recentProjects={recentProjects}
@@ -941,6 +952,12 @@ export function ProjectAgentM1Workbench({
               session.setConnectionPopoverOpen(false)
               session.setOnboardingStep('connect')
               session.setShowOnboarding((prev) => !prev)
+            }}
+            cliAgents={session.cliAgents}
+            activeChatEngine={session.activeChatEngine}
+            onQuickSelectChatEngine={(engineId) => {
+              setSimulationTabActive(false)
+              session.handleConnectAndStartChat(engineId)
             }}
             hasSaveableResult={session.hasSaveableResult}
             showCompletionView={session.showCompletionView}
@@ -1292,6 +1309,14 @@ export function ProjectAgentM1Workbench({
               void session.handleRefreshExternalActivities()
             }}
             onSetPreviewMessage={session.setPreviewMessage}
+            cliAgents={session.cliAgents}
+            activeChatEngine={session.activeChatEngine}
+            selectedCliAgent={session.selectedCliAgent}
+            canSendWithActiveEngine={session.canSendWithActiveEngine}
+            onSelectChatEngine={session.selectChatEngine}
+            attachedFiles={session.attachedFiles}
+            onAddAttachedFiles={session.addAttachedFiles}
+            onRemoveAttachedFile={session.removeAttachedFile}
             builtinUnlocked={session.builtinUnlocked}
             hasBuiltinChatCapability={session.probe.capabilities.builtinChat}
             messages={session.messages}

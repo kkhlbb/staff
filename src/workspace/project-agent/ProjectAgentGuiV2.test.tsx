@@ -284,8 +284,8 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     await user.click(screen.getByRole('button', { name: '发送' }))
     expect(sendM1ChatMessage).toHaveBeenCalledTimes(1)
 
-    // Step 3: 查看审查 -> 点击顶栏「完成并保存」-> 绑定一次性确认提交
-    await user.click(within(screen.getByRole('tablist', { name: '侧栏功能切换' })).getByRole('tab', { name: /审查/ }))
+    // Step 3: 查看检查 -> 点击顶栏「完成并保存」-> 绑定一次性确认提交
+    await user.click(within(screen.getByRole('tablist', { name: '侧栏功能切换' })).getByRole('tab', { name: /检查/ }))
     const reviewPanel = screen.getByLabelText('审查任务面板')
     await user.click(within(reviewPanel).getByTestId('review-passed-toggle'))
     expect(reviewPanel).toHaveTextContent('右孔边距 ≥ 13 mm')

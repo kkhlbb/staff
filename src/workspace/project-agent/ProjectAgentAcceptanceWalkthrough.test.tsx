@@ -455,7 +455,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
 
     // 核对 A02 初始边距检查 [14.75, 15.25] mm（已通过任务卡默认收纳在上方抽屉，展开可见）
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    await user.click(within(sidebarTabs).getByRole('tab', { name: /审查/ }))
+    await user.click(within(sidebarTabs).getByRole('tab', { name: /检查/ }))
     await user.click(screen.getByTestId('review-passed-toggle'))
     expect(screen.getByText(/名义 15 mm，范围 \[14\.75, 15\.25\] mm/)).toBeInTheDocument()
     unmount()

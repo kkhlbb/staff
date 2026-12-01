@@ -17,6 +17,57 @@ export type { GdtValidationWarning } from '../project-file/assembly3d'
 
 export const FEATURE_3D_ASSEMBLY_M1 = false
 
+export type CliEngineId = 'claude-code' | 'antigravity' | 'codex' | 'dsh'
+export type ChatEngineId = CliEngineId | 'model-api'
+
+export interface CliAgentInfo {
+  readonly id: CliEngineId
+  readonly label: string
+  readonly installed: boolean
+  readonly binaryPath: string | null
+  readonly installHint: string
+}
+
+export interface CliChatAttachment {
+  readonly name: string
+  readonly path?: string
+  readonly kind: 'taskbook-pdf' | 'step' | 'image' | 'file'
+}
+
+export interface CliChatSendRequest {
+  readonly turnId: string
+  readonly engineId: CliEngineId
+  readonly prompt: string
+  readonly projectPath?: string | null
+  readonly projectId?: string
+  readonly sessionId?: string | null
+  readonly selectedObject?: string | null
+  readonly attachments?: readonly CliChatAttachment[]
+}
+
+export type CliChatSendResult =
+  | { readonly ok: true; readonly turnId: string }
+  | { readonly ok: false; readonly code: string; readonly message: string }
+
+export interface CliChatEvent {
+  readonly turnId: string
+  readonly engineId: CliEngineId
+  readonly type:
+    | 'text-delta'
+    | 'tool-step'
+    | 'session-id'
+    | 'project-updated'
+    | 'done'
+    | 'error'
+  readonly text?: string
+  readonly toolName?: string
+  readonly toolStatus?: 'running' | 'done' | 'error'
+  readonly toolSummary?: string
+  readonly sessionId?: string
+  readonly code?: string
+  readonly message?: string
+}
+
 export interface ProjectRef {
   projectId: string
 }

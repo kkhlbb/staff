@@ -1,4 +1,5 @@
-import type { RefObject } from 'react'
+import { useRef, useState, type DragEvent, type RefObject } from 'react'
+import type { ChatEngineId, CliAgentInfo, CliChatAttachment } from '../../../transport/types'
 import type {
   AiGdtDraftItem,
   AiMateDraftItem,
@@ -35,8 +36,12 @@ import {
   formatQuestionReason,
   STARTER_PROMPTS,
   type SidebarTab,
-  type WorkbenchChatMessage,
 } from '../workbenchHelpers'
+import {
+  classifyAttachmentKind,
+  formatAttachmentChipLabel,
+  type UnifiedChatMessage,
+} from '../hooks/useChatComposer'
 import { AiGdtDraftsCard } from './AiGdtDraftsCard'
 import { AiMateDraftsCard } from './AiMateDraftsCard'
 import { AiPhysicsDraftsCard } from './AiPhysicsDraftsCard'
@@ -146,7 +151,7 @@ export interface CollaborationSidebarProps {
   readonly onLoadMigrationReport: () => void
   readonly onOpenMigrationDrawer: () => void
 
-  // External mode props
+  // External MCP activity props (rendered inline in unified 对话 timeline)
   readonly activities: readonly M1ExternalActivityItem[]
   readonly activitiesNotice: string | null
   readonly objectRefCopyFeedback: string | null
@@ -154,10 +159,19 @@ export interface CollaborationSidebarProps {
   readonly onRefreshExternalActivities: () => void
   readonly onSetPreviewMessage: (message: string) => void
 
-  // Built-in chat props
+  // Unified chat + CLI engine switcher props
+  readonly cliAgents?: readonly CliAgentInfo[]
+  readonly activeChatEngine?: ChatEngineId
+  readonly selectedCliAgent?: CliAgentInfo | null
+  readonly canSendWithActiveEngine?: boolean
+  readonly onSelectChatEngine?: (engineId: ChatEngineId) => void
+  readonly attachedFiles?: readonly CliChatAttachment[]
+  readonly onAddAttachedFiles?: (files: readonly CliChatAttachment[]) => void
+  readonly onRemoveAttachedFile?: (nameOrPath: string) => void
+
   readonly builtinUnlocked: boolean
   readonly hasBuiltinChatCapability: boolean
-  readonly messages: readonly WorkbenchChatMessage[]
+  readonly messages: readonly UnifiedChatMessage[]
   readonly lastFailedTurn: unknown
   readonly chatPending: boolean
   readonly chatNotice: string | null
@@ -179,9 +193,15 @@ export interface CollaborationSidebarProps {
   readonly onChangeIncludeSelectedInChat: (checked: boolean) => void
 }
 
+function formatEngineDisplayName(engineId: ChatEngineId | undefined, cliAgents: readonly CliAgentInfo[]): string {
+  if (!engineId || engineId === 'model-api') return '寸链助手'
+  const found = cliAgents.find((a) => a.id === engineId)
+  return found ? found.label : engineId
+}
+
 /**
- * Right 4-tab collaboration sidebar (对话/活动, 检查, 要求, 历史) with
- * unified single composer and `+ 引用` popover.
+ * Right collaboration sidebar with unified tabs (`对话` / `检查` / `历史`, plus `仿真` when 3D enabled),
+ * inline external MCP activity timeline, CLI/Model-API engine switcher, and drag-and-drop taskbook composer.
  */
 export function CollaborationSidebar({
   sidebarWidth,
@@ -189,7 +209,6 @@ export function CollaborationSidebar({
   chatInputRef,
   retryChatButtonRef,
   sidebarSection,
-  sidebarTab,
   onSelectSidebarSection,
   checksSummaryCounts,
   feature3dAssemblyM1 = false,
@@ -249,6 +268,14 @@ export function CollaborationSidebar({
   draftRevision,
   onRefreshExternalActivities,
   onSetPreviewMessage,
+  cliAgents = [],
+  activeChatEngine = 'model-api',
+  selectedCliAgent = null,
+  canSendWithActiveEngine,
+  onSelectChatEngine,
+  attachedFiles = [],
+  onAddAttachedFiles,
+  onRemoveAttachedFile,
   builtinUnlocked,
   hasBuiltinChatCapability,
   messages,
@@ -272,6 +299,59 @@ export function CollaborationSidebar({
   onToggleTaskbookAttachment,
   onChangeIncludeSelectedInChat,
 }: CollaborationSidebarProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
+  const dragDepthRef = useRef(0)
+
+  const effectiveCanSend =
+    canSendWithActiveEngine !== undefined ? canSendWithActiveEngine : builtinUnlocked
+
+  const handleFilesSelected = (fileList: FileList | readonly File[] | null) => {
+    if (!fileList || fileList.length === 0 || !onAddAttachedFiles) return
+    const items: CliChatAttachment[] = []
+    for (let i = 0; i < fileList.length; i += 1) {
+      const file = fileList[i]
+      if (!file) continue
+      const filePath = (file as File & { readonly path?: string }).path
+      items.push({
+        name: file.name,
+        ...(filePath ? { path: filePath } : {}),
+        kind: classifyAttachmentKind(file.name),
+      })
+    }
+    if (items.length > 0) {
+      onAddAttachedFiles(items)
+    }
+  }
+
+  const handleDragEnter = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    dragDepthRef.current += 1
+    setIsDragOver(true)
+  }
+
+  const handleDragOver = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    if (!isDragOver) {
+      setIsDragOver(true)
+    }
+  }
+
+  const handleDragLeave = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) {
+      setIsDragOver(false)
+    }
+  }
+
+  const handleDrop = (event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    dragDepthRef.current = 0
+    setIsDragOver(false)
+    handleFilesSelected(event.dataTransfer?.files ?? null)
+  }
+
   return (
     <aside
       ref={sidebarRegionRef}
@@ -285,6 +365,7 @@ export function CollaborationSidebar({
         <button
           type="button"
           role="tab"
+          data-testid="sidebar-tab-conversation"
           aria-selected={sidebarSection === 'conversation'}
           className={
             sidebarSection === 'conversation'
@@ -293,7 +374,7 @@ export function CollaborationSidebar({
           }
           onClick={() => onSelectSidebarSection('conversation')}
         >
-          {sidebarTab === 'builtin' ? '对话' : '活动'}
+          对话
         </button>
         <button
           type="button"
@@ -307,7 +388,7 @@ export function CollaborationSidebar({
           }
           onClick={() => onSelectSidebarSection('checks')}
         >
-          审查
+          检查
           {checksSummaryCounts.total + requirements.length > 0 ? (
             <span
               className={`pa-tab-badge ${
@@ -325,6 +406,20 @@ export function CollaborationSidebar({
               {checksSummaryCounts.total + requirements.length}
             </span>
           ) : null}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="sidebar-tab-history"
+          aria-selected={sidebarSection === 'history'}
+          className={
+            sidebarSection === 'history'
+              ? 'pa-sidebar-tab pa-sidebar-tab-active'
+              : 'pa-sidebar-tab'
+          }
+          onClick={() => onSelectSidebarSection('history')}
+        >
+          历史
         </button>
         {feature3dAssemblyM1 ? (
           <button
@@ -416,142 +511,27 @@ export function CollaborationSidebar({
           />
         ) : null}
 
-        {/* External Mode Sidebar (Clean activity stream) */}
-        {sidebarSection === 'conversation' && sidebarTab === 'external' ? (
-          <section className="pa-list" aria-label="外置模式任务活动侧栏">
-            {feature3dAssemblyM1 && aiMateDrafts.length > 0 ? (
-              <AiMateDraftsCard
-                drafts={aiMateDrafts}
-                appliedCount={appliedMatesCount}
-                feedbackMessage={mateDraftsFeedback}
-                onToggleDraft={(id) => onToggleMateDraft?.(id)}
-                onApplySelected={() => onApplySelectedMateDrafts?.()}
-                onFocusFeature={onFocusAssemblyFeature}
-              />
-            ) : null}
-            {feature3dAssemblyM1 && aiGdtDrafts.length > 0 ? (
-              <AiGdtDraftsCard
-                drafts={aiGdtDrafts}
-                datums={datums}
-                appliedCount={appliedGdtCount}
-                feedbackMessage={gdtDraftsFeedback}
-                activeFeatureId={activeAssemblyFeatureId}
-                onToggleDraft={(id) => onToggleGdtDraft?.(id)}
-                onApplySelected={() => onApplySelectedGdtDrafts?.()}
-                onHoverDraft={onHoverGdtDraft}
-                onFocusDraft={onFocusGdtDraft}
-              />
-            ) : null}
-            {feature3dAssemblyM1 && (physicsM4?.aiPhysicsDrafts?.length ?? 0) > 0 ? (
-              <AiPhysicsDraftsCard
-                drafts={physicsM4!.aiPhysicsDrafts!}
-                appliedCount={physicsM4?.appliedPhysicsCount ?? 0}
-                feedbackMessage={physicsM4?.physicsDraftsFeedback ?? null}
-                activePartId={physicsM4?.activePartId ?? null}
-                onToggleDraft={(id) => physicsM4?.onTogglePhysicsDraft?.(id)}
-                onApplySelected={() => physicsM4?.onApplySelectedPhysicsDrafts?.()}
-                onHoverDraft={physicsM4?.onHoverPhysicsDraft}
-                onFocusDraft={physicsM4?.onFocusPhysicsDraft}
-              />
-            ) : null}
-            <div className="pa-header">
-              <span className="pa-card-label">外部 Agent 活动</span>
-              <button
-                type="button"
-                className="pa-btn pa-btn-ghost pa-btn-sm"
-                aria-label="刷新外部活动"
-                onClick={onRefreshExternalActivities}
-              >
-                ↻ 刷新
-              </button>
-            </div>
-
-            {objectRefCopyFeedback ? (
-              <p className="pa-muted" role="status">
-                {objectRefCopyFeedback}
-              </p>
-            ) : null}
-
-            {activitiesNotice ? (
-              <div className="pa-notice" role="status">
-                {activitiesNotice}
+        {/* Unified 对话 Page (CLI + Model API + inline passive external MCP activity timeline) */}
+        {sidebarSection === 'conversation' ? (
+          <section
+            className={isDragOver ? 'pa-chat-shell pa-chat-drop-active' : 'pa-chat-shell'}
+            aria-label="内置模式多轮对话侧栏"
+            data-testid="unified-chat-pane"
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {isDragOver ? (
+              <div className="pa-dropzone-banner" data-testid="chat-dropzone-highlight" role="status">
+                松开以附加任务书（.pdf）、模型（.step/.stp）或图片
               </div>
             ) : null}
 
-            {activities.length === 0 ? (
-              <div className="pa-empty-guide">
-                <p className="pa-muted">
-                  暂无外部 Agent 任务活动。在本地客户端下达建模指令后，进度与结果会实时同步到这里。
-                </p>
-              </div>
-            ) : (
-              <ul className="pa-list" aria-label="外部 Agent 任务活动流">
-                {activities.map((item) => {
-                  const badge = formatActivityStatusLabel(item.status)
-                  return (
-                    <li key={item.taskId} className="pa-approval">
-                      <div className="pa-approval-head">
-                        <strong>{item.title}</strong>
-                        <span className={`pa-pill ${badge.tone}`}>{badge.label}</span>
-                      </div>
-                      <div className="pa-approval-diff pa-mono">
-                        {item.lastStep ? <p className="pa-muted">{item.lastStep}</p> : null}
-                        {item.draftRevision ? (
-                          <div className="pa-d-add">
-                            + 关联草稿：{item.draftRevision}
-                          </div>
-                        ) : null}
-                        {item.question ? (
-                          <div className="pa-notice" aria-label="待回答问题">
-                            <span className="pa-pill pa-tone-pending">
-                              {formatQuestionReason(item.question.reason)}
-                            </span>{' '}
-                            <span>{item.question.prompt}</span>
-                            {item.question.sourceExcerpt ? (
-                              <p className="pa-muted">依据：{item.question.sourceExcerpt}</p>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="pa-approval-foot">
-                        <button
-                          type="button"
-                          className="pa-btn pa-btn-sm"
-                          onClick={() =>
-                            onSetPreviewMessage(
-                              `正在预览外部任务 ${item.taskId} 的产物（草稿 ${item.draftRevision ?? draftRevision ?? '无'}）${item.previewSummary ? `：${item.previewSummary}` : ''}。`,
-                            )
-                          }
-                        >
-                          预览结果
-                        </button>
-                        <button
-                          type="button"
-                          className="pa-btn pa-btn-ghost pa-btn-sm"
-                          onClick={() =>
-                            onSetPreviewMessage(
-                              `已打开任务 ${item.taskId} 的复核确认视图（草稿 ${item.draftRevision ?? draftRevision ?? '无'}，正式保存需服务端复核确认）。`,
-                            )
-                          }
-                        >
-                          复核与确认
-                        </button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        ) : null}
-
-        {/* Built-in Mode Sidebar (Cursor/Linear-grade clean chat + single composer) */}
-        {sidebarSection === 'conversation' && sidebarTab === 'builtin' ? (
-          <section className="pa-chat-shell" aria-label="内置模式多轮对话侧栏">
-            {!builtinUnlocked ? (
+            {activeChatEngine === 'model-api' && !builtinUnlocked ? (
               <div className="pa-notice" role="alert">
                 <p>
-                  内置对话尚未解锁：需先在「使用模型 API」中完成配置并通过真实工具往返测试。
+                  内置对话尚未解锁：需先在「使用模型 API」中完成配置并通过真实工具往返测试，或直接在下方切换至已安装的本地 CLI 引擎。
                 </p>
                 <button
                   type="button"
@@ -563,14 +543,22 @@ export function CollaborationSidebar({
               </div>
             ) : null}
 
-            {builtinUnlocked && !hasBuiltinChatCapability ? (
+            {activeChatEngine === 'model-api' && builtinUnlocked && !hasBuiltinChatCapability ? (
               <div className="pa-notice" role="alert">
                 后端尚未接线/不可用（缺失方法：
                 <span className="pa-mono">sendM1ChatMessage</span>）。
               </div>
             ) : null}
 
-            {/* Chat transcript or starter prompts */}
+            {activeChatEngine !== 'model-api' && selectedCliAgent && !selectedCliAgent.installed ? (
+              <div className="pa-notice" role="status" data-testid="cli-uninstalled-hint">
+                <p>
+                  <strong>{selectedCliAgent.label} 未安装</strong>：{selectedCliAgent.installHint}
+                </p>
+              </div>
+            ) : null}
+
+            {/* Unified Chat & Inline External Activity Stream */}
             <div className="pa-chat-scroll">
               {feature3dAssemblyM1 && aiMateDrafts.length > 0 ? (
                 <AiMateDraftsCard
@@ -607,16 +595,29 @@ export function CollaborationSidebar({
                   onFocusDraft={physicsM4?.onFocusPhysicsDraft}
                 />
               ) : null}
-              {messages.length === 0 ? (
+
+              {objectRefCopyFeedback ? (
+                <p className="pa-muted" role="status">
+                  {objectRefCopyFeedback}
+                </p>
+              ) : null}
+
+              {activitiesNotice ? (
+                <div className="pa-notice" role="status">
+                  {activitiesNotice}
+                </div>
+              ) : null}
+
+              {messages.length === 0 && activities.length === 0 ? (
                 <div className="pa-empty-guide" aria-label="新手引导示例">
-                  <p className="pa-muted">试试直接描述你的设计或修改需求：</p>
+                  <p className="pa-muted">试试直接描述你的设计或修改需求，或拖入任务书 PDF：</p>
                   <div className="pa-starter-list">
                     {STARTER_PROMPTS.map((promptText) => (
                       <button
                         key={promptText}
                         type="button"
                         className="pa-starter-chip"
-                        disabled={!builtinUnlocked}
+                        disabled={!effectiveCanSend}
                         onClick={() => {
                           onChangeChatInput(promptText)
                           chatInputRef.current?.focus()
@@ -627,7 +628,9 @@ export function CollaborationSidebar({
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : null}
+
+              {messages.length > 0 ? (
                 <ul className="pa-chat-list" aria-label="内置对话记录">
                   {messages.map((msg) => (
                     <li
@@ -635,14 +638,35 @@ export function CollaborationSidebar({
                       className={`pa-chat-bubble ${msg.role === 'user' ? 'pa-chat-user' : 'pa-chat-assistant'}`}
                     >
                       <div className="pa-header">
-                        <strong>{msg.role === 'user' ? '设计师' : '寸链助手'}</strong>
-                        {msg.draftRevision ? (
-                          <span className="pa-pill pa-tone-action pa-mono">
-                            草稿 {msg.draftRevision}
-                          </span>
-                        ) : null}
+                        <strong>
+                          {msg.role === 'user'
+                            ? '设计师'
+                            : formatEngineDisplayName(msg.engineId, cliAgents)}
+                        </strong>
+                        <div className="pa-row">
+                          {msg.streaming ? (
+                            <span className="pa-pill pa-tone-action pa-mono">◌ 生成中…</span>
+                          ) : null}
+                          {msg.draftRevision ? (
+                            <span className="pa-pill pa-tone-action pa-mono">
+                              草稿 {msg.draftRevision}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
-                      <p>{msg.content}</p>
+                      {msg.content ? <p>{msg.content}</p> : null}
+                      {msg.fileAttachments && msg.fileAttachments.length > 0 ? (
+                        <div className="pa-row">
+                          {msg.fileAttachments.map((att) => (
+                            <span
+                              key={att.path || att.name}
+                              className="pa-pill pa-tone-muted pa-mono"
+                            >
+                              {formatAttachmentChipLabel(att)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                       {msg.attachments && msg.attachments.length > 0 ? (
                         <div className="pa-row">
                           {msg.attachments.map((att) => (
@@ -656,6 +680,43 @@ export function CollaborationSidebar({
                         <span className="pa-pill pa-tone-action">
                           对象：{msg.selectedObject.breadcrumb}
                         </span>
+                      ) : null}
+                      {msg.cliToolSteps && msg.cliToolSteps.length > 0 ? (
+                        <div className="pa-tool-steps" data-testid={`cli-tool-steps-${msg.id}`}>
+                          {msg.cliToolSteps.map((step) => {
+                            const statusGlyph =
+                              step.toolStatus === 'error'
+                                ? '✕'
+                                : step.toolStatus === 'running'
+                                  ? '◌'
+                                  : '✓'
+                            return (
+                              <details
+                                key={step.id}
+                                className="pa-tool-step"
+                                data-testid={`cli-tool-step-${step.id}`}
+                              >
+                                <summary className="pa-mono">
+                                  <span className="pa-t-dot" aria-hidden="true" />
+                                  <span aria-hidden="true">▸</span>
+                                  <span>{step.toolName}</span>
+                                  <span
+                                    className={
+                                      step.toolStatus === 'error' ? 'pa-d-del' : 'pa-d-add'
+                                    }
+                                    style={{ marginLeft: 'auto' }}
+                                    aria-hidden="true"
+                                  >
+                                    {statusGlyph}
+                                  </span>
+                                </summary>
+                                <div className="pa-tool-detail pa-mono">
+                                  {step.toolSummary ?? `状态：${step.toolStatus}`}
+                                </div>
+                              </details>
+                            )
+                          })}
+                        </div>
                       ) : null}
                       {msg.toolCalls && msg.toolCalls.length > 0 ? (
                         <div className="pa-tool-steps" data-testid={`tool-steps-${msg.id}`}>
@@ -700,7 +761,93 @@ export function CollaborationSidebar({
                     </li>
                   ))}
                 </ul>
-              )}
+              ) : null}
+
+              {/* Inline Passive External MCP Activity Events (quiet collapsible items) */}
+              {activities.length > 0 ? (
+                <section
+                  className="pa-ext-inline-block"
+                  aria-label="外部 Agent 任务活动流"
+                  data-testid="inline-external-activities"
+                >
+                  <div className="pa-header">
+                    <span className="pa-card-label">外部 MCP 活动（{activities.length}）</span>
+                    <button
+                      type="button"
+                      className="pa-btn pa-btn-ghost pa-btn-sm"
+                      aria-label="刷新外部活动"
+                      onClick={onRefreshExternalActivities}
+                    >
+                      ↻ 刷新
+                    </button>
+                  </div>
+                  <div className="pa-tool-steps">
+                    {activities.map((item) => {
+                      const badge = formatActivityStatusLabel(item.status)
+                      return (
+                        <details
+                          key={item.taskId}
+                          className="pa-tool-step pa-ext-activity-step"
+                          open={Boolean(item.question)}
+                        >
+                          <summary className="pa-mono">
+                            <span className="pa-t-dot" aria-hidden="true" />
+                            <span aria-hidden="true">▸</span>
+                            <span className="pa-ext-activity-title">{item.title}</span>
+                            <span
+                              className={`pa-pill ${badge.tone}`}
+                              style={{ marginLeft: 'auto' }}
+                            >
+                              {badge.label}
+                            </span>
+                          </summary>
+                          <div className="pa-tool-detail pa-mono">
+                            {item.lastStep ? <p className="pa-muted">{item.lastStep}</p> : null}
+                            {item.draftRevision ? (
+                              <div className="pa-d-add">+ 关联草稿：{item.draftRevision}</div>
+                            ) : null}
+                            {item.question ? (
+                              <div className="pa-notice" aria-label="待回答问题">
+                                <span className="pa-pill pa-tone-pending">
+                                  {formatQuestionReason(item.question.reason)}
+                                </span>{' '}
+                                <span>{item.question.prompt}</span>
+                                {item.question.sourceExcerpt ? (
+                                  <p className="pa-muted">依据：{item.question.sourceExcerpt}</p>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            <div className="pa-ext-activity-actions">
+                              <button
+                                type="button"
+                                className="pa-btn pa-btn-sm"
+                                onClick={() =>
+                                  onSetPreviewMessage(
+                                    `正在预览外部任务 ${item.taskId} 的产物（草稿 ${item.draftRevision ?? draftRevision ?? '无'}）${item.previewSummary ? `：${item.previewSummary}` : ''}。`,
+                                  )
+                                }
+                              >
+                                预览结果
+                              </button>
+                              <button
+                                type="button"
+                                className="pa-btn pa-btn-ghost pa-btn-sm"
+                                onClick={() =>
+                                  onSetPreviewMessage(
+                                    `已打开任务 ${item.taskId} 的复核确认视图（草稿 ${item.draftRevision ?? draftRevision ?? '无'}，正式保存需服务端复核确认）。`,
+                                  )
+                                }
+                              >
+                                复核与确认
+                              </button>
+                            </div>
+                          </div>
+                        </details>
+                      )
+                    })}
+                  </div>
+                </section>
+              ) : null}
 
               {lastFailedTurn && !chatPending ? (
                 <div className="pa-retry-row">
@@ -722,15 +869,34 @@ export function CollaborationSidebar({
               ) : null}
             </div>
 
-            {/* Quiet Claude Code Single-Box Composer: › caret + input + lightweight attach + ↵ send */}
+            {/* Quiet Claude Code Single-Box Composer: attachment chips + › input + engine switcher & + 添加任务书 */}
             <div className="pa-composer">
-              {attachedTaskbooks.length > 0 || (includeSelectedInChat && selectedObject) ? (
+              {attachedFiles.length > 0 ||
+              attachedTaskbooks.length > 0 ||
+              (includeSelectedInChat && selectedObject) ? (
                 <div className="pa-composer-tags">
                   {includeSelectedInChat && selectedObject ? (
                     <span className="pa-composer-tag pa-composer-tag-obj">
                       {selectedObject.breadcrumb}
                     </span>
                   ) : null}
+                  {attachedFiles.map((att) => (
+                    <span
+                      key={att.path || att.name}
+                      className="pa-composer-tag pa-composer-tag-file pa-mono"
+                      data-testid="file-attachment-chip"
+                    >
+                      {formatAttachmentChipLabel(att)}
+                      <button
+                        type="button"
+                        className="pa-tag-remove"
+                        aria-label={`移除附件 ${att.name}`}
+                        onClick={() => onRemoveAttachedFile?.(att.path || att.name)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
                   {attachedTaskbooks.map((tb) => (
                     <span key={tb.refId} className="pa-composer-tag pa-mono">
                       {tb.documentName} · P{tb.page}
@@ -756,89 +922,21 @@ export function CollaborationSidebar({
                   rows={1}
                   aria-label="内置对话输入框"
                   className="pa-composer-input"
-                  placeholder="描述公差、配合或修改需求…"
+                  placeholder="描述公差、配合或修改需求，或拖入任务书 PDF…"
                   value={chatInput}
-                  disabled={!builtinUnlocked || chatPending}
+                  disabled={!effectiveCanSend || chatPending}
                   onChange={(event) => onChangeChatInput(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault()
-                      if (builtinUnlocked && !chatPending && chatInput.trim().length > 0) {
+                      if (effectiveCanSend && !chatPending && chatInput.trim().length > 0) {
                         onSendChat()
                       }
                     }
                   }}
                 />
-                <div className="pa-popover-anchor">
-                  <button
-                    type="button"
-                    data-testid="attach-ref-btn"
-                    className="pa-composer-attach-btn"
-                    aria-label="附加任务书引用"
-                    aria-expanded={attachPopoverOpen}
-                    onClick={onToggleAttachPopover}
-                  >
-                    + 引用{attachedTaskbooks.length > 0 ? `(${attachedTaskbooks.length})` : ''}
-                  </button>
-
-                  {attachPopoverOpen ? (
-                    <div
-                      className="pa-popover pa-attach-popover"
-                      role="dialog"
-                      aria-label="对话上下文附加"
-                    >
-                      <div className="pa-header">
-                        <span className="pa-card-label">
-                          附加任务书引用（{attachedTaskbooks.length}/{MAX_M1_CHAT_ATTACHMENTS}）
-                        </span>
-                        <button
-                          type="button"
-                          className="pa-icon-btn"
-                          aria-label="关闭引用选择"
-                          onClick={onCloseAttachPopover}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                      {availableTaskbooks.length === 0 ? (
-                        <p className="pa-muted">当前项目上下文暂无可附加的真实任务书引用。</p>
-                      ) : (
-                        <div className="pa-list">
-                          {availableTaskbooks.map((tb) => {
-                            const active = attachedRefIds.includes(tb.refId)
-                            return (
-                              <button
-                                key={tb.refId}
-                                type="button"
-                                className={
-                                  active
-                                    ? 'pa-btn pa-btn-active pa-btn-sm'
-                                    : 'pa-btn pa-btn-sm'
-                                }
-                                aria-pressed={active}
-                                onClick={() => onToggleTaskbookAttachment(tb.refId)}
-                              >
-                                {active ? '✓ ' : '+ '}
-                                {tb.documentName} · P{tb.page}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      )}
-                      <label className="pa-toggle">
-                        <input
-                          type="checkbox"
-                          checked={includeSelectedInChat}
-                          onChange={(event) => onChangeIncludeSelectedInChat(event.target.checked)}
-                        />
-                        带入当前选中对象上下文
-                      </label>
-                    </div>
-                  ) : null}
-                </div>
-
                 {chatPending ? (
-                  <button type="button" className="pa-send-btn" onClick={onStopChat}>
+                  <button type="button" className="pa-send-btn pa-stop-btn" onClick={onStopChat}>
                     停止
                   </button>
                 ) : (
@@ -847,12 +945,127 @@ export function CollaborationSidebar({
                     className="pa-send-btn"
                     aria-label="发送"
                     title="发送 (Enter)"
-                    disabled={!builtinUnlocked || chatInput.trim().length === 0}
+                    disabled={!effectiveCanSend || chatInput.trim().length === 0}
                     onClick={onSendChat}
                   >
                     ↵
                   </button>
                 )}
+              </div>
+
+              <div className="pa-composer-toolbar">
+                <select
+                  data-testid="chat-engine-select"
+                  aria-label="切换对话引擎"
+                  className="pa-engine-select pa-mono"
+                  value={activeChatEngine}
+                  disabled={chatPending}
+                  onChange={(event) =>
+                    onSelectChatEngine?.(event.target.value as ChatEngineId)
+                  }
+                >
+                  {cliAgents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.installed ? `● ${agent.label}` : `○ ${agent.label} (未安装)`}
+                    </option>
+                  ))}
+                  <option value="model-api">模型 API</option>
+                </select>
+
+                <div className="pa-composer-toolbar-actions">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,.step,.stp,.png,.jpg,.jpeg"
+                    data-testid="chat-file-input"
+                    aria-label="选择任务书或模型附件"
+                    style={{ display: 'none' }}
+                    onChange={(event) => {
+                      handleFilesSelected(event.target.files)
+                      event.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="add-taskbook-btn"
+                    className="pa-composer-attach-btn"
+                    aria-label="添加任务书"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    + 添加任务书
+                  </button>
+
+                  <div className="pa-popover-anchor">
+                    <button
+                      type="button"
+                      data-testid="attach-ref-btn"
+                      className="pa-composer-attach-btn"
+                      aria-label="附加任务书引用"
+                      aria-expanded={attachPopoverOpen}
+                      onClick={onToggleAttachPopover}
+                    >
+                      + 引用{attachedTaskbooks.length > 0 ? `(${attachedTaskbooks.length})` : ''}
+                    </button>
+
+                    {attachPopoverOpen ? (
+                      <div
+                        className="pa-popover pa-attach-popover"
+                        role="dialog"
+                        aria-label="对话上下文附加"
+                      >
+                        <div className="pa-header">
+                          <span className="pa-card-label">
+                            附加任务书引用（{attachedTaskbooks.length}/{MAX_M1_CHAT_ATTACHMENTS}）
+                          </span>
+                          <button
+                            type="button"
+                            className="pa-icon-btn"
+                            aria-label="关闭引用选择"
+                            onClick={onCloseAttachPopover}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                        {availableTaskbooks.length === 0 ? (
+                          <p className="pa-muted">当前项目上下文暂无可附加的真实任务书引用。</p>
+                        ) : (
+                          <div className="pa-list">
+                            {availableTaskbooks.map((tb) => {
+                              const active = attachedRefIds.includes(tb.refId)
+                              return (
+                                <button
+                                  key={tb.refId}
+                                  type="button"
+                                  className={
+                                    active
+                                      ? 'pa-btn pa-btn-active pa-btn-sm'
+                                      : 'pa-btn pa-btn-sm'
+                                  }
+                                  aria-pressed={active}
+                                  onClick={() => onToggleTaskbookAttachment(tb.refId)}
+                                >
+                                  {active ? '✓ ' : '+ '}
+                                  {tb.documentName} · P{tb.page}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                        <label className="pa-toggle">
+                          <input
+                            type="checkbox"
+                            checked={includeSelectedInChat}
+                            onChange={(event) =>
+                              onChangeIncludeSelectedInChat(event.target.checked)
+                            }
+                          />
+                          带入当前选中对象上下文
+                        </label>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
               </div>
             </div>
           </section>

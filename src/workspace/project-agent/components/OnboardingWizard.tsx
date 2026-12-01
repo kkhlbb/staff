@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import type { ChatEngineId, CliAgentInfo, CliEngineId } from '../../../transport/types'
 import {
   M1_MODEL_API_PROVIDER_PRESETS,
   type M1ClientConnectionState,
@@ -195,6 +196,11 @@ export interface OnboardingWizardProps {
   readonly onTakeoverForLocalAgent: () => void
   readonly onEnterWorkbenchExternal: () => void
 
+  // Direct CLI Chat engines (seamless post-onboarding launch)
+  readonly cliAgents?: readonly CliAgentInfo[]
+  readonly activeChatEngine?: ChatEngineId
+  readonly onConnectAndStartCliChat?: (engineId: CliEngineId) => void
+
   // Model API state & handlers
   readonly apiProviderId: M1ModelApiProviderPresetId
   readonly currentProviderPreset: M1ModelApiProviderPreset
@@ -287,6 +293,9 @@ export function OnboardingWizard({
   onRequestReadonlyAuthorization,
   onTakeoverForLocalAgent,
   onEnterWorkbenchExternal,
+  cliAgents = [],
+  activeChatEngine,
+  onConnectAndStartCliChat,
   apiProviderId,
   currentProviderPreset,
   apiBaseUrl,
@@ -630,6 +639,64 @@ export function OnboardingWizard({
                     .join(', ')}
                 </span>
                 ）。下方展示默认配置模板，不会伪造已连接状态。
+              </div>
+            ) : null}
+
+            {/* Direct CLI Chat Engines: 1-click enter workbench & start talking */}
+            {cliAgents.length > 0 && onConnectAndStartCliChat ? (
+              <div className="pa-step-block" data-testid="onboarding-cli-engines">
+                <div className="pa-header">
+                  <span className="pa-card-label">直连本地 CLI 引擎 · 进入即对话</span>
+                  <span className="pa-muted pa-mono">
+                    {cliAgents.filter((a) => a.installed).length}/{cliAgents.length} 已安装
+                  </span>
+                </div>
+                <ul className="pa-agent-list" aria-label="本地 CLI 引擎列表">
+                  {cliAgents.map((agent) => (
+                    <li
+                      key={agent.id}
+                      className={
+                        agent.installed ? 'pa-agent-item' : 'pa-agent-item pa-agent-item-muted'
+                      }
+                    >
+                      <div className="pa-agent-item-info">
+                        <div className="pa-row">
+                          <span className="pa-agent-item-name">{agent.label}</span>
+                          <span
+                            className={
+                              agent.installed
+                                ? 'pa-pill pa-tone-pass'
+                                : 'pa-pill pa-tone-muted'
+                            }
+                          >
+                            {agent.installed ? '已安装' : '未安装'}
+                          </span>
+                          {activeChatEngine === agent.id ? (
+                            <span className="pa-pill pa-tone-action">当前引擎</span>
+                          ) : null}
+                        </div>
+                        <span className="pa-agent-item-meta pa-mono">
+                          {agent.installed && agent.binaryPath
+                            ? agent.binaryPath
+                            : agent.installHint}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`onboarding-start-cli-${agent.id}`}
+                        className={
+                          agent.installed
+                            ? 'pa-btn pa-btn-primary pa-btn-sm'
+                            : 'pa-btn pa-btn-sm'
+                        }
+                        aria-label={`使用 ${agent.label} 开始对话`}
+                        onClick={() => onConnectAndStartCliChat(agent.id)}
+                      >
+                        {agent.installed ? '连接并开始对话' : '选择并查看提示'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
 

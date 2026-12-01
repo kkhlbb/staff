@@ -318,9 +318,11 @@ describe('寸链前端 UI 全面优化 5 项专项验收', () => {
       />,
     )
 
-    // 右侧栏不再有「历史」标签
+    // 右侧栏统一为「对话 / 检查 / 历史」，无旧版独立「活动」标签
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    expect(within(sidebarTabs).queryByRole('tab', { name: '历史' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '对话' })).toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '活动' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '历史' })).toBeInTheDocument()
 
     // 点击顶栏「导出」打开极简弹窗
     await user.click(screen.getByTestId('topbar-export-btn'))
@@ -452,12 +454,13 @@ describe('寸链前端 UI 全面优化 5 项专项验收', () => {
       />,
     )
 
-    // 侧栏标签合并为「审查」，不再有独立的「要求」「检查」「历史」
+    // 侧栏标签收敛为「对话 / 检查 / 历史」，无独立「要求」或「活动」标签
     const sidebarTabs = screen.getByRole('tablist', { name: '侧栏功能切换' })
-    expect(within(sidebarTabs).getByRole('tab', { name: /审查/ })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '对话' })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: /检查/ })).toBeInTheDocument()
+    expect(within(sidebarTabs).getByRole('tab', { name: '历史' })).toBeInTheDocument()
     expect(within(sidebarTabs).queryByRole('tab', { name: '要求' })).not.toBeInTheDocument()
-    expect(within(sidebarTabs).queryByRole('tab', { name: '检查' })).not.toBeInTheDocument()
-    expect(within(sidebarTabs).queryByRole('tab', { name: '历史' })).not.toBeInTheDocument()
+    expect(within(sidebarTabs).queryByRole('tab', { name: '活动' })).not.toBeInTheDocument()
 
     // 已通过任务卡（2 项）默认收纳折叠，不直接铺开
     expect(screen.getByTestId('review-passed-count')).toHaveTextContent('2')

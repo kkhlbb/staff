@@ -174,3 +174,12 @@
   display: flex;
   justify-content: flex-start;
 }
+
+.pa-popover-engines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
