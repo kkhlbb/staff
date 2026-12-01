@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto'
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { deleteProjectDatabase } from './test/projectDb'
 import App, { resolveDesktopHashRoute } from './App'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
@@ -15,35 +13,23 @@ function restoreCunlian(): void {
   }
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   window.location.hash = ''
   restoreCunlian()
-  await deleteProjectDatabase()
 })
 
-afterEach(async () => {
+afterEach(() => {
   window.location.hash = ''
   restoreCunlian()
-  await deleteProjectDatabase()
 })
 
 describe('resolveDesktopHashRoute：桌面工作台路由解析纯函数', () => {
-  it('默认将 #/desktop 与桌面运行时空 hash 解析为新工作台', () => {
+  it('统一解析为 desktop-m1-workbench', () => {
     expect(resolveDesktopHashRoute('#/desktop')).toBe('desktop-m1-workbench')
-    expect(resolveDesktopHashRoute('', { isDesktopRuntime: true })).toBe('desktop-m1-workbench')
-    expect(resolveDesktopHashRoute('', { isDesktopRuntime: false })).toBe('web')
-    expect(resolveDesktopHashRoute('#/projects', { isDesktopRuntime: true })).toBe('web')
-  })
-
-  it('精确匹配 #/desktop-m1-workbench，移除旧版与调试路由并拒绝非精确路径', () => {
     expect(resolveDesktopHashRoute('#/desktop-m1-workbench')).toBe('desktop-m1-workbench')
-    expect(resolveDesktopHashRoute('#/desktop-legacy')).toBe('web')
-    expect(resolveDesktopHashRoute('#/desktop-m0-preview')).toBe('web')
-    expect(resolveDesktopHashRoute('#/desktop-m1-readonly')).toBe('web')
-
-    expect(resolveDesktopHashRoute('#/desktop-legacy/')).toBe('web')
-    expect(resolveDesktopHashRoute('#/desktop-m1-workbench/')).toBe('web')
-    expect(resolveDesktopHashRoute('#/desktop/extra')).toBe('web')
+    expect(resolveDesktopHashRoute('', { isDesktopRuntime: true })).toBe('desktop-m1-workbench')
+    expect(resolveDesktopHashRoute('', { isDesktopRuntime: false })).toBe('desktop-m1-workbench')
+    expect(resolveDesktopHashRoute('#/projects', { isDesktopRuntime: true })).toBe('desktop-m1-workbench')
   })
 })
 

@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import 'fake-indexeddb/auto'
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { deleteProjectDatabase } from './test/projectDb'
 import App from './App'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
@@ -15,16 +13,14 @@ function restoreCunlian(): void {
   }
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   window.location.hash = ''
   restoreCunlian()
-  await deleteProjectDatabase()
 })
 
-afterEach(async () => {
+afterEach(() => {
   window.location.hash = ''
   restoreCunlian()
-  await deleteProjectDatabase()
 })
 
 describe('App：M1-FE-02 双入口工作台路由挂载', () => {
@@ -46,11 +42,11 @@ describe('App：M1-FE-02 双入口工作台路由挂载', () => {
     '#/desktop-m1-readonly',
     '#/desktop-legacy',
     '#/desktop-m0-preview',
-  ])('非精确或已移除的旧路由 %s 不应挂载 M1 双入口工作台', async (hash) => {
+  ])('已移除的旧路由 %s 统一进入 M1 双入口工作台', (hash) => {
     window.location.hash = hash
     render(<App />)
 
-    expect(await screen.findByText(/还没有项目/)).toBeInTheDocument()
-    expect(screen.queryByRole('main', { name: '寸链 M1 双入口工作台' })).not.toBeInTheDocument()
+    expect(screen.getByRole('main', { name: '寸链 M1 双入口工作台' })).toBeInTheDocument()
+    expect(screen.getByTestId('startup-topbar')).toBeInTheDocument()
   })
 })

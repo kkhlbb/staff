@@ -1,8 +1,4 @@
 import type { RefObject } from 'react'
-import type {
-  M1ConnectionSource,
-  M1ProjectAuthorizationState,
-} from '../m1WorkbenchBridge'
 import {
   formatRevisionDisplay,
   type M2ArtifactSlotState,
@@ -57,21 +53,11 @@ export interface WorkbenchStatusBannersProps {
   readonly onConfirmCommitFormal: () => void
   readonly reportExport?: Omit<ReportExportMenuProps, 'variant'>
 
-  // Disconnect & takeover banner
+  // Disconnect banner
   readonly showDisconnectBanner: boolean
-  readonly scopeEpoch: number
-  readonly writerEpoch: number
   readonly reconnectButtonRef: RefObject<HTMLButtonElement | null>
   readonly takeoverPending: boolean
-  readonly authorizationState: M1ProjectAuthorizationState
-  readonly readonlyAuthPending: boolean
-  readonly connectionSource: M1ConnectionSource
-  readonly selectedTakeoverTarget: 'local-agent' | 'model-api' | ''
   readonly onReconnect: () => void
-  readonly onRequestReadonlyAuthorization: () => void
-  readonly onChangeSelectedTakeoverTarget: (value: 'local-agent' | 'model-api' | '') => void
-  readonly onTakeoverDraft: () => void
-  readonly onOpenOnboarding: () => void
 
   // Inline status strips
   readonly readonlyAuthNotice: string | null

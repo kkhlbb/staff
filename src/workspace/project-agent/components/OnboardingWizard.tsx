@@ -1,15 +1,13 @@
 import { useEffect, type RefObject } from 'react'
-import type { ChatEngineId, CliAgentInfo, CliEngineId } from '../../../transport/types'
+import type { CliAgentInfo, CliEngineId } from '../../../transport/types'
 import {
   M1_MODEL_API_PROVIDER_PRESETS,
-  type M1ClientConnectionState,
   type M1DetectedLocalAgent,
   type M1LocalAgentId,
   type M1ModelApiProviderPreset,
   type M1ModelApiProviderPresetId,
   type M1ModelApiTestResult,
   type M1OutgoingContextSummary,
-  type M1ProjectAuthorizationState,
 } from '../m1WorkbenchBridge'
 import {
   type OnboardingChoice,
@@ -136,7 +134,6 @@ export interface OnboardingWizardProps {
   readonly onSelectChoice: (choice: OnboardingChoice) => void
   readonly onClose: () => void
   readonly canDismissOnboarding?: boolean
-  readonly hasSelectedProject?: boolean
 
   // Active project summary & Step 1 project-first actions
   readonly projectId: string
@@ -148,11 +145,8 @@ export interface OnboardingWizardProps {
   readonly onNewProject: () => void
   readonly onOpenProjectFile: () => void
   readonly onImportStep: () => void
-  readonly onSelectTemplate: (item: WorkbenchLocalProject) => void
 
   // Capabilities
-  readonly hasLocalAgentInstallInfo: boolean
-  readonly hasConnectionStatus: boolean
   readonly hasDetectLocalAgents: boolean
   readonly hasModelApiTest: boolean
 
@@ -166,35 +160,13 @@ export interface OnboardingWizardProps {
   }
   readonly registeringAgentId: M1LocalAgentId | null
   readonly registerFeedback: LocalAgentRegisterFeedback | null
-  readonly localAgentConfig: {
-    readonly installPath: string
-    readonly mcpConfigJson: string
-    readonly connectPrompt: string
-  }
-  readonly statusChecking: boolean
-  readonly connectionState: M1ClientConnectionState
-  readonly clientName: string | null
-  readonly authorizationState: M1ProjectAuthorizationState
-  readonly writerOwner: string | null
-  readonly readonlyAuthPending: boolean
-  readonly takeoverPending: boolean
-  readonly localAgentCopyFeedback: string | null
   readonly localAgentNotice: string | null
-  readonly readonlyAuthNotice?: string | null
-  readonly readonlyAuthError?: string | null
-  readonly takeoverNotice?: string | null
-  readonly takeoverError?: string | null
   readonly onDetectLocalAgents: () => void
   readonly onRegisterLocalAgent: (agent: M1DetectedLocalAgent) => void
-  readonly onCopyLocalAgent: (text: string, label: string) => void
-  readonly onRefreshConnectionStatus: () => void
-  readonly onRequestReadonlyAuthorization: () => void
-  readonly onTakeoverForLocalAgent: () => void
   readonly onEnterWorkbenchExternal: () => void
 
   // Direct CLI Chat engines (seamless post-onboarding launch)
   readonly cliAgents?: readonly CliAgentInfo[]
-  readonly activeChatEngine?: ChatEngineId
   readonly onConnectAndStartCliChat?: (engineId: CliEngineId) => void
 
   // Model API state & handlers
@@ -222,17 +194,10 @@ export interface OnboardingWizardProps {
   readonly onTestModelApi: () => void
   readonly onStartBuiltinModeling: () => void
 
-  // Local projects, recent projects & built-in templates
-  readonly localProjects: readonly WorkbenchLocalProject[]
+  // Recent projects
   readonly recentProjects?: readonly RecentProjectRecord[]
-  readonly onSkipDirectlyToWorkbench: () => void
   readonly onOpenLocalProject: (item: WorkbenchLocalProject) => void
   readonly onOpenRecentProject?: (item: RecentProjectRecord) => void
-
-  // Persistent 3D assembly feature flag toggle (FEATURE_3D_ASSEMBLY_M1)
-  readonly feature3dAssemblyM1?: boolean
-  readonly feature3dPending?: boolean
-  readonly onToggleFeature3dAssemblyM1?: (enabled: boolean) => void
 }
 
 /**
