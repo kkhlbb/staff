@@ -459,69 +459,70 @@ export function CollaborationSidebar({
         />
       ) : null}
 
-      <div className="pa-sidebar-content">
-        {feature3dAssemblyM1 && sidebarSection === 'simulation' && simulationResult ? (
-          <SimulationWhatIfPanel
-            result={simulationResult}
-            computing={simulationComputing}
-            reportExport={reportExport}
-            activeFeatureId={activeAssemblyFeatureId}
-            activeGdtId={activeGdtId}
-            gdtControls={gdtControls}
-            datums={datums}
-            includeCompliant={physicsM4?.includeCompliant}
-            onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
-            physicsSpec={physicsM4?.physicsSpec}
-            onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
-            onUpdateGdtControl={onUpdateGdtControl}
-            onHoverContributor={onHoverContributor}
-            onClickContributor={onClickContributor}
-            defaultExpanded={true}
-          />
-        ) : null}
+      {sidebarSection !== 'conversation' ? (
+        <div className="pa-sidebar-content">
+          {feature3dAssemblyM1 && sidebarSection === 'simulation' && simulationResult ? (
+            <SimulationWhatIfPanel
+              result={simulationResult}
+              computing={simulationComputing}
+              reportExport={reportExport}
+              activeFeatureId={activeAssemblyFeatureId}
+              activeGdtId={activeGdtId}
+              gdtControls={gdtControls}
+              datums={datums}
+              includeCompliant={physicsM4?.includeCompliant}
+              onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
+              physicsSpec={physicsM4?.physicsSpec}
+              onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
+              onUpdateGdtControl={onUpdateGdtControl}
+              onHoverContributor={onHoverContributor}
+              onClickContributor={onClickContributor}
+              defaultExpanded={true}
+            />
+          ) : null}
 
-        {sidebarSection !== 'conversation' && sidebarSection !== 'simulation' ? (
-          <M2SidebarPanels
-            section={sidebarSection}
-            requirements={requirements}
-            checks={checks}
-            checksInProgress={checksInProgress}
-            history={history}
-            formalVersions={formalVersions}
-            uncommittedDrafts={uncommittedDrafts}
-            restoreStatus={restoreStatus}
-            migrationReport={migrationReport}
-            migrationLoading={migrationLoading}
-            migrationNotice={migrationNotice}
-            canUndoBlockedDraft={canUndoBlockedDraft}
-            undoPending={undoPending}
-            undoFeedback={undoFeedback}
-            activeCheckId={activeCheckId}
-            activeEvidence={activeEvidence}
-            evidenceLoading={evidenceLoading}
-            evidenceNotice={evidenceNotice}
-            clarificationFeedback={clarificationFeedback}
-            clarificationPendingId={clarificationPendingId}
-            onSelectCheck={onSelectCheck}
-            onSelectRequirement={onSelectRequirement}
-            onSubmitClarification={onSubmitClarification}
-            onUndoBlockedDraft={onUndoBlockedDraft}
-            onLoadMigrationReport={onLoadMigrationReport}
-            onOpenMigrationDrawer={onOpenMigrationDrawer}
-          />
-        ) : null}
-
-        {/* Unified 对话 Page (CLI + Model API + inline passive external MCP activity timeline) */}
-        {sidebarSection === 'conversation' ? (
-          <section
-            className={isDragOver ? 'pa-chat-shell pa-chat-drop-active' : 'pa-chat-shell'}
-            aria-label="内置模式多轮对话侧栏"
-            data-testid="unified-chat-pane"
-            onDragEnter={handleDragEnter}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
+          {sidebarSection !== 'simulation' ? (
+            <M2SidebarPanels
+              section={sidebarSection}
+              requirements={requirements}
+              checks={checks}
+              checksInProgress={checksInProgress}
+              history={history}
+              formalVersions={formalVersions}
+              uncommittedDrafts={uncommittedDrafts}
+              restoreStatus={restoreStatus}
+              migrationReport={migrationReport}
+              migrationLoading={migrationLoading}
+              migrationNotice={migrationNotice}
+              canUndoBlockedDraft={canUndoBlockedDraft}
+              undoPending={undoPending}
+              undoFeedback={undoFeedback}
+              activeCheckId={activeCheckId}
+              activeEvidence={activeEvidence}
+              evidenceLoading={evidenceLoading}
+              evidenceNotice={evidenceNotice}
+              clarificationFeedback={clarificationFeedback}
+              clarificationPendingId={clarificationPendingId}
+              onSelectCheck={onSelectCheck}
+              onSelectRequirement={onSelectRequirement}
+              onSubmitClarification={onSubmitClarification}
+              onUndoBlockedDraft={onUndoBlockedDraft}
+              onLoadMigrationReport={onLoadMigrationReport}
+              onOpenMigrationDrawer={onOpenMigrationDrawer}
+            />
+          ) : null}
+        </div>
+      ) : (
+        /* Unified 对话 Page (CLI + Model API + inline passive external MCP activity timeline) */
+        <section
+          className={isDragOver ? 'pa-chat-shell pa-chat-drop-active' : 'pa-chat-shell'}
+          aria-label="内置模式多轮对话侧栏"
+          data-testid="unified-chat-pane"
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
             {isDragOver ? (
               <div className="pa-dropzone-banner" data-testid="chat-dropzone-highlight" role="status">
                 松开以附加任务书（.pdf）、模型（.step/.stp）或图片
@@ -1069,8 +1070,7 @@ export function CollaborationSidebar({
               </div>
             </div>
           </section>
-        ) : null}
-      </div>
+      )}
     </aside>
   )
 }

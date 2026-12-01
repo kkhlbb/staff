@@ -55,6 +55,10 @@
 }
 
 .pa-completion-shell {
+  flex: 1 1 100%;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 16px 24px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-hairline);

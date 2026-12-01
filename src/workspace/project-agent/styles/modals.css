@@ -149,7 +149,7 @@
 
 .pa-onboarding-focused {
   flex: 1;
-  min-height: calc(100vh - 48px);
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -314,9 +314,14 @@
 
 .pa-preview-toast {
   position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: auto;
+  left: auto;
+  right: 12px;
+  bottom: 12px;
+  transform: none;
+  max-width: min(420px, calc(100% - 24px));
+  word-break: break-word;
+  pointer-events: none;
   z-index: 21;
 }
 
