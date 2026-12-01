@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Transport } from '../../../transport/types'
 import type {
   AiPhysicsDraftItem,
+  AssemblyModelV1,
   AssemblyPhysicsSpec,
   CompliantModelSpec,
   CompliantSimulationSummary,
@@ -15,6 +16,11 @@ import type {
   SimulationDiagnosticResult,
 } from '../assembly3dTypes'
 import {
+  applyAssemblySolverResult,
+  callRunAssemblySolver,
+  hasAssemblyRuntimeMethod,
+} from '../assemblyRuntimeAdapter'
+import {
   collectCompliantPartIds,
   computeLocalCompliantDiagnostics,
   createDefaultM4f1PhysicsFixture,
@@ -24,6 +30,8 @@ export interface UsePhysicsM4f1Options {
   readonly transport: Transport
   readonly enabled: boolean
   readonly projectId: string
+  readonly projectPath?: string | null
+  readonly assembly?: AssemblyModelV1 | null
   readonly baseRevision?: string | null
   readonly draftRevision: string | null
   readonly writerEpoch?: number
@@ -63,6 +71,8 @@ export function usePhysicsM4f1({
   transport,
   enabled,
   projectId,
+  projectPath = null,
+  assembly = null,
   baseRevision,
   draftRevision,
   writerEpoch,
@@ -214,7 +224,8 @@ export function usePhysicsM4f1({
     (whatIfPatch?: PhysicsPatch) => {
       if (!enabled) return
       if (debounceRef.current) clearTimeout(debounceRef.current)
-      if (typeof transport.analyzeCompliantStackup !== 'function') {
+      const hasSolverRuntime = hasAssemblyRuntimeMethod(transport, 'runAssemblySolver')
+      if (!hasSolverRuntime && typeof transport.analyzeCompliantStackup !== 'function') {
         setTransportSummary(null)
         return
       }
@@ -225,37 +236,88 @@ export function usePhysicsM4f1({
       debounceRef.current = setTimeout(() => {
         debounceRef.current = null
         const activeDraftRevision = latestDraftRevRef.current ?? draftRevision ?? 'draft-1'
-        void transport
-          .analyzeCompliantStackup!({
-            projectId,
-            draftRevision: activeDraftRevision,
-            expectedWriterEpoch: writerEpoch ?? 0,
-            monteCarlo: {
-              distribution: 'normal',
-              seed: 20261126,
-              samples: 10000,
-            },
-            ...(whatIfPatch ? { whatIf: whatIfPatch } : {}),
-          })
-          .then((res) => {
-            if (callSeq !== seqRef.current) return
-            setCompliantComputing(false)
-            if (res.ok) {
-              setTransportSummary(res.value.summary)
-              setTransportFields(res.value.displacementFields)
-            } else {
-              // Fallback smoothly to deterministic local calculation
-              setTransportSummary(null)
-            }
-          })
-          .catch(() => {
-            if (callSeq !== seqRef.current) return
+
+        const runLegacyCompliant = () => {
+          if (typeof transport.analyzeCompliantStackup !== 'function') {
             setCompliantComputing(false)
             setTransportSummary(null)
+            return
+          }
+          void transport
+            .analyzeCompliantStackup({
+              projectId,
+              draftRevision: activeDraftRevision,
+              expectedWriterEpoch: writerEpoch ?? 0,
+              monteCarlo: {
+                distribution: 'normal',
+                seed: 20261126,
+                samples: 10000,
+              },
+              ...(whatIfPatch ? { whatIf: whatIfPatch } : {}),
+            })
+            .then((res) => {
+              if (callSeq !== seqRef.current) return
+              setCompliantComputing(false)
+              if (res.ok) {
+                setTransportSummary(res.value.summary)
+                setTransportFields(res.value.displacementFields)
+              } else {
+                setTransportSummary(null)
+              }
+            })
+            .catch(() => {
+              if (callSeq !== seqRef.current) return
+              setCompliantComputing(false)
+              setTransportSummary(null)
+            })
+        }
+
+        // Track 3: Prefer real runAssemblySolver when available
+        if (hasSolverRuntime) {
+          const mergedPhysics: AssemblyPhysicsSpec | undefined = whatIfPatch
+            ? { ...(physicsSpec ?? {}), ...whatIfPatch }
+            : physicsSpec
+          void callRunAssemblySolver(transport, {
+            projectId,
+            projectPath,
+            assembly,
+            samples: 10000,
+            seed: 20261126,
+            ...(mergedPhysics ? { physics: mergedPhysics } : {}),
+            ...(whatIfPatch ? { incremental: { physicsWhatIf: whatIfPatch } } : {}),
           })
+            .then((res) => {
+              if (callSeq !== seqRef.current) return
+              if (res?.ok) {
+                setCompliantComputing(false)
+                const applied = applyAssemblySolverResult(baseSimulationResult, res)
+                if (applied.compliantSummary) {
+                  setTransportSummary(applied.compliantSummary)
+                }
+                if (applied.displacementFields) {
+                  setTransportFields(applied.displacementFields)
+                }
+                return
+              }
+              if (!res || res.code === 'BACKEND_UNAVAILABLE') {
+                runLegacyCompliant()
+                return
+              }
+              setCompliantComputing(false)
+              setTransportSummary(null)
+            })
+            .catch(() => {
+              if (callSeq !== seqRef.current) return
+              setCompliantComputing(false)
+              setTransportSummary(null)
+            })
+          return
+        }
+
+        runLegacyCompliant()
       }, 40)
     },
-    [enabled, transport, projectId, draftRevision, writerEpoch],
+    [enabled, transport, projectId, projectPath, assembly, physicsSpec, baseSimulationResult, draftRevision, writerEpoch],
   )
 
   const stagePhysicsPatch = useCallback(

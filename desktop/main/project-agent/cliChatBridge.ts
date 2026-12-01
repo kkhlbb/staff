@@ -25,6 +25,11 @@ export interface CliChatBridgeDeps {
   killProcessGroup?: (pid: number, signal: NodeJS.Signals) => void
   accessImpl?: (filePath: string, mode: number) => Promise<void>
   statImpl?: (filePath: string) => Promise<{ isFile(): boolean; mtimeMs: number; size: number }>
+  onProjectFileChanged?: (info: {
+    windowId: number
+    projectPath: string
+    projectId?: string
+  }) => Promise<void> | void
 }
 
 interface EngineDescriptor {
@@ -413,6 +418,11 @@ export class CliChatBridge {
   private readonly killProcessGroup: (pid: number, signal: NodeJS.Signals) => void
   private readonly accessImpl: (filePath: string, mode: number) => Promise<void>
   private readonly statImpl: (filePath: string) => Promise<{ isFile(): boolean; mtimeMs: number; size: number }>
+  private readonly onProjectFileChanged?: (info: {
+    windowId: number
+    projectPath: string
+    projectId?: string
+  }) => Promise<void> | void
   private readonly activeTurns = new Map<string, ActiveTurn>()
 
   constructor(deps: CliChatBridgeDeps = {}) {
@@ -424,6 +434,7 @@ export class CliChatBridge {
     this.killProcessGroup = deps.killProcessGroup ?? ((pid, signal) => process.kill(pid, signal))
     this.accessImpl = deps.accessImpl ?? access
     this.statImpl = deps.statImpl ?? stat
+    this.onProjectFileChanged = deps.onProjectFileChanged
   }
 
   private pathDirs(): string[] {
@@ -615,6 +626,17 @@ export class CliChatBridge {
             afterStat.mtimeMs !== beforeStat.mtimeMs ||
             afterStat.size !== beforeStat.size)
         if (changed) {
+          if (this.onProjectFileChanged) {
+            try {
+              await this.onProjectFileChanged({
+                windowId,
+                projectPath: req.projectPath,
+                ...(req.projectId ? { projectId: req.projectId } : {}),
+              })
+            } catch {
+              // Do not block project-updated emission if reload fails
+            }
+          }
           emit({
             turnId: req.turnId,
             engineId: req.engineId,

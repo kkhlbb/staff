@@ -40,6 +40,11 @@ import type {
 import { isCompletionIntentPrompt } from '../m3WorkbenchBridge'
 import { focusRecoveryElement } from '../focusRecovery'
 import {
+  callEvaluateAssemblyGeometry,
+  callRunAssemblySolver,
+  hasAssemblyRuntimeMethod,
+} from '../assemblyRuntimeAdapter'
+import {
   copyText,
   DEFAULT_TASKBOOKS,
   deriveTaskbooksFromRequirements,
@@ -367,7 +372,27 @@ export function useChatComposer({
         return
       }
       if (event.type === 'project-updated') {
-        onCliProjectUpdatedRef.current?.()
+        if (onCliProjectUpdatedRef.current) {
+          onCliProjectUpdatedRef.current()
+        } else {
+          // Direct fallback when hook is used standalone without session orchestrator
+          const activeProjectId = trackerRef.current.projectId
+          void (async () => {
+            const evalRes = hasAssemblyRuntimeMethod(transport, 'evaluateAssemblyGeometry')
+              ? await callEvaluateAssemblyGeometry(transport, {
+                  projectId: activeProjectId,
+                  projectPath,
+                })
+              : null
+            if (hasAssemblyRuntimeMethod(transport, 'runAssemblySolver')) {
+              await callRunAssemblySolver(transport, {
+                projectId: activeProjectId,
+                projectPath,
+                assembly: evalRes?.ok ? evalRes.assembly : undefined,
+              })
+            }
+          })()
+        }
         return
       }
       if (activeCliTurnIdRef.current !== event.turnId) {
@@ -457,7 +482,7 @@ export function useChatComposer({
     return () => {
       unsubscribe()
     }
-  }, [transport, trackerRef])
+  }, [transport, trackerRef, projectPath])
 
   const prevFailedTurnRef = useRef<typeof lastFailedTurn>(null)
   useEffect(() => {

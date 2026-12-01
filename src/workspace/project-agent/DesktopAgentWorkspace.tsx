@@ -6,6 +6,10 @@ import {
   type DesktopFileActionResult,
   type DesktopProjectOpenForAuthResult,
 } from './ProjectAgentM1Workbench'
+import {
+  callImportStepToProject,
+  hasAssemblyRuntimeMethod,
+} from './assemblyRuntimeAdapter'
 import { persistWorkbenchSessionPrefs, readWorkbenchSessionPrefs } from './workbenchTheme'
 
 export function DesktopAgentWorkspace() {
@@ -382,10 +386,11 @@ export function DesktopAgentWorkspace() {
     async (options?: { readonly fromOnboarding?: boolean }): Promise<DesktopFileActionResult> => {
       const adapter = adapterRef.current
       const api = typeof window !== 'undefined' ? window.cunlian : undefined
-      if (!adapter || typeof api?.pickModel !== 'function') {
+      const hasImportStepRuntime = hasAssemblyRuntimeMethod(api, 'importStepToProject')
+      if (!hasImportStepRuntime && (!adapter || typeof api?.pickModel !== 'function')) {
         return {
           ok: false,
-          message: '当前环境未提供桌面模型导入接口（pickModel），请在桌面端中使用 STEP/STL 导入。',
+          message: '当前环境未提供桌面模型导入接口（importStepToProject / pickModel），请在桌面端中使用 STEP/STL 导入。',
         }
       }
       const task = queueRef.current.then(async (): Promise<DesktopFileActionResult> => {
@@ -393,13 +398,7 @@ export function DesktopAgentWorkspace() {
           return { ok: false, cancelled: true }
         }
         let current = sessionRef.current
-        if (current?.status !== 'open' || !current.sessionId) {
-          if (typeof api.newProject !== 'function') {
-            return {
-              ok: false,
-              message: '请先打开或新建本地 .cunlian 项目后再导入模型。',
-            }
-          }
+        if ((current?.status !== 'open' || !current.sessionId) && adapter && typeof api?.newProject === 'function') {
           const created = await createDesktopProjectOp(adapter, '新建装配项目', {
             skipPersistOnboarding: options?.fromOnboarding,
           })
@@ -414,6 +413,45 @@ export function DesktopAgentWorkspace() {
             return { ok: false, message: created.error.message }
           }
           current = sessionRef.current
+        }
+
+        // Track 2: Prefer real OCCT importStepToProject when available
+        if (hasImportStepRuntime) {
+          const imported = await callImportStepToProject(api, {
+            projectId: current?.snapshot?.project.id,
+          })
+          if (!mountedRef.current) {
+            return { ok: false, cancelled: true }
+          }
+          if (!imported) {
+            return { ok: false, message: 'STEP 导入运行时接口不可用。' }
+          }
+          if (!imported.ok) {
+            if (imported.code === 'CANCELLED') {
+              return { ok: false, cancelled: true }
+            }
+            setError(imported.message)
+            return { ok: false, message: imported.message }
+          }
+          setError('')
+          if (options?.fromOnboarding) {
+            setPostProjectOnboardingStep('connect')
+          } else {
+            setPostProjectOnboardingStep(null)
+          }
+          const partCount = imported.partMeshes.length
+          const label = imported.fileName ?? imported.projectPath ?? 'STEP 装配体'
+          return {
+            ok: true,
+            projectId: current?.snapshot?.project.id,
+            fileName: label,
+            importedGeometry: imported,
+            message: `已通过 OCCT 导入 STEP 模型「${label}」（${partCount} 个零件）。`,
+          }
+        }
+
+        if (!adapter || typeof api?.pickModel !== 'function') {
+          return { ok: false, message: '无法调用桌面模型选择器（pickModel）。' }
         }
         if (!current?.sessionId) {
           return { ok: false, message: '无法获取活动桌面会话，请先打开或新建 .cunlian 项目。' }
@@ -502,7 +540,8 @@ export function DesktopAgentWorkspace() {
     canOpenDesktopProject &&
     (typeof desktopApi?.saveProject === 'function' || typeof desktopApi?.saveProjectAs === 'function')
   const canImportDesktopStep =
-    canOpenDesktopProject && typeof desktopApi?.pickModel === 'function'
+    hasAssemblyRuntimeMethod(desktopApi, 'importStepToProject') ||
+    (canOpenDesktopProject && typeof desktopApi?.pickModel === 'function')
 
   const sessionPrefs = readWorkbenchSessionPrefs()
   const project = session?.snapshot?.project
@@ -523,19 +562,24 @@ export function DesktopAgentWorkspace() {
     autoRequestReadonlyAuth || postProjectOnboardingStep === 'connect' ? 'connect' : 'project'
 
   return (
-    <>
-      {error && <p role="alert">{error}</p>}
+    <div className="pa-desktop-shell">
+      {error && (
+        <p role="alert" className="pa-desktop-error-banner">
+          {error}
+        </p>
+      )}
       <ProjectAgentM1Workbench
         key={session?.sessionId ?? 'startup'}
         initialProjectId={project?.id ?? startupTemplate?.projectDefaults.projectId}
         initialProjectName={project?.name ?? startupTemplate?.projectDefaults.projectName}
+        initialProjectPath={session?.path ?? null}
         initialBaseRevision={session?.fingerprint ?? startupTemplate?.projectDefaults.baseRevision ?? null}
         initialShowOnboarding={initialShowOnboarding}
         initialOnboardingStep={initialOnboardingStep}
         initialHasActiveProject={session?.status === 'open'}
         initialPreviewSnapshot={startupTemplate?.previewSnapshot}
         initialAssembly3d={project?.assembly3d ?? startupTemplate?.assembly3d}
-        initialPartMeshes={startupTemplate?.partMeshes}
+        initialPartMeshes={project ? undefined : startupTemplate?.partMeshes}
         initialSimulationSpec={startupTemplate?.simulationSpec}
         desktopBoundProjectId={canOpenDesktopProject ? boundProjectId : undefined}
         onOpenDesktopProject={canOpenDesktopProject ? handleOpenDesktopProject : undefined}
@@ -548,6 +592,6 @@ export function DesktopAgentWorkspace() {
         autoRequestReadonlyAuth={autoRequestReadonlyAuth}
         onAutoReadonlyAuthConsumed={handleAutoReadonlyAuthConsumed}
       />
-    </>
+    </div>
   )
 }

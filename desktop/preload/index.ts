@@ -5,7 +5,12 @@ import type {
   CliAgentDetection,
   CliChatEvent,
   CliChatSendResult,
+  EvaluateAssemblyGeometryResult,
+  ExportAssemblyCadResult,
+  ImportStepToProjectResult,
   M1WorkbenchEvent,
+  RunAssemblySolverResult,
+  SuggestAssemblyMatesResult,
 } from '../shared/project-agent/m1-workbench'
 import {
   contextBridge,
@@ -502,6 +507,53 @@ const api: CunlianApi = {
     ipcRenderer.invoke(IPC_CHANNELS.intentConfirm, request) as Promise<ToolResult<IntentDraftView>>,
   intentIssueApproval: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.intentIssueApproval, request) as Promise<ToolResult<AgentIssueApprovalValue>>,
+  importStepToProject: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(IPC_CHANNELS.importStepToProject, request)) as ImportStepToProjectResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: 'STEP 导入连接已断开' }
+    }
+  },
+  evaluateAssemblyGeometry: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(
+        IPC_CHANNELS.evaluateAssemblyGeometry,
+        request,
+      )) as EvaluateAssemblyGeometryResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: '装配几何内核连接已断开' }
+    }
+  },
+  suggestAssemblyMates: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(
+        IPC_CHANNELS.suggestAssemblyMates,
+        request,
+      )) as SuggestAssemblyMatesResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: '装配配合推导连接已断开' }
+    }
+  },
+  runAssemblySolver: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(
+        IPC_CHANNELS.runAssemblySolver,
+        request,
+      )) as RunAssemblySolverResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: '装配求解器连接已断开' }
+    }
+  },
+  exportAssemblyCad: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(
+        IPC_CHANNELS.exportAssemblyCad,
+        request,
+      )) as ExportAssemblyCadResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: 'CAD 导出连接已断开' }
+    }
+  },
 }
 
 contextBridge.exposeInMainWorld('cunlian', api)

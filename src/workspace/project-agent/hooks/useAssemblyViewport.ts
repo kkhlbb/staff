@@ -16,6 +16,7 @@ import {
   type M2CameraState,
   type M2CheckItem,
   type M2DrawingAnnotationItem,
+  type M2DrawingVector,
   type M2DrawingViewportState,
   type M2EvidenceResult,
   type M2ModelFeatureItem,
@@ -792,11 +793,29 @@ export function useAssemblyViewport({
     return { total: canvasState.checks.length, failed, pending, passed }
   }, [canvasState.checks])
 
+  const applyRuntimeDrawingVector = useCallback(
+    (drawing: M2DrawingVector, revision?: string | null) => {
+      setCanvasState((prev) => ({
+        ...prev,
+        drawingVector: drawing,
+        drawingFailure: null,
+        drawing: {
+          ...prev.drawing,
+          status: 'ready',
+          revision: revision ?? drawing.revision ?? prev.drawing.revision ?? 'draft-1',
+          isDraft: true,
+        },
+      }))
+    },
+    [],
+  )
+
   return {
     isNarrow,
     canvasState,
     setCanvasState,
     canvasStateRef,
+    applyRuntimeDrawingVector,
     selectedObject,
     selectedObjectIds,
     explosionFactor,

@@ -137,6 +137,95 @@ export type CliChatEvent = {
   message?: string
 }
 
+export type AssemblyRuntimeFailure = {
+  ok: false
+  code: string
+  message: string
+}
+
+export type ImportStepToProjectRequest = {
+  stepPath?: string
+  projectId?: string
+}
+
+export type ImportStepToProjectResult =
+  | {
+      ok: true
+      assembly: unknown
+      partMeshes: readonly unknown[]
+      drawing: unknown | null
+      projectPath: string | null
+      draftRevision: string
+    }
+  | AssemblyRuntimeFailure
+
+export type EvaluateAssemblyGeometryRequest = {
+  projectId?: string
+  projectPath?: string | null
+}
+
+export type EvaluateAssemblyGeometryResult =
+  | {
+      ok: true
+      assembly: unknown | null
+      partMeshes: readonly unknown[]
+      drawing: unknown | null
+    }
+  | AssemblyRuntimeFailure
+
+export type SuggestAssemblyMatesRequest = {
+  projectId?: string
+  projectPath?: string | null
+}
+
+export type SuggestAssemblyMatesResult =
+  | {
+      ok: true
+      drafts: readonly unknown[]
+    }
+  | AssemblyRuntimeFailure
+
+export type RunAssemblySolverRequest = {
+  projectId?: string
+  projectPath?: string | null
+  assembly?: unknown
+  samples?: number
+  seed?: number
+  gdtEdits?: readonly unknown[]
+  physics?: unknown
+  incremental?: unknown
+}
+
+export type RunAssemblySolverResult =
+  | {
+      ok: true
+      se3: unknown | null
+      multivariate: unknown | null
+      gdt: unknown | null
+      compliant: unknown | null
+      displacementFields: readonly unknown[]
+    }
+  | AssemblyRuntimeFailure
+
+export type AssemblyCadExportFormat = 'step' | 'dxf-r12' | 'dxf-2000' | 'svg' | 'pdf'
+
+export type ExportAssemblyCadRequest = {
+  projectId?: string
+  projectPath?: string | null
+  format: AssemblyCadExportFormat
+}
+
+export type ExportAssemblyCadResult =
+  | {
+      ok: true
+      fileName: string
+      format: AssemblyCadExportFormat
+      content: string
+      savedPath: string | null
+      byteLength: number
+    }
+  | AssemblyRuntimeFailure
+
 export interface M1WorkbenchApi {
   detectM1LocalAgents(): Promise<M1ModelResult<{ agents: M1LocalAgentDetection[] }>>
   registerM1LocalAgent(request: M1RegisterLocalAgentRequest): Promise<M1ModelResult<M1LocalAgentRegistration>>

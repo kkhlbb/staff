@@ -1,4 +1,32 @@
-import type { CunlianApi } from '../../desktop/shared/contracts'
+import type {
+  AssemblyCadExportFormat,
+  AssemblyRuntimeFailure,
+  CunlianApi,
+  EvaluateAssemblyGeometryRequest,
+  EvaluateAssemblyGeometryResult,
+  ExportAssemblyCadRequest,
+  ExportAssemblyCadResult,
+  ImportStepToProjectRequest,
+  ImportStepToProjectResult,
+  RunAssemblySolverRequest,
+  RunAssemblySolverResult,
+  SuggestAssemblyMatesRequest,
+  SuggestAssemblyMatesResult,
+} from '../../desktop/shared/contracts'
+export type {
+  AssemblyCadExportFormat,
+  AssemblyRuntimeFailure,
+  EvaluateAssemblyGeometryRequest,
+  EvaluateAssemblyGeometryResult,
+  ExportAssemblyCadRequest,
+  ExportAssemblyCadResult,
+  ImportStepToProjectRequest,
+  ImportStepToProjectResult,
+  RunAssemblySolverRequest,
+  RunAssemblySolverResult,
+  SuggestAssemblyMatesRequest,
+  SuggestAssemblyMatesResult,
+}
 import type { M1StageChangeRequest, M1StageResult, M1WriterContext } from '../../desktop/main/project-agent/m1StageContracts'
 import type { M1Activity, M1ContextFields, M1EventPageFields } from '../../desktop/shared/project-agent/m1-fields'
 import type { M2CheckItem, M2ModelMeshInput, M2Result } from '../../desktop/shared/project-agent/m2-preview'
@@ -346,6 +374,11 @@ export interface Transport {
   getConnectionStatus: PreloadTransport['getM1ConnectionStatus']
   testModelConnection: PreloadTransport['testM1ModelApiConnection']
   listModels: PreloadTransport['listM1ModelApiModels']
+  importStepToProject?(request?: ImportStepToProjectRequest): Promise<ImportStepToProjectResult>
+  evaluateAssemblyGeometry?(request?: EvaluateAssemblyGeometryRequest): Promise<EvaluateAssemblyGeometryResult>
+  suggestAssemblyMates?(request?: SuggestAssemblyMatesRequest): Promise<SuggestAssemblyMatesResult>
+  runAssemblySolver?(request: RunAssemblySolverRequest): Promise<RunAssemblySolverResult>
+  exportAssemblyCad?(request: ExportAssemblyCadRequest): Promise<ExportAssemblyCadResult>
 }
 
 export type DesktopTransport = Transport & PreloadTransport

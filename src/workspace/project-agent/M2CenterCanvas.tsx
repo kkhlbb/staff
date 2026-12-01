@@ -358,10 +358,18 @@ export function M2CenterCanvas({
     }
   }
 
+  const isEmpty3dAssembly =
+    feature3dAssemblyM1 && !modelMesh && partMeshes.length === 0 && features.length === 0
+
   const renderModelPaneContent = (inFloatingWindow = false) =>
-    model.status === 'empty' && !(feature3dAssemblyM1 && partMeshes.length > 0) ? (
-      <div className="pa-viewport-empty">
-        <p className="pa-muted">尚未生成三维模型，可在右侧对话中描述需求开始建模。</p>
+    (model.status === 'empty' && !(feature3dAssemblyM1 && partMeshes.length > 0)) ||
+    isEmpty3dAssembly ? (
+      <div className="pa-viewport-empty" data-testid="viewport-empty-state">
+        <p className="pa-muted">
+          {feature3dAssemblyM1
+            ? '当前项目暂无 3D 模型 — 导入 STEP 或在右侧对话中创建'
+            : '尚未生成三维模型，可在右侧对话中描述需求开始建模。'}
+        </p>
       </div>
     ) : (
       <div className="pa-viewport-body">

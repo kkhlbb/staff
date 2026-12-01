@@ -123,6 +123,8 @@ const ADDED_FUNCTIONS = [
   'intentConfirmCandidate', 'intentIssueApproval',
   // 手绘草图入口：图片导入 + 图上框选读数（仍只增不改旧函数）。
   'importSketchImage', 'ingestSketchReadings',
+  // 3D 装配实时内核通道（OCCT + Solver + Mate Drafts + Orthographic/STEP Export）。
+  'importStepToProject', 'evaluateAssemblyGeometry', 'suggestAssemblyMates', 'runAssemblySolver', 'exportAssemblyCad',
 ] as const
 
 describe('B2/C preload 契约', () => {
@@ -366,4 +368,39 @@ it('wires CLI chat bridge methods and strips Electron event from onCliChatEvent'
   expect(listener).toHaveBeenCalledExactlyOnceWith(payload)
   unsubscribe()
   expect(electron.live.size).toBe(0)
+})
+
+it('wires the 5 real assembly runtime preload methods through ElectronTransport', async () => {
+  await import('../preload/index')
+  const { createElectronTransport } = await import('../../src/transport/electronTransport')
+  const api = electron.getApi()
+  const transport = createElectronTransport({ bridge: api })
+
+  const stepRes = { ok: true as const, assembly: { parts: [] }, partMeshes: [], drawing: null, projectPath: null, draftRevision: 'step-1' }
+  electron.invoke.mockResolvedValueOnce(stepRes)
+  await expect(transport.importStepToProject!({ stepPath: '/tmp/a.step' })).resolves.toEqual(stepRes)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.importStepToProject, { stepPath: '/tmp/a.step' })
+
+  const evalRes = { ok: true as const, assembly: null, partMeshes: [], drawing: null }
+  electron.invoke.mockResolvedValueOnce(evalRes)
+  await expect(transport.evaluateAssemblyGeometry!({ projectPath: '/tmp/a.cunlian' })).resolves.toEqual(evalRes)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.evaluateAssemblyGeometry, { projectPath: '/tmp/a.cunlian' })
+
+  const matesRes = { ok: true as const, drafts: [] }
+  electron.invoke.mockResolvedValueOnce(matesRes)
+  await expect(transport.suggestAssemblyMates!({ projectId: 'p1' })).resolves.toEqual(matesRes)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.suggestAssemblyMates, { projectId: 'p1' })
+
+  const solverRes = { ok: true as const, se3: { status: 'solved' }, multivariate: null, gdt: null, compliant: null, displacementFields: [] }
+  electron.invoke.mockResolvedValueOnce(solverRes)
+  await expect(transport.runAssemblySolver!({ projectId: 'p1', samples: 1000 })).resolves.toEqual(solverRes)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.runAssemblySolver, { projectId: 'p1', samples: 1000 })
+
+  const exportRes = { ok: true as const, fileName: 'a.step', format: 'step' as const, content: 'ISO-10303-21;', savedPath: null, byteLength: 13 }
+  electron.invoke.mockResolvedValueOnce(exportRes)
+  await expect(transport.exportAssemblyCad!({ projectId: 'p1', format: 'step' })).resolves.toEqual(exportRes)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.exportAssemblyCad, { projectId: 'p1', format: 'step' })
+
+  electron.invoke.mockRejectedValueOnce(new Error('IPC down'))
+  await expect(api.exportAssemblyCad({ format: 'svg' })).resolves.toMatchObject({ ok: false, code: 'DISCONNECTED' })
 })

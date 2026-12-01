@@ -1,7 +1,12 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './ProjectAgentPanel.css'
 import { resolveWorkbenchTransport, type ElectronTransport } from '../../transport/electronTransport'
 import type { Transport } from '../../transport/types'
+import {
+  callImportStepToProject,
+  hasAssemblyRuntimeMethod,
+  type ImportStepToProjectSuccess,
+} from './assemblyRuntimeAdapter'
 import type { ViewportSnapshotHandle } from './M2ThreeMeshViewport'
 import type {
   AiGdtDraftItem,
@@ -61,7 +66,13 @@ import { persistWorkbenchSessionPrefs } from './workbenchTheme'
 export type { WorkbenchLocalProject, WorkbenchChatMessage, DesktopProjectOpenForAuthResult }
 
 export type DesktopFileActionResult =
-  | { readonly ok: true; readonly message: string; readonly projectId?: string; readonly fileName?: string }
+  | {
+      readonly ok: true
+      readonly message: string
+      readonly projectId?: string
+      readonly fileName?: string
+      readonly importedGeometry?: ImportStepToProjectSuccess
+    }
   | { readonly ok: false; readonly cancelled: true }
   | { readonly ok: false; readonly cancelled?: false; readonly message: string }
 
@@ -75,6 +86,7 @@ export interface ProjectAgentM1WorkbenchProps {
   readonly authorizationBridge?: unknown
   readonly initialProjectId?: string
   readonly initialProjectName?: string
+  readonly initialProjectPath?: string | null
   readonly initialBaseRevision?: string | null
   readonly initialDraftRevision?: string | null
   /** Desktop host binding metadata for launching native file selection before readonly auth when unbound. */
@@ -140,6 +152,7 @@ export function ProjectAgentM1Workbench({
   authorizationBridge: authorizationBridgeProp,
   initialProjectId = 'proj-plate-01',
   initialProjectName = '安装板项目',
+  initialProjectPath = null,
   initialBaseRevision = 'v1',
   initialDraftRevision = null,
   desktopBoundProjectId,
@@ -159,7 +172,7 @@ export function ProjectAgentM1Workbench({
   initialMessages = [],
   initialShowOnboarding = true,
   initialOnboardingStep = 'project',
-  initialHasActiveProject,
+  initialHasActiveProject = false,
   initialPreviewSnapshot,
   initialViewMode,
   initialSidebarSection = 'conversation',
@@ -192,12 +205,6 @@ export function ProjectAgentM1Workbench({
   >(null)
   const [onboardingProjectFeedback, setOnboardingProjectFeedback] =
     useState<OnboardingProjectActionFeedback | null>(null)
-  const [hasSelectedProject, setHasSelectedProject] = useState<boolean>(
-    () =>
-      Boolean(initialHasActiveProject) ||
-      !initialShowOnboarding ||
-      initialOnboardingStep === 'connect',
-  )
   const [canDismissOnboarding, setCanDismissOnboarding] = useState<boolean>(
     () => !initialShowOnboarding,
   )
@@ -223,8 +230,10 @@ export function ProjectAgentM1Workbench({
     [transportProp, bridgeProp, m2BridgeProp, m3BridgeProp, authorizationBridgeProp],
   )
 
+  const cliAssemblyRefreshRef = useRef<() => Promise<void>>(async () => {})
+
   const session = useWorkbenchSession({
-    transport, initialProjectId, initialProjectName, initialBaseRevision, initialDraftRevision,
+    transport, initialProjectId, initialProjectName, initialProjectPath, initialBaseRevision, initialDraftRevision,
     desktopBoundProjectId, onRequestDesktopProjectForReadonlyAuth, autoRequestReadonlyAuth,
     onAutoReadonlyAuthConsumed, availableObjectsProp, availableTaskbooksProp,
     initialConnectionSnapshot, initialActivities, initialMessages, initialShowOnboarding,
@@ -233,6 +242,7 @@ export function ProjectAgentM1Workbench({
     initialSidebarSection: initialSidebarSection === 'simulation' ? 'conversation' : initialSidebarSection,
     initialShowCompletionView, initialFormalVersions, initialUncommittedDrafts,
     initialRestoreStatus, initialMigrationReport, forceNarrowViewport, clipboardWriter,
+    onCliAssemblyRefresh: () => cliAssemblyRefreshRef.current(),
   })
 
   const { viewport } = session
@@ -244,7 +254,9 @@ export function ProjectAgentM1Workbench({
     feature3dUserOverride !== undefined ? feature3dUserOverride : feature3dAssemblyM1Prop
 
   const assembly3d = useAssembly3dM1b({
-    transport, projectId: session.projectId, baseRevision: session.baseRevision,
+    transport, projectId: session.projectId, projectPath: initialProjectPath,
+    hasActiveDesktopProject: initialHasActiveProject,
+    baseRevision: session.baseRevision,
     draftRevision: session.draftRevision, writerEpoch: session.writerEpoch,
     feature3dAssemblyM1Prop: effectiveFeature3dProp,
     initialAssembly3d: effectiveAssembly3d, initialPartMeshes: effectivePartMeshes,
@@ -254,6 +266,7 @@ export function ProjectAgentM1Workbench({
     onClearSelection: viewport.handleClearSelection, onUpdateCamera: viewport.updateCamera,
     onSetContextFeedback: viewport.setContextActionFeedback,
     onDraftRevisionUpdated: viewport.syncDraftRevision,
+    onRuntimeDrawingUpdated: viewport.applyRuntimeDrawingVector,
     onBringTextToChat: (promptText) => {
       setSimulationTabActive(false)
       session.setSidebarSection('conversation')
@@ -262,11 +275,21 @@ export function ProjectAgentM1Workbench({
     },
   })
 
+  useEffect(() => {
+    cliAssemblyRefreshRef.current = async () => {
+      const evaluated = await assembly3d.refreshAssemblyGeometry()
+      await assembly3d.refreshMateDrafts()
+      await assembly3d.triggerAssemblySolve(evaluated?.ok ? evaluated.assembly : undefined)
+    }
+  }, [assembly3d])
+
   const physics = usePhysicsM4f1({
     transport, enabled: assembly3d.feature3dAssemblyM1, projectId: session.projectId,
+    projectPath: initialProjectPath, assembly: assembly3d.assemblyModel,
     baseRevision: session.baseRevision, draftRevision: session.draftRevision, writerEpoch: session.writerEpoch,
     partMeshes: assembly3d.partMeshes, baseSimulationResult: assembly3d.simulationResult,
-    initialPhysics: effectiveAssembly3d?.physics, hasExplicitAssembly: Boolean(effectiveAssembly3d),
+    initialPhysics: assembly3d.assemblyModel.physics ?? effectiveAssembly3d?.physics,
+    hasExplicitAssembly: Boolean(effectiveAssembly3d || assembly3d.assemblyModel.parts.length > 0),
     initialAiPhysicsDrafts, initialDisplacementFields,
     onSetContextFeedback: viewport.setContextActionFeedback,
     onDraftRevisionUpdated: viewport.syncDraftRevision,
@@ -404,11 +427,25 @@ export function ProjectAgentM1Workbench({
     session.setShowOnboarding(true)
   }
 
+  const enableFeature3dForImportedStep = () => {
+    setFeature3dUserOverride(true)
+    if (viewport.canvasState.viewMode === 'drawing') {
+      viewport.handleChangeViewMode('model')
+    }
+    if (typeof transport.setFeature3dAssemblyM1 === 'function') {
+      void transport.setFeature3dAssemblyM1(true).catch(() => {})
+    }
+  }
+
   const handleImportStep = () => {
     session.setMoreMenuOpen(false)
     if (onImportDesktopStep) {
       void onImportDesktopStep().then((res) => {
         if (res.ok) {
+          if (res.importedGeometry) {
+            enableFeature3dForImportedStep()
+            assembly3d.applyImportedStepResult(res.importedGeometry)
+          }
           session.setPreviewMessage(res.message)
         } else if (res.cancelled) {
           session.setPreviewMessage('已取消导入 STEP/STL 模型。')
@@ -418,20 +455,50 @@ export function ProjectAgentM1Workbench({
       })
       return
     }
-    const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
-    if (typeof nativePickModel === 'function') {
-      void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+    const fallbackLegacyImportStep = () => {
+      const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
+      if (typeof nativePickModel === 'function') {
+        void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+          if (res.ok) {
+            session.setPreviewMessage(`已选择模型文件「${res.value.fileName}」。`)
+          } else if (res.error.code === 'CANCELLED') {
+            session.setPreviewMessage('已取消导入 STEP/STL 模型。')
+          } else {
+            session.setPreviewMessage(`导入 STEP/STL 模型失败：${res.error.message}`)
+          }
+        })
+        return
+      }
+      session.setPreviewMessage('当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能。')
+    }
+    const hasLiveImportStepBridge =
+      hasAssemblyRuntimeMethod(transport, 'importStepToProject') &&
+      (hasAssemblyRuntimeMethod(transportProp, 'importStepToProject') ||
+        hasAssemblyRuntimeMethod(bridgeProp, 'importStepToProject') ||
+        hasAssemblyRuntimeMethod(
+          typeof window !== 'undefined' ? window.cunlian : undefined,
+          'importStepToProject',
+        ))
+    if (hasLiveImportStepBridge) {
+      void callImportStepToProject(transport, { projectId: session.projectId }).then((res) => {
+        if (!res || (!res.ok && res.code === 'BACKEND_UNAVAILABLE')) {
+          fallbackLegacyImportStep()
+          return
+        }
         if (res.ok) {
-          session.setPreviewMessage(`已选择模型文件「${res.value.fileName}」。`)
-        } else if (res.error.code === 'CANCELLED') {
+          enableFeature3dForImportedStep()
+          assembly3d.applyImportedStepResult(res)
+          const label = res.fileName ?? res.projectPath ?? 'STEP 装配体'
+          session.setPreviewMessage(`已导入 STEP 模型「${label}」（${res.partMeshes.length} 个零件）。`)
+        } else if (res.code === 'CANCELLED') {
           session.setPreviewMessage('已取消导入 STEP/STL 模型。')
         } else {
-          session.setPreviewMessage(`导入 STEP/STL 模型失败：${res.error.message}`)
+          session.setPreviewMessage(`导入 STEP/STL 模型失败：${res.message}`)
         }
       })
       return
     }
-    session.setPreviewMessage('当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能。')
+    fallbackLegacyImportStep()
   }
 
   const handleNewProject = () => {
@@ -489,7 +556,6 @@ export function ProjectAgentM1Workbench({
           }
           session.setPreviewMessage(res.message)
           setOnboardingProjectFeedback({ ok: true, message: res.message })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
@@ -517,7 +583,6 @@ export function ProjectAgentM1Workbench({
           const msg = `已新建项目「${res.value.snapshot.project.name}」。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.error.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
@@ -540,7 +605,6 @@ export function ProjectAgentM1Workbench({
       ok: true,
       message: '已初始化空白装配项目「新建装配项目」，可继续连接 AI 或直接进入工作台。',
     })
-    setHasSelectedProject(true)
     session.setOnboardingStep('connect')
   }
 
@@ -560,7 +624,6 @@ export function ProjectAgentM1Workbench({
           const msg = `已打开本地 .cunlian 项目（${res.projectId}）。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
@@ -591,7 +654,6 @@ export function ProjectAgentM1Workbench({
           const msg = `已打开本地 .cunlian 项目「${res.value.snapshot.project.name}」。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.error.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
@@ -617,6 +679,10 @@ export function ProjectAgentM1Workbench({
       void onImportDesktopStep({ fromOnboarding: true }).then((res) => {
         setOnboardingProjectPending(null)
         if (res.ok) {
+          if (res.importedGeometry) {
+            enableFeature3dForImportedStep()
+            assembly3d.applyImportedStepResult(res.importedGeometry)
+          }
           if (res.projectId) {
             rememberRecentProject({
               projectId: res.projectId,
@@ -628,7 +694,6 @@ export function ProjectAgentM1Workbench({
           }
           session.setPreviewMessage(res.message)
           setOnboardingProjectFeedback({ ok: true, message: res.message })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
@@ -641,47 +706,69 @@ export function ProjectAgentM1Workbench({
       })
       return
     }
-    const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
-    if (typeof nativePickModel === 'function') {
+    const fallbackOnboardingImportStep = () => {
+      const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
+      if (typeof nativePickModel === 'function') {
+        setOnboardingProjectPending('import')
+        void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+          setOnboardingProjectPending(null)
+          if (res.ok) {
+            const msg = `已选择模型文件「${res.value.fileName}」。`
+            session.setPreviewMessage(msg)
+            setOnboardingProjectFeedback({ ok: true, message: msg })
+            session.setOnboardingStep('connect')
+          } else if (res.error.code === 'CANCELLED') {
+            setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
+          } else {
+            setOnboardingProjectFeedback({
+              ok: false,
+              message: `导入 STEP/STL 模型失败：${res.error.message}`,
+            })
+          }
+        })
+        return
+      }
+      setOnboardingProjectFeedback({
+        ok: false,
+        message: '当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能或选择下方内置示例模板。',
+      })
+    }
+    const hasLiveImportStepBridge =
+      hasAssemblyRuntimeMethod(transport, 'importStepToProject') &&
+      (hasAssemblyRuntimeMethod(transportProp, 'importStepToProject') ||
+        hasAssemblyRuntimeMethod(bridgeProp, 'importStepToProject') ||
+        hasAssemblyRuntimeMethod(
+          typeof window !== 'undefined' ? window.cunlian : undefined,
+          'importStepToProject',
+        ))
+    if (hasLiveImportStepBridge) {
       setOnboardingProjectPending('import')
-      void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+      void callImportStepToProject(transport, { projectId: session.projectId }).then((res) => {
         setOnboardingProjectPending(null)
+        if (!res || (!res.ok && res.code === 'BACKEND_UNAVAILABLE')) {
+          fallbackOnboardingImportStep()
+          return
+        }
         if (res.ok) {
-          const msg = `已选择模型文件「${res.value.fileName}」。`
+          enableFeature3dForImportedStep()
+          assembly3d.applyImportedStepResult(res)
+          const label = res.fileName ?? res.projectPath ?? 'STEP 装配体'
+          const msg = `已导入 STEP 模型「${label}」（${res.partMeshes.length} 个零件）。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
-          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
-        } else if (res.error.code === 'CANCELLED') {
+        } else if (res.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
         } else {
           setOnboardingProjectFeedback({
             ok: false,
-            message: `导入 STEP/STL 模型失败：${res.error.message}`,
+            message: `导入 STEP/STL 模型失败：${res.message}`,
           })
         }
       })
       return
     }
-    setOnboardingProjectFeedback({
-      ok: false,
-      message: '当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能或选择下方内置示例模板。',
-    })
-  }
-
-  const handleOnboardingSelectTemplate = (item: WorkbenchLocalProject) => {
-    setOnboardingProjectFeedback(null)
-    rememberRecentProject({
-      projectId: item.projectId,
-      projectName: item.projectName,
-      baseRevision: item.baseRevision,
-      draftRevision: item.draftRevision,
-      isSample: item.isSample,
-      templateId: item.templateId,
-    })
-    session.handleOpenLocalProject(item, { keepOnboardingOpen: true })
-    setHasSelectedProject(true)
-    session.setOnboardingStep('connect')
+    fallbackOnboardingImportStep()
   }
 
   const handleOpenRecentProject = (item: RecentProjectRecord) => {
@@ -696,7 +783,6 @@ export function ProjectAgentM1Workbench({
       templateId: item.templateId,
     })
     persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-    setHasSelectedProject(true)
     setCanDismissOnboarding(true)
     session.handleOpenLocalProject({
       projectId: item.projectId,
@@ -717,7 +803,6 @@ export function ProjectAgentM1Workbench({
       isSample: item.isSample,
       templateId: item.templateId,
     })
-    setHasSelectedProject(true)
     setCanDismissOnboarding(true)
     session.handleOpenLocalProject(item)
   }
@@ -791,7 +876,6 @@ export function ProjectAgentM1Workbench({
             onboardingChoice={session.onboardingChoice}
             onSelectChoice={session.setOnboardingChoice}
             canDismissOnboarding={canDismissOnboarding}
-            hasSelectedProject={hasSelectedProject}
             onClose={() => {
               if (!canDismissOnboarding) return
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
@@ -806,9 +890,6 @@ export function ProjectAgentM1Workbench({
             onNewProject={handleOnboardingNewProject}
             onOpenProjectFile={handleOnboardingOpenProjectFile}
             onImportStep={handleOnboardingImportStep}
-            onSelectTemplate={handleOnboardingSelectTemplate}
-            hasLocalAgentInstallInfo={session.probe.capabilities.localAgentInstallInfo}
-            hasConnectionStatus={session.probe.capabilities.connectionStatus}
             hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
             hasModelApiTest={session.probe.capabilities.modelApiTest}
             detectingLocalAgents={session.detectingLocalAgents}
@@ -817,29 +898,11 @@ export function ProjectAgentM1Workbench({
             sortedDetectedLocalAgents={session.sortedDetectedLocalAgents}
             registeringAgentId={session.registeringAgentId}
             registerFeedback={session.registerFeedback}
-            localAgentConfig={session.localAgentConfig}
-            statusChecking={session.statusChecking}
-            connectionState={session.connectionState}
-            clientName={session.clientName}
-            authorizationState={session.authorizationState}
-            writerOwner={session.writerOwner}
-            readonlyAuthPending={session.readonlyAuthPending}
-            takeoverPending={session.takeoverPending}
-            localAgentCopyFeedback={session.localAgentCopyFeedback}
             localAgentNotice={session.localAgentNotice}
-            readonlyAuthNotice={session.readonlyAuthNotice}
-            readonlyAuthError={session.readonlyAuthError}
-            takeoverNotice={session.takeoverNotice}
-            takeoverError={session.takeoverError}
             onDetectLocalAgents={() => { void session.handleDetectLocalAgents() }}
             onRegisterLocalAgent={(agent) => { void session.handleRegisterLocalAgent(agent) }}
-            onCopyLocalAgent={(text, label) => { void session.handleCopy(text, label, 'local-agent') }}
-            onRefreshConnectionStatus={() => { void session.handleRefreshConnectionStatus() }}
-            onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
-            onTakeoverForLocalAgent={() => { void session.handleTakeoverDraft('local-agent') }}
             onEnterWorkbenchExternal={() => {
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setHasSelectedProject(true)
               setCanDismissOnboarding(true)
               session.setSidebarSection('conversation')
               session.setSidebarTab('builtin')
@@ -849,10 +912,8 @@ export function ProjectAgentM1Workbench({
               })
             }}
             cliAgents={session.hasDetectedCliAgents ? session.cliAgents : []}
-            activeChatEngine={session.activeChatEngine}
             onConnectAndStartCliChat={(engineId) => {
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setHasSelectedProject(true)
               setCanDismissOnboarding(true)
               setSimulationTabActive(false)
               session.handleConnectAndStartChat(engineId)
@@ -901,27 +962,13 @@ export function ProjectAgentM1Workbench({
             }}
             onStartBuiltinModeling={() => {
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setHasSelectedProject(true)
               setCanDismissOnboarding(true)
               setSimulationTabActive(false)
               session.handleConnectAndStartChat('model-api')
             }}
-            localProjects={localProjects}
             recentProjects={recentProjects}
-            onSkipDirectlyToWorkbench={() => {
-              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setHasSelectedProject(true)
-              setCanDismissOnboarding(true)
-              session.setSkippedConnection(true)
-              session.setShowOnboarding(false)
-            }}
             onOpenLocalProject={handleOpenLocalProjectWithHistory}
             onOpenRecentProject={handleOpenRecentProject}
-            feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}
-            feature3dPending={feature3dPending}
-            onToggleFeature3dAssemblyM1={(enabled) => {
-              void handleToggleFeature3dAssemblyM1(enabled)
-            }}
           />
         </>
       ) : (
@@ -1036,27 +1083,10 @@ export function ProjectAgentM1Workbench({
             onConfirmCommitFormal={() => { void session.handleConfirmCommitFormal() }}
             reportExport={reportExportProps}
             showDisconnectBanner={session.showDisconnectBanner}
-            scopeEpoch={session.scopeEpoch}
-            writerEpoch={session.writerEpoch}
             reconnectButtonRef={session.reconnectButtonRef}
             takeoverPending={session.takeoverPending}
-            authorizationState={session.authorizationState}
-            readonlyAuthPending={session.readonlyAuthPending}
-            connectionSource={session.connectionSource}
-            selectedTakeoverTarget={session.selectedTakeoverTarget}
             onReconnect={() => {
               void session.handleReconnect()
-            }}
-            onRequestReadonlyAuthorization={() => {
-              void session.handleRequestReadonlyAuthorization()
-            }}
-            onChangeSelectedTakeoverTarget={session.setSelectedTakeoverTarget}
-            onTakeoverDraft={() => {
-              void session.handleTakeoverDraft()
-            }}
-            onOpenOnboarding={() => {
-              session.setOnboardingStep('connect')
-              session.setShowOnboarding(true)
             }}
             readonlyAuthNotice={session.readonlyAuthNotice}
             readonlyAuthError={session.readonlyAuthError}

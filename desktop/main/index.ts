@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto'
 import { readWorkbenchAttachment, readWorkbenchSelectedObject } from './project-agent/workbenchReferences'
 import { migrateLegacySpacer } from './project-agent/m3Migration'
 import { installM2PreviewChannels } from './project-agent/m2/channels'
 import { installM1WorkbenchChannels } from './project-agent/m1WorkbenchChannels'
+import { installAssemblyRuntimeChannels, type AssemblyRuntimeService } from './project-agent/assemblyRuntimeChannels'
+import { CliChatBridge } from './project-agent/cliChatBridge'
+import { decodeProjectFile } from '../../src/project-file/codec'
 import { getLocalAgentInstallInfo } from './project-agent/m1LocalAgent'
 import { LocalM1Authority } from './project-agent/m1LocalAuthority'
 import { installM1AuthorizationChannels } from './project-agent/m1AuthorizationChannels'
@@ -868,8 +872,21 @@ function installIpcHandlers(): void {
   // 密钥走 safeStorage（macOS→Keychain，Windows→DPAPI）+ 密文文件；macOS 保留旧 Keychain 迁移。
   const modelKeyStore = createModelKeyStore({ userDataDir: app.getPath('userData'), safeStorage })
   const modelRuntime = new RealModelRuntime({ rootDir: path.join(app.getPath('userData'), 'workspace'), keychain: modelKeyStore })
+  const cliChatBridge = new CliChatBridge({
+    onProjectFileChanged: async ({ windowId, projectPath }) => {
+      const activeSession = controller.sessionFor(windowId)
+      if (!activeSession || activeSession.path !== projectPath) return
+      const bytes = new Uint8Array(await fsp.readFile(projectPath))
+      const decoded = await decodeProjectFile(bytes)
+      if (!decoded.ok) return
+      activeSession.snapshot = decoded.value.snapshot
+      activeSession.fingerprint = createHash('sha256').update(bytes).digest('hex')
+      activeSession.savedSeq = activeSession.acceptedSeq
+    },
+  })
   m1WorkbenchForClose = installM1WorkbenchChannels(ipcMain, {
     guard, authority: m1Authority, runtime: modelRuntime, sessionFor: localM1SessionFor,
+    cliChatBridge,
     projectName: windowId => controller.sessionFor(windowId)?.snapshot.project.name,
     m2Change: async (event, projectId) => await m2PreviewForClose?.modelChangePort(event, projectId) ?? null,
     readAttachment(windowId, ref) {
@@ -944,6 +961,58 @@ function installIpcHandlers(): void {
   const m2WorkerDirectory = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', '.vite', 'build', 'm2-worker')
     : path.join(__dirname, 'm2-worker')
+  assemblyRuntimeForClose = installAssemblyRuntimeChannels(ipcMain, {
+    guard,
+    controller,
+    projectService,
+    geometryWorkerUrl: pathToFileURL(path.join(m2WorkerDirectory, 'm2-geometry-worker.mjs')),
+    solverWorkerUrl: pathToFileURL(path.join(m2WorkerDirectory, 'solverWorker.mjs')),
+    isPackaged: app.isPackaged,
+    pickStepPath: async (windowId) => {
+      const owner = windows.get(windowId)?.window ?? BrowserWindow.getFocusedWindow()
+      const options = {
+        title: '导入 STEP 3D 装配模型',
+        properties: ['openFile' as const],
+        filters: [{ name: 'STEP 模型', extensions: ['step', 'stp', 'STEP', 'STP'] }],
+      }
+      const picked =
+        owner === null || owner === undefined
+          ? await dialog.showOpenDialog(options)
+          : await dialog.showOpenDialog(owner, options)
+      if (picked.canceled || picked.filePaths.length === 0) return null
+      return picked.filePaths[0] ?? null
+    },
+    pickExportPath: async (windowId, format, suggestedName) => {
+      const owner = windows.get(windowId)?.window ?? BrowserWindow.getFocusedWindow()
+      const filters =
+        format === 'step'
+          ? [{ name: 'STEP AP214IS', extensions: ['step', 'stp'] }]
+          : format === 'svg'
+            ? [{ name: 'SVG 矢量图纸', extensions: ['svg'] }]
+            : format === 'pdf'
+              ? [{ name: 'PDF 图纸', extensions: ['pdf'] }]
+              : [{ name: 'DXF 图纸', extensions: ['dxf'] }]
+      const options = {
+        title: `导出 ${format.toUpperCase()}`,
+        defaultPath: path.join(app.getPath('documents'), suggestedName),
+        filters,
+      }
+      const saved =
+        owner === null || owner === undefined
+          ? await dialog.showSaveDialog(options)
+          : await dialog.showSaveDialog(owner, options)
+      if (saved.canceled || saved.filePath === undefined) return null
+      return saved.filePath
+    },
+    renderPdf: async (svg, title) =>
+      printDrawingToPdf({
+        svg,
+        fonts: await bundledPrintFonts(),
+        drawingId: title,
+        fingerprint: createHash('sha256').update(svg).digest('hex'),
+        printEntryUrl: drawingPrintEntryUrl(),
+      }),
+  })
   m2PreviewForClose = installM2PreviewChannels(ipcMain, {
     draftRoot: path.join(app.getPath('userData'), 'm2-drafts'),
     scopeEpoch: windowId => m1WorkbenchForClose?.scopeEpoch(windowId) ?? 1,
@@ -1245,6 +1314,9 @@ async function shutdownBackgroundResources(): Promise<void> {
   if (m1AuthorityForClose) {
     tasks.push(m1AuthorityForClose.dispose().catch(() => {}))
   }
+  if (assemblyRuntimeForClose) {
+    tasks.push(assemblyRuntimeForClose.dispose().catch(() => {}))
+  }
   if (endpoint) {
     tasks.push(
       endpoint
@@ -1426,3 +1498,4 @@ if (!hasSingleInstanceLock) {
 export { pendingOpenFiles }
 
 let m2PreviewForClose: ReturnType<typeof installM2PreviewChannels> | undefined
+let assemblyRuntimeForClose: AssemblyRuntimeService | undefined

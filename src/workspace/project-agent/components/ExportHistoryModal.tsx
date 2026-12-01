@@ -5,6 +5,12 @@ import type {
   DrawingExportRequest,
   ReattachedSession,
 } from '../../../../desktop/shared/contracts'
+import type { Transport } from '../../../transport/types'
+import {
+  callExportAssemblyCad,
+  hasAssemblyRuntimeMethod,
+  type AssemblyCadExportFormat,
+} from '../assemblyRuntimeAdapter'
 import { selectSpacerStepInputFromSnapshot } from '../../../cad/selectSpacerStepInput'
 import { SPACER_PART_ID } from '../../../drawing/types'
 import type { M2HistoryEntry } from '../m2WorkbenchBridge'
@@ -269,14 +275,74 @@ function isReattachedSession(value: unknown): value is ReattachedSession {
   )
 }
 
+function mapCadOptionToFormat(optionId: CadExportOptionId): AssemblyCadExportFormat {
+  return optionId === 'drawing-pdf' ? 'pdf' : optionId
+}
+
+function getCadMimeType(format: AssemblyCadExportFormat): string {
+  switch (format) {
+    case 'step':
+      return 'application/step'
+    case 'svg':
+      return 'image/svg+xml'
+    case 'pdf':
+      return 'application/pdf'
+    default:
+      return 'application/dxf'
+  }
+}
+
 async function executeDesktopCadExport(params: {
   readonly optionId: CadExportOptionId
   readonly selectedRevision: string
+  readonly transport?: Transport
+  readonly projectId?: string
+  readonly projectPath?: string | null
   readonly desktopApi?: DesktopCadExportApi
 }): Promise<{ readonly ok: boolean; readonly message: string }> {
   const api =
     params.desktopApi ??
     (typeof window !== 'undefined' ? (window as { cunlian?: DesktopCadExportApi }).cunlian : undefined)
+
+  // Track 3: Prefer real transport.exportAssemblyCad (or window.cunlian.exportAssemblyCad) when available
+  const cadFormat = mapCadOptionToFormat(params.optionId)
+  const runtimeTarget = hasAssemblyRuntimeMethod(params.transport, 'exportAssemblyCad')
+    ? params.transport
+    : hasAssemblyRuntimeMethod(api, 'exportAssemblyCad')
+      ? api
+      : null
+
+  if (runtimeTarget) {
+    const exported = await callExportAssemblyCad(runtimeTarget, {
+      projectId: params.projectId,
+      projectPath: params.projectPath,
+      format: cadFormat,
+    })
+    if (exported) {
+      if (exported.ok) {
+        if (exported.content && !exported.savedPath) {
+          triggerBrowserBlobDownload(
+            exported.fileName,
+            exported.content,
+            getCadMimeType(cadFormat),
+            false,
+          )
+        }
+        return {
+          ok: true,
+          message: exported.savedPath
+            ? `已导出 ${exported.fileName}（${exported.byteLength} 字节 · ${exported.savedPath}）`
+            : `已导出 ${exported.fileName}（${exported.byteLength} 字节）`,
+        }
+      }
+      if (exported.code !== 'BACKEND_UNAVAILABLE') {
+        return {
+          ok: false,
+          message: `CAD 导出失败（${exported.code}）：${exported.message}`,
+        }
+      }
+    }
+  }
 
   const formatLabel: Record<CadExportOptionId, string> = {
     step: 'STEP (.step)',
@@ -581,6 +647,8 @@ export function ExportHistoryModal({
       const cadOutcome = await executeDesktopCadExport({
         optionId,
         selectedRevision: selectedVersion.revision,
+        transport: reportExport.transport,
+        projectId: reportExport.projectId,
         desktopApi,
       })
       setExportingId(null)

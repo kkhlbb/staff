@@ -151,6 +151,7 @@ export function SimulationWhatIfPanel({
       aria-label="3D 仿真诊断与 What-If 面板"
       data-testid="simulation-whatif-panel"
       data-expanded={drawerOpen ? 'true' : 'false'}
+      data-solver-source={result.source ?? 'local'}
     >
       {/* 36px 1-line monospace summary bar (default collapsed in conversation view) */}
       <button

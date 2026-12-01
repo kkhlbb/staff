@@ -14,6 +14,18 @@ import type {
   CliChatRequest,
   CliChatSendResult,
   CliChatEvent,
+  AssemblyRuntimeFailure,
+  ImportStepToProjectRequest,
+  ImportStepToProjectResult,
+  EvaluateAssemblyGeometryRequest,
+  EvaluateAssemblyGeometryResult,
+  SuggestAssemblyMatesRequest,
+  SuggestAssemblyMatesResult,
+  RunAssemblySolverRequest,
+  RunAssemblySolverResult,
+  AssemblyCadExportFormat,
+  ExportAssemblyCadRequest,
+  ExportAssemblyCadResult,
 } from './project-agent/m1-workbench'
 export type {
   CliEngineId,
@@ -22,6 +34,18 @@ export type {
   CliChatRequest,
   CliChatSendResult,
   CliChatEvent,
+  AssemblyRuntimeFailure,
+  ImportStepToProjectRequest,
+  ImportStepToProjectResult,
+  EvaluateAssemblyGeometryRequest,
+  EvaluateAssemblyGeometryResult,
+  SuggestAssemblyMatesRequest,
+  SuggestAssemblyMatesResult,
+  RunAssemblySolverRequest,
+  RunAssemblySolverResult,
+  AssemblyCadExportFormat,
+  ExportAssemblyCadRequest,
+  ExportAssemblyCadResult,
 }
 import type { M1AuthorizationRequest } from './project-agent/m1-local-authorization-2002.ts'
 import type { EntryScope } from './project-agent/m1-entry-1933.ts'
@@ -125,6 +149,11 @@ export const IPC_CHANNELS = {
   detectCliAgents: 'cli-chat:detect',
   sendCliChat: 'cli-chat:send',
   stopCliChat: 'cli-chat:stop',
+  importStepToProject: 'assembly:import-step',
+  evaluateAssemblyGeometry: 'assembly:evaluate-geometry',
+  suggestAssemblyMates: 'assembly:suggest-mates',
+  runAssemblySolver: 'assembly:run-solver',
+  exportAssemblyCad: 'assembly:export-cad',
   m1RequestAuthorization: 'm1-project:request-authorization',
   m1RevokeAuthorization: 'm1-project:revoke-authorization',
   m1GetProjectContext: 'm1-project:context',
@@ -1805,6 +1834,12 @@ export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3Wor
   exportApprovedVersion?(request: AgentExportRequest): Promise<ToolResult<AgentExportValue>>
   /** 订阅任务/步骤快照；返回取消订阅函数。 */
   onAgentEvent?(listener: (payload: AgentTaskView) => void): () => void
+  /* ---- 3D 装配实时内核通道（OCCT + Solver + Mate Drafts + Orthographic/STEP Export） ---- */
+  importStepToProject(request?: ImportStepToProjectRequest): Promise<ImportStepToProjectResult>
+  evaluateAssemblyGeometry(request?: EvaluateAssemblyGeometryRequest): Promise<EvaluateAssemblyGeometryResult>
+  suggestAssemblyMates(request?: SuggestAssemblyMatesRequest): Promise<SuggestAssemblyMatesResult>
+  runAssemblySolver(request: RunAssemblySolverRequest): Promise<RunAssemblySolverResult>
+  exportAssemblyCad(request: ExportAssemblyCadRequest): Promise<ExportAssemblyCadResult>
 }
 
 /** 应用与 IPC 协议的稳定标识，测试与契约文档共用。 */

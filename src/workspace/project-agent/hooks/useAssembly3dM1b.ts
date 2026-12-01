@@ -6,6 +6,17 @@ import {
   createDefaultM1bAssemblyFixture,
   formatHumanReadableFeatureLabel,
 } from '../assembly3dMath'
+import {
+  applyAssemblySolverResult,
+  buildAssemblyMateFromDraft,
+  callEvaluateAssemblyGeometry,
+  callRunAssemblySolver,
+  callSuggestAssemblyMates,
+  hasAssemblyRuntimeMethod,
+  normalizeRuntimeDrawing,
+  normalizeRuntimeMateDrafts,
+  type ImportStepToProjectSuccess,
+} from '../assemblyRuntimeAdapter'
 import { resolvePartDisplayColor } from '../assemblyTreeModel'
 import {
   computeLocalGdtSimulationDiagnostics,
@@ -18,6 +29,7 @@ import type {
   AiMateDraftItem,
   AssemblyFeatureSelectionItem,
   AssemblyGroup,
+  AssemblyMate,
   AssemblyModelV1,
   CameraPresetId,
   ContextPillActionId,
@@ -27,16 +39,19 @@ import type {
   GdtDisplayMode,
   GdtFeatureControl,
   GdtMaterialModifier,
+  MeasurementSpec,
   PartMesh,
   PickedFeatureGeometryKind,
   SimulationDiagnosticResult,
   SimulationLoopSpec,
 } from '../assembly3dTypes'
-import type { M2CameraState, M2ModelFeatureItem } from '../m2WorkbenchBridge'
+import type { M2CameraState, M2DrawingVector, M2ModelFeatureItem } from '../m2WorkbenchBridge'
 
 export interface UseAssembly3dM1bOptions {
   readonly transport: ElectronTransport
   readonly projectId: string
+  readonly projectPath?: string | null
+  readonly hasActiveDesktopProject?: boolean
   readonly baseRevision?: string | null
   readonly draftRevision: string | null
   readonly writerEpoch?: number
@@ -57,7 +72,21 @@ export interface UseAssembly3dM1bOptions {
   readonly onUpdateCamera: (updater: (prev: M2CameraState) => M2CameraState) => void
   readonly onSetContextFeedback: (message: string | null) => void
   readonly onDraftRevisionUpdated?: (nextDraftRevision: string) => void
+  readonly onRuntimeDrawingUpdated?: (drawing: M2DrawingVector) => void
   readonly onBringTextToChat: (promptText: string) => void
+}
+
+function createEmptyAssemblyModel(): AssemblyModelV1 {
+  return {
+    schemaVersion: 1,
+    units: 'mm',
+    parts: [],
+    features: [],
+    mates: [],
+    datums: [],
+    gdt: [],
+    measurements: [],
+  }
 }
 
 function deriveFeaturesFromPartMeshes(partMeshes: readonly PartMesh[]): {
@@ -177,6 +206,8 @@ function applyGdtStackupMetrics(
 export function useAssembly3dM1b({
   transport,
   projectId,
+  projectPath = null,
+  hasActiveDesktopProject = false,
   baseRevision,
   draftRevision,
   writerEpoch,
@@ -194,11 +225,19 @@ export function useAssembly3dM1b({
   onUpdateCamera,
   onSetContextFeedback,
   onDraftRevisionUpdated,
+  onRuntimeDrawingUpdated,
   onBringTextToChat,
 }: UseAssembly3dM1bOptions) {
+  const hasEvaluateRuntime = hasAssemblyRuntimeMethod(transport, 'evaluateAssemblyGeometry')
+  const hasSuggestMatesRuntime = hasAssemblyRuntimeMethod(transport, 'suggestAssemblyMates')
+  const hasSolverRuntime = hasAssemblyRuntimeMethod(transport, 'runAssemblySolver')
   const hasExplicitAssemblyContext = Boolean(
     initialAssembly3d || (initialPartMeshes && initialPartMeshes.length > 0),
   )
+  const isRealOrEmptyProject =
+    hasActiveDesktopProject ||
+    initialAssembly3d !== undefined ||
+    initialPartMeshes !== undefined
 
   const [capabilityFlag, setCapabilityFlag] = useState<boolean>(false)
 
@@ -220,26 +259,50 @@ export function useAssembly3dM1b({
     }
   }, [transport, feature3dAssemblyM1Prop, hasExplicitAssemblyContext])
 
+  const [runtimePartMeshes, setRuntimePartMeshes] = useState<readonly PartMesh[] | null>(null)
+  const runtimePartMeshesRef = useRef<readonly PartMesh[] | null>(runtimePartMeshes)
+  useEffect(() => {
+    runtimePartMeshesRef.current = runtimePartMeshes
+  }, [runtimePartMeshes])
+
+  const hasImportedRuntimeGeometry = Boolean(runtimePartMeshes && runtimePartMeshes.length > 0)
+
   const feature3dAssemblyM1 =
     feature3dAssemblyM1Prop !== undefined
       ? feature3dAssemblyM1Prop
-      : hasExplicitAssemblyContext || capabilityFlag
+      : hasExplicitAssemblyContext || hasImportedRuntimeGeometry || capabilityFlag
 
   const defaultFixture = useMemo(() => createDefaultM1bAssemblyFixture(), [])
   const defaultGdtFixture = useMemo(() => createDefaultM3gGdtFixture(), [])
 
+  const [assemblyModel, setAssemblyModel] = useState<AssemblyModelV1>(
+    () => initialAssembly3d ?? createEmptyAssemblyModel(),
+  )
+  const assemblyModelRef = useRef<AssemblyModelV1>(assemblyModel)
+  useEffect(() => {
+    assemblyModelRef.current = assemblyModel
+  }, [assemblyModel])
+
   const assemblyGroups: readonly AssemblyGroup[] = useMemo(
-    () => (feature3dAssemblyM1 ? (initialAssembly3d?.assemblyGroups ?? []) : []),
-    [feature3dAssemblyM1, initialAssembly3d?.assemblyGroups],
+    () => (feature3dAssemblyM1 ? (assemblyModel.assemblyGroups ?? initialAssembly3d?.assemblyGroups ?? []) : []),
+    [feature3dAssemblyM1, assemblyModel.assemblyGroups, initialAssembly3d?.assemblyGroups],
   )
 
   const partMeshes: readonly PartMesh[] = useMemo(() => {
     if (!feature3dAssemblyM1) return []
-    const baseMeshes =
-      initialPartMeshes && initialPartMeshes.length > 0
-        ? initialPartMeshes
-        : defaultFixture.partMeshes
-    const modelPartById = new Map((initialAssembly3d?.parts ?? []).map((p) => [p.id, p]))
+    const baseMeshes: readonly PartMesh[] =
+      runtimePartMeshes !== null
+        ? runtimePartMeshes
+        : initialPartMeshes !== undefined
+          ? initialPartMeshes
+          : isRealOrEmptyProject
+            ? []
+            : defaultFixture.partMeshes
+    const modelPartById = new Map(
+      (assemblyModel.parts.length > 0 ? assemblyModel.parts : (initialAssembly3d?.parts ?? [])).map(
+        (p) => [p.id, p],
+      ),
+    )
     return baseMeshes.map((mesh, index) => {
       const modelPart = modelPartById.get(mesh.partId)
       const groupId =
@@ -254,7 +317,15 @@ export function useAssembly3dM1b({
         ...(groupId !== undefined ? { groupId } : {}),
       }
     })
-  }, [feature3dAssemblyM1, initialPartMeshes, initialAssembly3d?.parts, defaultFixture.partMeshes])
+  }, [
+    feature3dAssemblyM1,
+    runtimePartMeshes,
+    initialPartMeshes,
+    isRealOrEmptyProject,
+    assemblyModel.parts,
+    initialAssembly3d?.parts,
+    defaultFixture.partMeshes,
+  ])
 
   const { features: assemblyFeatures, itemById: assemblyFeatureMap } = useMemo(
     () => deriveFeaturesFromPartMeshes(partMeshes),
@@ -283,23 +354,29 @@ export function useAssembly3dM1b({
   const [hoveredFeatureId, setHoveredFeatureId] = useState<string | null>(null)
 
   // M3G GD&T, Datums, Smart Anti-Occlusion & Four-Way Highlight state
+  const useEmptyDefaults = hasActiveDesktopProject
   const [datums, setDatums] = useState<readonly DatumDefinition[]>(() =>
-    initialDatums ?? initialAssembly3d?.datums ?? defaultGdtFixture.datums,
+    initialDatums ??
+    initialAssembly3d?.datums ??
+    (useEmptyDefaults ? [] : defaultGdtFixture.datums),
   )
   const [gdtControls, setGdtControls] = useState<readonly GdtFeatureControl[]>(() =>
-    initialGdtControls ?? initialAssembly3d?.gdt ?? defaultGdtFixture.gdtControls,
+    initialGdtControls ??
+    initialAssembly3d?.gdt ??
+    (useEmptyDefaults ? [] : defaultGdtFixture.gdtControls),
   )
   const [gdtDisplayMode, setGdtDisplayMode] = useState<GdtDisplayMode>('smart')
   const [editingGdtId, setEditingGdtId] = useState<string | null>(null)
   const [fourWayTarget, setFourWayTarget] = useState<FourWayHighlightTarget | null>(null)
   const [hoveredGdtDraft, setHoveredGdtDraft] = useState<AiGdtDraftItem | null>(null)
 
-  // AI Mate Drafts state
+  // AI Mate Drafts state (prefer real suggestAssemblyMates over hardcoded fixture drafts)
   const [aiMateDrafts, setAiMateDrafts] = useState<readonly AiMateDraftItem[]>(() =>
-    initialAiMateDrafts ?? defaultFixture.aiMateDrafts,
+    initialAiMateDrafts ??
+    (useEmptyDefaults ? [] : defaultFixture.aiMateDrafts),
   )
   const [mateDraftsFeedback, setMateDraftsFeedback] = useState<string | null>(null)
-  const [appliedMatesCount, setAppliedMatesCount] = useState<number>(0)
+  const appliedMatesCount = assemblyModel.mates.length
 
   // AI GD&T & Datum Drafts state
   const [aiGdtDrafts, setAiGdtDrafts] = useState<readonly AiGdtDraftItem[]>(() =>
@@ -334,8 +411,16 @@ export function useAssembly3dM1b({
     const nextKey = `${projectId}:${simulationSpec.id}:${initialAssembly3d?.parts.length ?? 0}`
     if (contextKeyRef.current === nextKey) return
     contextKeyRef.current = nextKey
-    const nextDatums = initialDatums ?? initialAssembly3d?.datums ?? defaultGdtFixture.datums
-    const nextControls = initialGdtControls ?? initialAssembly3d?.gdt ?? defaultGdtFixture.gdtControls
+    const nextDatums =
+      initialDatums ??
+      initialAssembly3d?.datums ??
+      (useEmptyDefaults ? [] : defaultGdtFixture.datums)
+    const nextControls =
+      initialGdtControls ??
+      initialAssembly3d?.gdt ??
+      (useEmptyDefaults ? [] : defaultGdtFixture.gdtControls)
+    setRuntimePartMeshes(null)
+    setAssemblyModel(initialAssembly3d ?? createEmptyAssemblyModel())
     setHiddenPartIds(new Set())
     setHoveredFeatureId(null)
     setEditingGdtId(null)
@@ -357,9 +442,128 @@ export function useAssembly3dM1b({
     initialAssembly3d,
     initialDatums,
     initialGdtControls,
+    useEmptyDefaults,
     defaultGdtFixture.datums,
     defaultGdtFixture.gdtControls,
     featureKindById,
+    featureLabelById,
+  ])
+
+  const refreshMateDrafts = useCallback(async () => {
+    if (!feature3dAssemblyM1 || !hasSuggestMatesRuntime) return
+    const res = await callSuggestAssemblyMates(transport, {
+      projectId,
+      projectPath,
+    })
+    if (res?.ok) {
+      setAiMateDrafts(normalizeRuntimeMateDrafts(res.drafts, featureLabelById))
+    }
+  }, [feature3dAssemblyM1, hasSuggestMatesRuntime, transport, projectId, projectPath, featureLabelById])
+
+  const refreshAssemblyGeometry = useCallback(async () => {
+    if (!feature3dAssemblyM1 || !hasEvaluateRuntime) return null
+    const res = await callEvaluateAssemblyGeometry(transport, {
+      projectId,
+      projectPath,
+    })
+    if (!res?.ok) return res
+    setRuntimePartMeshes(res.partMeshes)
+    if (res.assembly) {
+      setAssemblyModel(res.assembly)
+      setDatums(res.assembly.datums)
+      setGdtControls(res.assembly.gdt)
+    } else if (res.partMeshes.length === 0) {
+      setAssemblyModel(createEmptyAssemblyModel())
+    }
+    if (res.drawing) {
+      const vector = normalizeRuntimeDrawing(
+        res.drawing,
+        latestDraftRevisionRef.current ?? draftRevision ?? 'draft-1',
+      )
+      if (vector) {
+        onRuntimeDrawingUpdated?.(vector)
+      }
+    }
+    return res
+  }, [
+    feature3dAssemblyM1,
+    hasEvaluateRuntime,
+    transport,
+    projectId,
+    projectPath,
+    draftRevision,
+    onRuntimeDrawingUpdated,
+  ])
+
+  // Track 2: Hydrate real OCCT meshes & HLR drawing when opening a project without explicit initialPartMeshes
+  useEffect(() => {
+    if (!feature3dAssemblyM1 || !hasEvaluateRuntime) return
+    if (initialPartMeshes && initialPartMeshes.length > 0) return
+    let active = true
+    void callEvaluateAssemblyGeometry(transport, {
+      projectId,
+      projectPath,
+    }).then((res) => {
+      if (!active || !res?.ok) return
+      if (
+        res.partMeshes.length === 0 &&
+        runtimePartMeshesRef.current &&
+        runtimePartMeshesRef.current.length > 0
+      ) {
+        return
+      }
+      runtimePartMeshesRef.current = res.partMeshes
+      setRuntimePartMeshes(res.partMeshes)
+      if (res.assembly) {
+        setAssemblyModel(res.assembly)
+        setDatums(res.assembly.datums)
+        setGdtControls(res.assembly.gdt)
+      }
+      if (res.drawing) {
+        const vector = normalizeRuntimeDrawing(
+          res.drawing,
+          latestDraftRevisionRef.current ?? draftRevision ?? 'draft-1',
+        )
+        if (vector) {
+          onRuntimeDrawingUpdated?.(vector)
+        }
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [
+    feature3dAssemblyM1,
+    hasEvaluateRuntime,
+    initialPartMeshes,
+    transport,
+    projectId,
+    projectPath,
+    draftRevision,
+    onRuntimeDrawingUpdated,
+  ])
+
+  // Track 3: Load real mate drafts from suggestAssemblyMates when available
+  useEffect(() => {
+    if (!feature3dAssemblyM1 || !hasSuggestMatesRuntime || initialAiMateDrafts !== undefined) return
+    let active = true
+    void callSuggestAssemblyMates(transport, {
+      projectId,
+      projectPath,
+    }).then((res) => {
+      if (!active || !res?.ok) return
+      setAiMateDrafts(normalizeRuntimeMateDrafts(res.drafts, featureLabelById))
+    })
+    return () => {
+      active = false
+    }
+  }, [
+    feature3dAssemblyM1,
+    hasSuggestMatesRuntime,
+    initialAiMateDrafts,
+    transport,
+    projectId,
+    projectPath,
     featureLabelById,
   ])
 
@@ -466,51 +670,6 @@ export function useAssembly3dM1b({
     return items
   }, [feature3dAssemblyM1, selectedObjectIds, assemblyFeatureMap])
 
-  const executeContextAction = useCallback(
-    (actionId: ContextPillActionId) => {
-      if (selectedAssemblyItems.length === 0) return
-      const labels = selectedAssemblyItems.map(formatHumanReadableFeatureLabel)
-
-      switch (actionId) {
-        case 'set-datum':
-          onSetContextFeedback(`已将「${labels[0]}」设为装配基准 A。`)
-          return
-        case 'add-second-feature':
-          setAdditivePickMode((prev) => !prev)
-          onSetContextFeedback(
-            !additivePickMode
-              ? '请点击 3D 画布中的第二个特征以完成双选。'
-              : '已退出加选模式。',
-          )
-          return
-        case 'create-face-contact':
-          setAppliedMatesCount((c) => c + 1)
-          onSetContextFeedback(`已建立面贴合配合：${labels[0]} ↔ ${labels[1]}。`)
-          return
-        case 'create-coaxial':
-          setAppliedMatesCount((c) => c + 1)
-          onSetContextFeedback(`已建立同轴配合：${labels[0]} ↔ ${labels[1]}。`)
-          return
-        case 'create-distance-align':
-          setAppliedMatesCount((c) => c + 1)
-          onSetContextFeedback(`已建立距离/对齐配合：${labels[0]} ↔ ${labels[1]}。`)
-          return
-        case 'create-3d-loop':
-          onSetContextFeedback(`已设为 3D 封闭环测量目标：${labels[0]} 与 ${labels[1]}。`)
-          return
-        case 'send-to-ai':
-          onBringTextToChat(
-            labels.length === 2
-              ? `请分析「${labels[0]}」与「${labels[1]}」之间的配合与 3D 公差封闭环。`
-              : `请针对「${labels[0]}」给出公差与装配基准建议。`,
-          )
-          onSetContextFeedback(`已将「${labels.join('、')}」带入 AI 对话。`)
-          return
-      }
-    },
-    [selectedAssemblyItems, additivePickMode, onSetContextFeedback, onBringTextToChat],
-  )
-
   const toggleMateDraft = useCallback((draftId: string) => {
     setAiMateDrafts((prev) =>
       prev.map((item) =>
@@ -518,20 +677,6 @@ export function useAssembly3dM1b({
       ),
     )
   }, [])
-
-  const applySelectedMateDrafts = useCallback(() => {
-    const toApply = aiMateDrafts.filter((item) => item.selected && !item.applied)
-    if (toApply.length === 0) return
-    setAiMateDrafts((prev) =>
-      prev.map((item) =>
-        item.selected && !item.applied ? { ...item, applied: true } : item,
-      ),
-    )
-    setAppliedMatesCount((prev) => prev + toApply.length)
-    setMateDraftsFeedback(
-      `已确认并应用 ${toApply.length} 条 AI 建议配合（${toApply.map((m) => m.mateTypeLabel).join('、')}）。`,
-    )
-  }, [aiMateDrafts])
 
   const stageDatumToTransport = useCallback(
     async (
@@ -634,6 +779,7 @@ export function useAssembly3dM1b({
       nextControls: readonly GdtFeatureControl[],
       nextDatums: readonly DatumDefinition[],
       gdtEdits?: readonly GdtWhatIfEdit[],
+      nextAssembly?: AssemblyModelV1,
     ) => {
       // Fast deterministic local recomputation (< 5ms) ensures responsive <350ms UI
       const localResult = computeLocalGdtSimulationDiagnostics(simulationSpec, {
@@ -651,6 +797,12 @@ export function useAssembly3dM1b({
       setSimulationComputing(true)
       simSeqRef.current += 1
       const seq = simSeqRef.current
+
+      const effectiveAssembly: AssemblyModelV1 = {
+        ...(nextAssembly ?? assemblyModelRef.current),
+        datums: [...nextDatums],
+        gdt: [...nextControls],
+      }
 
       simDebounceRef.current = setTimeout(() => {
         simDebounceRef.current = null
@@ -707,30 +859,69 @@ export function useAssembly3dM1b({
             })
         }
 
-        if (typeof transport.analyzeGdtStackup === 'function') {
-          void transport
-            .analyzeGdtStackup({
-              projectId,
-              draftRevision: activeDraftRevision,
-              expectedWriterEpoch: writerEpoch ?? 0,
-              monteCarlo,
-              ...(gdtEdits && gdtEdits.length > 0 ? { edits: gdtEdits } : {}),
-            })
+        const runFallbackGdtOrLegacy = () => {
+          if (typeof transport.analyzeGdtStackup === 'function') {
+            void transport
+              .analyzeGdtStackup({
+                projectId,
+                draftRevision: activeDraftRevision,
+                expectedWriterEpoch: writerEpoch ?? 0,
+                monteCarlo,
+                ...(gdtEdits && gdtEdits.length > 0 ? { edits: gdtEdits } : {}),
+              })
+              .then((res) => {
+                if (seq !== simSeqRef.current) return
+                if (res.ok) {
+                  setSimulationComputing(false)
+                  const metrics = res.value.whatIf ?? res.value.baseline
+                  setSimulationResult((prev) => applyGdtStackupMetrics(prev, metrics))
+                  return
+                }
+                if (res.error.code === 'BACKEND_UNAVAILABLE') {
+                  void runLegacySimulation()
+                  return
+                }
+                setSimulationComputing(false)
+                if (res.error.code !== 'FEATURE_DISABLED' && res.error.code !== 'AUTH_REQUIRED') {
+                  onSetContextFeedback(`GD&T 仿真计算失败：${res.error.message}`)
+                }
+              })
+              .catch(() => {
+                if (seq !== simSeqRef.current) return
+                setSimulationComputing(false)
+              })
+            return
+          }
+          void runLegacySimulation()
+        }
+
+        // Track 3: Prefer real runAssemblySolver when available on Transport
+        if (hasSolverRuntime) {
+          void callRunAssemblySolver(transport, {
+            projectId,
+            projectPath,
+            assembly: effectiveAssembly,
+            samples: monteCarlo.samples,
+            seed: monteCarlo.seed,
+            ...(gdtEdits && gdtEdits.length > 0 ? { gdtEdits } : {}),
+            ...(Object.keys(nextOverrides).length > 0
+              ? { incremental: { toleranceOverrides: nextOverrides } }
+              : {}),
+          })
             .then((res) => {
               if (seq !== simSeqRef.current) return
-              if (res.ok) {
+              if (res?.ok) {
                 setSimulationComputing(false)
-                const metrics = res.value.whatIf ?? res.value.baseline
-                setSimulationResult((prev) => applyGdtStackupMetrics(prev, metrics))
+                setSimulationResult((prev) => applyAssemblySolverResult(prev, res).simulationResult)
                 return
               }
-              if (res.error.code === 'BACKEND_UNAVAILABLE') {
-                void runLegacySimulation()
+              if (!res || res.code === 'BACKEND_UNAVAILABLE') {
+                runFallbackGdtOrLegacy()
                 return
               }
               setSimulationComputing(false)
-              if (res.error.code !== 'FEATURE_DISABLED' && res.error.code !== 'AUTH_REQUIRED') {
-                onSetContextFeedback(`GD&T 仿真计算失败：${res.error.message}`)
+              if (res.code !== 'FEATURE_DISABLED' && res.code !== 'AUTH_REQUIRED') {
+                onSetContextFeedback(`3D 装配仿真求解失败：${res.message}`)
               }
             })
             .catch(() => {
@@ -740,7 +931,7 @@ export function useAssembly3dM1b({
           return
         }
 
-        void runLegacySimulation()
+        runFallbackGdtOrLegacy()
       }, 60)
     },
     [
@@ -748,10 +939,70 @@ export function useAssembly3dM1b({
       featureKindById,
       featureLabelById,
       transport,
+      hasSolverRuntime,
       projectId,
+      projectPath,
       draftRevision,
       writerEpoch,
       onSetContextFeedback,
+    ],
+  )
+
+  const triggerAssemblySolve = useCallback(
+    async (overrideAssembly?: AssemblyModelV1 | null) => {
+      if (!hasSolverRuntime) return null
+      setSimulationComputing(true)
+      simSeqRef.current += 1
+      const seq = simSeqRef.current
+      const res = await callRunAssemblySolver(transport, {
+        projectId,
+        projectPath,
+        assembly: overrideAssembly ?? assemblyModelRef.current,
+        samples: Math.min(simulationSpec.sampleCount, 10000),
+        seed: simulationSpec.seed,
+      })
+      if (seq !== simSeqRef.current) return res
+      setSimulationComputing(false)
+      if (res?.ok) {
+        setSimulationResult((prev) => applyAssemblySolverResult(prev, res).simulationResult)
+      }
+      return res
+    },
+    [hasSolverRuntime, transport, projectId, projectPath, simulationSpec.sampleCount, simulationSpec.seed],
+  )
+
+  const applyImportedStepResult = useCallback(
+    (imported: ImportStepToProjectSuccess) => {
+      runtimePartMeshesRef.current = imported.partMeshes
+      setRuntimePartMeshes(imported.partMeshes)
+      const nextAssembly = imported.assembly ?? assemblyModelRef.current
+      if (imported.assembly) {
+        setAssemblyModel(imported.assembly)
+        setDatums(imported.assembly.datums)
+        setGdtControls(imported.assembly.gdt)
+      }
+      if (imported.draftRevision) {
+        latestDraftRevisionRef.current = imported.draftRevision
+        onDraftRevisionUpdated?.(imported.draftRevision)
+      }
+      if (imported.drawing) {
+        const vector = normalizeRuntimeDrawing(
+          imported.drawing,
+          imported.draftRevision ?? latestDraftRevisionRef.current ?? draftRevision ?? 'draft-1',
+        )
+        if (vector) {
+          onRuntimeDrawingUpdated?.(vector)
+        }
+      }
+      void refreshMateDrafts()
+      void triggerAssemblySolve(nextAssembly)
+    },
+    [
+      draftRevision,
+      onDraftRevisionUpdated,
+      onRuntimeDrawingUpdated,
+      refreshMateDrafts,
+      triggerAssemblySolve,
     ],
   )
 
@@ -778,6 +1029,11 @@ export function useAssembly3dM1b({
         a.label.localeCompare(b.label),
       )
       setDatums(nextDatums)
+      const nextAssembly: AssemblyModelV1 = {
+        ...assemblyModelRef.current,
+        datums: nextDatums,
+      }
+      setAssemblyModel(nextAssembly)
       const label = featureLabelById.get(featureId) ?? featureId
       onSetContextFeedback(`已将「${label}」设为装配基准 ${letter}。`)
       void stageDatumToTransport(
@@ -795,7 +1051,7 @@ export function useAssembly3dM1b({
         ],
         onSetContextFeedback,
       )
-      scheduleSimulationRefresh(toleranceOverrides, gdtControls, nextDatums)
+      scheduleSimulationRefresh(toleranceOverrides, gdtControls, nextDatums, undefined, nextAssembly)
     },
     [
       datums,
@@ -809,10 +1065,140 @@ export function useAssembly3dM1b({
     ],
   )
 
+  const executeContextAction = useCallback(
+    (actionId: ContextPillActionId) => {
+      if (selectedAssemblyItems.length === 0) return
+      const labels = selectedAssemblyItems.map(formatHumanReadableFeatureLabel)
+
+      switch (actionId) {
+        case 'set-datum':
+          assignDatum(selectedAssemblyItems[0].featureId, 'A')
+          return
+        case 'add-second-feature':
+          setAdditivePickMode((prev) => !prev)
+          onSetContextFeedback(
+            !additivePickMode
+              ? '请点击 3D 画布中的第二个特征以完成双选。'
+              : '已退出加选模式。',
+          )
+          return
+        case 'create-face-contact':
+        case 'create-coaxial':
+        case 'create-distance-align': {
+          if (selectedAssemblyItems.length < 2) return
+          const f0 = selectedAssemblyItems[0].featureId
+          const f1 = selectedAssemblyItems[1].featureId
+          const mateKind =
+            actionId === 'create-face-contact'
+              ? 'face-contact'
+              : actionId === 'create-coaxial'
+                ? 'coaxial'
+                : 'distance'
+          const mateId = `mate-${mateKind}-${assemblyModelRef.current.mates.length + 1}`
+          const newMate: AssemblyMate =
+            mateKind === 'distance'
+              ? {
+                  id: mateId,
+                  kind: 'distance',
+                  featureIds: [f0, f1],
+                  constrainedDofs: ['tz'],
+                  distanceQ: 0,
+                }
+              : {
+                  id: mateId,
+                  kind: mateKind,
+                  featureIds: [f0, f1],
+                  constrainedDofs:
+                    mateKind === 'coaxial' ? ['tx', 'ty', 'rx', 'ry'] : ['tz', 'rx', 'ry'],
+                }
+          const nextAssembly: AssemblyModelV1 = {
+            ...assemblyModelRef.current,
+            mates: [...assemblyModelRef.current.mates, newMate],
+          }
+          setAssemblyModel(nextAssembly)
+          const mateLabel =
+            actionId === 'create-face-contact'
+              ? '面贴合'
+              : actionId === 'create-coaxial'
+                ? '同轴'
+                : '距离/对齐'
+          onSetContextFeedback(`已建立${mateLabel}配合：${labels[0]} ↔ ${labels[1]}。`)
+          scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
+          return
+        }
+        case 'create-3d-loop': {
+          if (selectedAssemblyItems.length < 2) return
+          const f0 = selectedAssemblyItems[0].featureId
+          const f1 = selectedAssemblyItems[1].featureId
+          const newMeasurement: MeasurementSpec = {
+            id: `meas-loop-${assemblyModelRef.current.measurements.length + 1}`,
+            kind: 'gap',
+            featureIds: [f0, f1],
+          }
+          const nextAssembly: AssemblyModelV1 = {
+            ...assemblyModelRef.current,
+            measurements: [...assemblyModelRef.current.measurements, newMeasurement],
+          }
+          setAssemblyModel(nextAssembly)
+          onSetContextFeedback(`已设为 3D 封闭环测量目标：${labels[0]} 与 ${labels[1]}。`)
+          scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
+          return
+        }
+        case 'send-to-ai':
+          onBringTextToChat(
+            labels.length === 2
+              ? `请分析「${labels[0]}」与「${labels[1]}」之间的配合与 3D 公差封闭环。`
+              : `请针对「${labels[0]}」给出公差与装配基准建议。`,
+          )
+          onSetContextFeedback(`已将「${labels.join('、')}」带入 AI 对话。`)
+          return
+      }
+    },
+    [
+      selectedAssemblyItems,
+      additivePickMode,
+      assignDatum,
+      onSetContextFeedback,
+      onBringTextToChat,
+      scheduleSimulationRefresh,
+      toleranceOverrides,
+      gdtControls,
+      datums,
+    ],
+  )
+
+  const applySelectedMateDrafts = useCallback(() => {
+    const toApply = aiMateDrafts.filter((item) => item.selected && !item.applied)
+    if (toApply.length === 0) return
+    const existingIds = new Set(assemblyModelRef.current.mates.map((m) => m.id))
+    const newMates = toApply
+      .map(buildAssemblyMateFromDraft)
+      .filter((mate) => !existingIds.has(mate.id))
+    const nextAssembly: AssemblyModelV1 = {
+      ...assemblyModelRef.current,
+      mates: [...assemblyModelRef.current.mates, ...newMates],
+    }
+    setAssemblyModel(nextAssembly)
+    setAiMateDrafts((prev) =>
+      prev.map((item) =>
+        item.selected && !item.applied ? { ...item, applied: true } : item,
+      ),
+    )
+    setMateDraftsFeedback(
+      `已确认并应用 ${toApply.length} 条 AI 建议配合（${toApply.map((m) => m.mateTypeLabel).join('、')}）。`,
+    )
+    scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
+  }, [aiMateDrafts, scheduleSimulationRefresh, toleranceOverrides, gdtControls, datums])
+
   const createGdtControl = useCallback(
     (control: GdtFeatureControl) => {
       const nextControls = [...gdtControls, control]
       setGdtControls(nextControls)
+      const nextAssembly: AssemblyModelV1 = {
+        ...assemblyModelRef.current,
+        gdt: nextControls,
+      }
+      setAssemblyModel(nextAssembly)
       const summary = formatFcfCells(control, datums, featureKindById.get(control.featureId)).summaryText
       const label = featureLabelById.get(control.featureId) ?? control.featureId
       onSetContextFeedback(`已为「${label}」贴附 GD&T 框格 ${summary}。`)
@@ -831,7 +1217,7 @@ export function useAssembly3dM1b({
         ],
         onSetContextFeedback,
       )
-      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums)
+      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums, undefined, nextAssembly)
     },
     [
       gdtControls,
@@ -871,6 +1257,11 @@ export function useAssembly3dM1b({
         return next
       })
       setGdtControls(nextControls)
+      const nextAssembly: AssemblyModelV1 = {
+        ...assemblyModelRef.current,
+        gdt: nextControls,
+      }
+      setAssemblyModel(nextAssembly)
       if (updatedControl) {
         const controlToStage: GdtFeatureControl = updatedControl
         const label = featureLabelById.get(controlToStage.featureId) ?? controlToStage.featureId
@@ -900,7 +1291,7 @@ export function useAssembly3dM1b({
               },
             ]
           : []
-      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums, edits)
+      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums, edits, nextAssembly)
     },
     [
       gdtControls,
@@ -917,8 +1308,13 @@ export function useAssembly3dM1b({
     (gdtId: string) => {
       const nextControls = gdtControls.filter((c) => c.id !== gdtId)
       setGdtControls(nextControls)
+      const nextAssembly: AssemblyModelV1 = {
+        ...assemblyModelRef.current,
+        gdt: nextControls,
+      }
+      setAssemblyModel(nextAssembly)
       setEditingGdtId((prev) => (prev === gdtId ? null : prev))
-      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums)
+      scheduleSimulationRefresh(toleranceOverrides, nextControls, datums, undefined, nextAssembly)
     },
     [gdtControls, toleranceOverrides, datums, scheduleSimulationRefresh],
   )
@@ -977,6 +1373,12 @@ export function useAssembly3dM1b({
 
     setDatums(nextDatums)
     setGdtControls(nextControls)
+    const nextAssembly: AssemblyModelV1 = {
+      ...assemblyModelRef.current,
+      datums: nextDatums,
+      gdt: nextControls,
+    }
+    setAssemblyModel(nextAssembly)
     setAiGdtDrafts((prev) =>
       prev.map((item) => (item.selected && !item.applied ? { ...item, applied: true } : item)),
     )
@@ -993,7 +1395,7 @@ export function useAssembly3dM1b({
       }
     })()
 
-    scheduleSimulationRefresh(toleranceOverrides, nextControls, nextDatums)
+    scheduleSimulationRefresh(toleranceOverrides, nextControls, nextDatums, undefined, nextAssembly)
   }, [
     aiGdtDrafts,
     datums,
@@ -1050,10 +1452,15 @@ export function useAssembly3dM1b({
 
   return {
     feature3dAssemblyM1,
+    assemblyModel,
     assemblyGroups,
     partMeshes,
     assemblyFeatures,
     featureKindById,
+    refreshAssemblyGeometry,
+    refreshMateDrafts,
+    triggerAssemblySolve,
+    applyImportedStepResult,
     hiddenPartIds,
     togglePartVisibility,
     setPartsVisibility,

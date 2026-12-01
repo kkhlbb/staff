@@ -82,12 +82,22 @@ import {
   type CreateProjectRequest,
   type DraftRef,
   type DrawingRequest,
+  type EvaluateAssemblyGeometryRequest,
+  type EvaluateAssemblyGeometryResult,
+  type ExportAssemblyCadRequest,
+  type ExportAssemblyCadResult,
   type GeometryRequest,
   type ImportProjectRequest,
+  type ImportStepToProjectRequest,
+  type ImportStepToProjectResult,
   type ProjectRef,
   type ProjectSummary,
+  type RunAssemblySolverRequest,
+  type RunAssemblySolverResult,
   type SimulationRequest,
   type SimulationResult,
+  type SuggestAssemblyMatesRequest,
+  type SuggestAssemblyMatesResult,
   type Transport,
   type TransportCapabilities,
   type WriterRequest,
@@ -961,6 +971,111 @@ export function createElectronTransport(
       }
     },
 
+    async importStepToProject(
+      request?: ImportStepToProjectRequest,
+    ): Promise<ImportStepToProjectResult> {
+      const fn = primaryRecord?.importStepToProject
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：importStepToProject）',
+        }
+      }
+      try {
+        return await (
+          fn as (req?: ImportStepToProjectRequest) => Promise<ImportStepToProjectResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, 'STEP 导入异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
+    async evaluateAssemblyGeometry(
+      request?: EvaluateAssemblyGeometryRequest,
+    ): Promise<EvaluateAssemblyGeometryResult> {
+      const fn = primaryRecord?.evaluateAssemblyGeometry
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：evaluateAssemblyGeometry）',
+        }
+      }
+      try {
+        return await (
+          fn as (req?: EvaluateAssemblyGeometryRequest) => Promise<EvaluateAssemblyGeometryResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, '装配几何求值异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
+    async suggestAssemblyMates(
+      request?: SuggestAssemblyMatesRequest,
+    ): Promise<SuggestAssemblyMatesResult> {
+      const fn = primaryRecord?.suggestAssemblyMates
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：suggestAssemblyMates）',
+        }
+      }
+      try {
+        return await (
+          fn as (req?: SuggestAssemblyMatesRequest) => Promise<SuggestAssemblyMatesResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, '装配配合推导异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
+    async runAssemblySolver(
+      request: RunAssemblySolverRequest,
+    ): Promise<RunAssemblySolverResult> {
+      const fn = primaryRecord?.runAssemblySolver
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：runAssemblySolver）',
+        }
+      }
+      try {
+        return await (
+          fn as (req: RunAssemblySolverRequest) => Promise<RunAssemblySolverResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, '装配求解器执行异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
+    async exportAssemblyCad(
+      request: ExportAssemblyCadRequest,
+    ): Promise<ExportAssemblyCadResult> {
+      const fn = primaryRecord?.exportAssemblyCad
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：exportAssemblyCad）',
+        }
+      }
+      try {
+        return await (
+          fn as (req: ExportAssemblyCadRequest) => Promise<ExportAssemblyCadResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, 'CAD 导出异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
     async reconnectSession(request) {
       if (!probes.m1.capabilities.reconnect || !probes.m1.bridge.reconnectM1Session) {
         return unavailableResult<M1ConnectionStatusSnapshot>('reconnectM1Session')
@@ -1311,6 +1426,11 @@ export function resolveWorkbenchTransport(
       getConnectionStatus: generic.getConnectionStatus.bind(generic),
       testModelConnection: generic.testModelConnection.bind(generic),
       listModels: generic.listModels.bind(generic),
+      importStepToProject: generic.importStepToProject?.bind(generic),
+      evaluateAssemblyGeometry: generic.evaluateAssemblyGeometry?.bind(generic),
+      suggestAssemblyMates: generic.suggestAssemblyMates?.bind(generic),
+      runAssemblySolver: generic.runAssemblySolver?.bind(generic),
+      exportAssemblyCad: generic.exportAssemblyCad?.bind(generic),
     }
   }
   return createElectronTransport(options)

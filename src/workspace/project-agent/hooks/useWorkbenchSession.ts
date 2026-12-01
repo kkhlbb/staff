@@ -42,9 +42,11 @@ export interface UseWorkbenchSessionOptions {
   readonly transport: ElectronTransport
   readonly initialProjectId: string
   readonly initialProjectName: string
+  readonly initialProjectPath?: string | null
   readonly initialBaseRevision: string | null
   readonly initialDraftRevision: string | null
   readonly desktopBoundProjectId?: string | null
+  readonly onCliAssemblyRefresh?: () => void | Promise<void>
   readonly onRequestDesktopProjectForReadonlyAuth?: (
     requestedProjectId: string,
   ) => Promise<DesktopProjectOpenForAuthResult>
@@ -77,9 +79,11 @@ export function useWorkbenchSession({
   transport,
   initialProjectId,
   initialProjectName,
+  initialProjectPath = null,
   initialBaseRevision,
   initialDraftRevision,
   desktopBoundProjectId,
+  onCliAssemblyRefresh,
   onRequestDesktopProjectForReadonlyAuth,
   autoRequestReadonlyAuth = false,
   onAutoReadonlyAuthConsumed,
@@ -310,6 +314,17 @@ export function useWorkbenchSession({
     const tracker = trackerRef.current
     const capturedProjectId = tracker.projectId
     shellPublic.setPreviewMessage('CLI 已更新项目，正在同步最新模型与预览…')
+    if (onCliAssemblyRefresh) {
+      void Promise.resolve(onCliAssemblyRefresh())
+        .then(() => {
+          if (tracker.mounted && tracker.projectId === capturedProjectId) {
+            shellPublic.setPreviewMessage('已同步 CLI 的最新 3D 模型与仿真结果。')
+          }
+        })
+        .catch(() => {
+          // Keep current state on transient refresh error
+        })
+    }
     if (!transport.probes.m2.capabilities.previewSnapshot) {
       return
     }
@@ -349,7 +364,7 @@ export function useWorkbenchSession({
       .catch(() => {
         // Keep current canvas state on transient refresh error
       })
-  }, [transport, baseRevision, markHasRealRequirementsContext, shellPublic, viewport])
+  }, [transport, baseRevision, markHasRealRequirementsContext, onCliAssemblyRefresh, shellPublic, viewport])
 
   const {
     setActivities,
@@ -362,6 +377,7 @@ export function useWorkbenchSession({
     trackerRef,
     projectId,
     projectName,
+    projectPath: initialProjectPath,
     draftRevision,
     initialConnectionSource: initialConnectionSnapshot?.source,
     builtinUnlocked: agentPublic.builtinUnlocked,
