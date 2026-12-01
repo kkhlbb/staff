@@ -2,6 +2,20 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.7 - 2026-12-01
+
+Minimalist onboarding declutter, banner cleanup, and human-readable error messages.
+
+### Changed
+- **Minimalist Onboarding (`OnboardingWizard.tsx`, -303 lines)**:
+  - Removed the `01 / 02` stepper, built-in example templates section (and all 3 template cards), redundant card/hero subtitles, local executable/config/backup file paths, manual MCP JSON copy blocks, internal authority state-machine panel, Model API probe explanation, 3D assembly checkbox, and `暂不连接` skip button.
+  - Organized Step 2 into quiet mode tabs (`本地 Agent CLI` | `内置模型 API`), merging local CLI agents into a single unified list that displays **only detected/ready CLIs** (hiding uninstalled clients with a concise fallback hint when none are installed).
+- **Clean Status Banners & Human-Readable Error Copy**:
+  - Removed the developer-facing readonly-auth & takeover banner from `WorkbenchStatusBanners.tsx`, replacing genuine disconnects with a concise notice + `重试` button (preserving the `"3D 功能未启用，点此开启"` banner).
+  - Mapped raw internal error codes (`AUTH_REQUIRED`, `INVALID_SCOPE`, `WRITER_REVOKED`, `WRITER_HELD`) in user-facing messages to short plain Chinese via `formatHumanWorkbenchError`.
+
+---
+
 ## v1.1.6 - 2026-12-01
 
 Unified 4-CLI streaming chat page, taskbook drag-and-drop/picker, MCP draft checkpoints/preview export, interference risk diagnostics, and Windows/CSS polish.
