@@ -1,170 +1,209 @@
 /* ============================================================================
-   @layer tokens — Theme tokens: Warm Charcoal (dark default) & Warm Parchment (light)
+   Theme tokens — Claude Code Aesthetic: Warm Charcoal (dark) & Warm Parchment (light)
+   3 calm surface tiers · 1px translucent hairlines · 1 signature terracotta accent
    ============================================================================ */
 
 :root,
 .pa-workbench,
 .pa-workbench[data-theme="dark"] {
-  /* Core v4 Warm Charcoal Tokens (Dark Default) */
-  --bg: #161615;
-  --panel: #1B1B19;
-  --elev: #232320;
-  --canvas: #141413;
-  --line: #282825;
-  --line-2: #363632;
-  --text: #E6E4DE;
-  --text-2: #9D9A92;
-  --text-3: #68655E;
-  --accent: #CC785C;
-  --accent-bg: rgba(204, 120, 92, 0.10);
-  --ok: #78A581;
-  --warn: #CFA15C;
-  --bad: #C9685F;
-  --cap-hover: rgba(255, 255, 255, 0.06);
+  /* Core Warm Charcoal 3-Tier Surface Palette (Dark Default) */
+  --bg-canvas: #141413;
+  --bg-app: #1B1A19;
+  --bg-elevated: #232220;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-user-msg: #262522;
 
-  /* Semantic Aliases mapped 1:1 to Warm Charcoal */
-  --bg-app: var(--bg);
-  --bg-canvas: var(--canvas);
-  --bg-surface: var(--panel);
-  --bg-subtle: var(--bg);
-  --bg-hover: var(--elev);
-  --bg-elevated: var(--elev);
-  --border-hairline: var(--line);
-  --border-strong: var(--line-2);
-  --text-primary: var(--text);
-  --text-secondary: var(--text-2);
-  --text-muted: var(--text-3);
-  --accent-hover: #D6866B;
-  --accent-soft: var(--accent-bg);
-  --accent-border: rgba(204, 120, 92, 0.36);
+  /* 1px Subtle Translucent Hairlines */
+  --border-hairline: rgba(255, 255, 255, 0.075);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --border-focus: rgba(217, 119, 87, 0.55);
 
-  /* 工程检查状态色板（暖中性克制映射） */
+  /* Text Hierarchy */
+  --text-primary: #ECEBE4;
+  --text-secondary: #A19E95;
+  --text-muted: #6F6C65;
+
+  /* Single Signature Terracotta Accent */
+  --accent: #D97757;
+  --accent-hover: #E28668;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --accent-bg: rgba(217, 119, 87, 0.14);
+  --accent-fg: #141413;
+  --accent-border: rgba(217, 119, 87, 0.40);
+
+  /* Semantic Status Palette */
+  --ok: #5EB88A;
+  --ok-soft: rgba(94, 184, 138, 0.12);
+  --warn: #D8A24A;
+  --warn-soft: rgba(216, 162, 74, 0.12);
+  --err: #DC6B6B;
+  --err-soft: rgba(220, 107, 107, 0.12);
+  --bad: var(--err);
+
+  /* Short-name Aliases (1:1 mapped to Warm Charcoal) */
+  --bg: var(--bg-app);
+  --panel: var(--bg-app);
+  --elev: var(--bg-elevated);
+  --canvas: var(--bg-canvas);
+  --bg-surface: var(--bg-app);
+  --bg-subtle: var(--bg-canvas);
+  --line: var(--border-hairline);
+  --line-2: var(--border-subtle);
+  --text: var(--text-primary);
+  --text-2: var(--text-secondary);
+  --text-3: var(--text-muted);
+  --cap-hover: var(--bg-hover);
+
+  /* Engineering Check Status Tokens */
   --pass: var(--ok);
-  --pass-bg: rgba(120, 165, 129, 0.12);
-  --pass-border: rgba(120, 165, 129, 0.32);
+  --pass-bg: var(--ok-soft);
+  --pass-border: rgba(94, 184, 138, 0.30);
 
-  --fail: var(--bad);
-  --fail-bg: rgba(201, 104, 95, 0.12);
-  --fail-border: rgba(201, 104, 95, 0.34);
+  --fail: var(--err);
+  --fail-bg: var(--err-soft);
+  --fail-border: rgba(220, 107, 107, 0.32);
 
-  --warn-bg: rgba(207, 161, 92, 0.12);
-  --warn-border: rgba(207, 161, 92, 0.32);
+  --warn-bg: var(--warn-soft);
+  --warn-border: rgba(216, 162, 74, 0.30);
 
-  --uncovered: var(--text-2);
-  --uncovered-bg: rgba(157, 154, 146, 0.10);
-  --uncovered-border: var(--line-2);
+  --uncovered: var(--text-secondary);
+  --uncovered-bg: rgba(161, 158, 149, 0.10);
+  --uncovered-border: var(--border-subtle);
 
-  --execfail: var(--bad);
-  --execfail-bg: rgba(201, 104, 95, 0.14);
-  --execfail-border: rgba(201, 104, 95, 0.36);
+  --execfail: var(--err);
+  --execfail-bg: rgba(220, 107, 107, 0.14);
+  --execfail-border: rgba(220, 107, 107, 0.34);
 
   --checking: var(--accent);
-  --checking-bg: var(--accent-bg);
+  --checking-bg: var(--accent-soft);
   --checking-border: var(--accent-border);
 
   --shadow-sm: none;
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
 
-  /* 3D / 2D 精密画布色板 */
-  --canvas-grid: rgba(230, 228, 222, 0.04);
-  --cad-paper: #1B1B19;
-  --cad-ink: #E6E4DE;
-  --cad-dim: #CC785C;
-  --cad-center: #C9685F;
-  --cad-hidden: #9D9A92;
-  --cad-frame: #363632;
-  --cad-mesh-fill: #4A4945;
-  --cad-mesh-stroke: #9D9A92;
-  --cad-mesh-highlight-fill: rgba(207, 161, 92, 0.28);
-  --cad-mesh-highlight-stroke: #CFA15C;
-  --cad-mesh-selected-fill: rgba(204, 120, 92, 0.32);
-  --cad-mesh-selected-stroke: #CC785C;
-  --code-bg: #161615;
-  --code-text: #E6E4DE;
+  /* 3D / 2D Precision Canvas Tokens */
+  --grid-dot: rgba(255, 255, 255, 0.06);
+  --canvas-grid: rgba(255, 255, 255, 0.06);
+  --cad-paper: #1B1A19;
+  --cad-ink: #D6D3C9;
+  --cad-dim: #D97757;
+  --cad-center: #DC6B6B;
+  --cad-hidden: #66635C;
+  --cad-frame: rgba(255, 255, 255, 0.12);
+  --cad-mesh-fill: #2C2B28;
+  --cad-mesh-stroke: #A19E95;
+  --cad-mesh-highlight-fill: rgba(216, 162, 74, 0.26);
+  --cad-mesh-highlight-stroke: #D8A24A;
+  --cad-mesh-selected-fill: rgba(217, 119, 87, 0.28);
+  --cad-mesh-selected-stroke: #D97757;
+  --code-bg: #141413;
+  --code-text: #ECEBE4;
 
-  --pa-font-sans: "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
-  --pa-font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace;
+  --pa-font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --pa-font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
   color-scheme: dark;
 }
 
 .pa-workbench[data-theme="light"],
 .pa-workbench.pa-workbench--light {
-  /* Core v4 Warm Parchment Tokens (Light) */
-  --bg: #F6F4EF;
-  --panel: #FAF9F6;
-  --elev: #EFEDE6;
-  --canvas: #F2F0EA;
-  --line: #E4E1D8;
-  --line-2: #CFCBC0;
-  --text: #1F1E1B;
-  --text-2: #625F57;
-  --text-3: #969287;
-  --accent: #B85D3E;
-  --accent-bg: rgba(184, 93, 62, 0.08);
-  --ok: #33754A;
-  --warn: #9B6C1F;
-  --bad: #B5453C;
-  --cap-hover: rgba(0, 0, 0, 0.055);
+  /* Core Warm Parchment 3-Tier Surface Palette (Light) */
+  --bg-canvas: #F2F0E9;
+  --bg-app: #FAF9F5;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: rgba(28, 25, 23, 0.045);
+  --bg-active: rgba(28, 25, 23, 0.08);
+  --bg-user-msg: #EFEDE6;
 
-  /* Semantic Aliases mapped 1:1 to Warm Parchment */
-  --bg-app: var(--bg);
-  --bg-canvas: var(--canvas);
-  --bg-surface: var(--panel);
-  --bg-subtle: var(--bg);
-  --bg-hover: var(--elev);
-  --bg-elevated: var(--elev);
-  --border-hairline: var(--line);
-  --border-strong: var(--line-2);
-  --text-primary: var(--text);
-  --text-secondary: var(--text-2);
-  --text-muted: var(--text-3);
-  --accent-hover: #A24F32;
-  --accent-soft: var(--accent-bg);
-  --accent-border: rgba(184, 93, 62, 0.30);
+  /* 1px Subtle Translucent Hairlines */
+  --border-hairline: rgba(28, 25, 23, 0.085);
+  --border-subtle: rgba(28, 25, 23, 0.14);
+  --border-strong: rgba(28, 25, 23, 0.14);
+  --border-focus: rgba(198, 97, 63, 0.50);
+
+  /* Text Hierarchy */
+  --text-primary: #1F1E1B;
+  --text-secondary: #5C5952;
+  --text-muted: #8A867D;
+
+  /* Single Signature Terracotta Accent */
+  --accent: #C6613F;
+  --accent-hover: #B25232;
+  --accent-soft: rgba(198, 97, 63, 0.11);
+  --accent-bg: rgba(198, 97, 63, 0.11);
+  --accent-fg: #FFFFFF;
+  --accent-border: rgba(198, 97, 63, 0.34);
+
+  /* Semantic Status Palette */
+  --ok: #1F7A53;
+  --ok-soft: rgba(31, 122, 83, 0.10);
+  --warn: #9F6714;
+  --warn-soft: rgba(159, 103, 20, 0.10);
+  --err: #B83A3A;
+  --err-soft: rgba(184, 58, 58, 0.10);
+  --bad: var(--err);
+
+  /* Short-name Aliases (1:1 mapped to Warm Parchment) */
+  --bg: var(--bg-app);
+  --panel: var(--bg-app);
+  --elev: var(--bg-elevated);
+  --canvas: var(--bg-canvas);
+  --bg-surface: var(--bg-app);
+  --bg-subtle: var(--bg-canvas);
+  --line: var(--border-hairline);
+  --line-2: var(--border-subtle);
+  --text: var(--text-primary);
+  --text-2: var(--text-secondary);
+  --text-3: var(--text-muted);
+  --cap-hover: var(--bg-hover);
 
   --pass: var(--ok);
-  --pass-bg: rgba(51, 117, 74, 0.09);
-  --pass-border: rgba(51, 117, 74, 0.28);
+  --pass-bg: var(--ok-soft);
+  --pass-border: rgba(31, 122, 83, 0.28);
 
-  --fail: var(--bad);
-  --fail-bg: rgba(181, 69, 60, 0.09);
-  --fail-border: rgba(181, 69, 60, 0.28);
+  --fail: var(--err);
+  --fail-bg: var(--err-soft);
+  --fail-border: rgba(184, 58, 58, 0.28);
 
-  --warn-bg: rgba(155, 108, 31, 0.09);
-  --warn-border: rgba(155, 108, 31, 0.28);
+  --warn-bg: var(--warn-soft);
+  --warn-border: rgba(159, 103, 20, 0.28);
 
-  --uncovered: var(--text-2);
-  --uncovered-bg: var(--elev);
-  --uncovered-border: var(--line-2);
+  --uncovered: var(--text-secondary);
+  --uncovered-bg: var(--bg-user-msg);
+  --uncovered-border: var(--border-subtle);
 
-  --execfail: var(--bad);
-  --execfail-bg: rgba(181, 69, 60, 0.10);
-  --execfail-border: rgba(181, 69, 60, 0.30);
+  --execfail: var(--err);
+  --execfail-bg: rgba(184, 58, 58, 0.10);
+  --execfail-border: rgba(184, 58, 58, 0.30);
 
   --checking: var(--accent);
-  --checking-bg: var(--accent-bg);
+  --checking-bg: var(--accent-soft);
   --checking-border: var(--accent-border);
 
   --shadow-sm: none;
-  --shadow-md: 0 8px 20px rgba(31, 30, 27, 0.10);
-  --shadow-lg: 0 12px 28px rgba(31, 30, 27, 0.14);
+  --shadow-md: 0 8px 20px rgba(28, 25, 23, 0.10);
+  --shadow-lg: 0 10px 28px rgba(28, 25, 23, 0.12);
+  --shadow-float: 0 10px 28px rgba(28, 25, 23, 0.12);
 
-  --canvas-grid: rgba(31, 30, 27, 0.045);
-  --cad-paper: #FAF9F6;
-  --cad-ink: #1F1E1B;
-  --cad-dim: #B85D3E;
-  --cad-center: #B5453C;
-  --cad-hidden: #625F57;
-  --cad-frame: #CFCBC0;
-  --cad-mesh-fill: #C4C0B6;
-  --cad-mesh-stroke: #625F57;
-  --cad-mesh-highlight-fill: rgba(155, 108, 31, 0.22);
-  --cad-mesh-highlight-stroke: #9B6C1F;
-  --cad-mesh-selected-fill: rgba(184, 93, 62, 0.26);
-  --cad-mesh-selected-stroke: #B85D3E;
-  --code-bg: #EFEDE6;
+  --grid-dot: rgba(28, 25, 23, 0.075);
+  --canvas-grid: rgba(28, 25, 23, 0.075);
+  --cad-paper: #FAF9F5;
+  --cad-ink: #2E2C28;
+  --cad-dim: #C6613F;
+  --cad-center: #B83A3A;
+  --cad-hidden: #9B978D;
+  --cad-frame: rgba(28, 25, 23, 0.14);
+  --cad-mesh-fill: #E8E5DC;
+  --cad-mesh-stroke: #5C5952;
+  --cad-mesh-highlight-fill: rgba(159, 103, 20, 0.20);
+  --cad-mesh-highlight-stroke: #9F6714;
+  --cad-mesh-selected-fill: rgba(198, 97, 63, 0.22);
+  --cad-mesh-selected-stroke: #C6613F;
+  --code-bg: #F2F0E9;
   --code-text: #1F1E1B;
 
   color-scheme: light;

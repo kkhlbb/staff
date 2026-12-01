@@ -1,5 +1,5 @@
 /* ============================================================================
-   @layer overlays — Popovers, dropdown menus, OnboardingWizard, FloatingCompareWindow & toasts
+   Overlays — Popovers, dropdown menus, OnboardingWizard, FloatingCompareWindow & toasts
    ============================================================================ */
 
 .pa-onboarding-shell {
@@ -30,31 +30,32 @@
 }
 
 .pa-option-card {
-  border: 1px solid var(--border-hairline);
-  border-radius: 11px;
-  padding: 14px 16px;
-  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--bg-elevated);
   color: var(--text-primary);
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
   min-width: 0;
   box-sizing: border-box;
   overflow-wrap: anywhere;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .pa-option-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-sm);
-  background: var(--bg-subtle);
+  border-color: var(--border-focus);
+  background: var(--bg-hover);
 }
 
 .pa-option-card-active {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm);
+  box-shadow: 0 0 0 1px var(--accent);
   background: var(--accent-soft);
 }
 
@@ -184,6 +185,94 @@
   min-width: 0;
 }
 
+.pa-onboarding-stepper {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa-onboarding-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.pa-onboarding-step-pill-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pa-onboarding-step-pill-done {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.pa-onboarding-step-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.pa-onboarding-step-pill-active .pa-onboarding-step-num {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.pa-onboarding-step-arrow {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.pa-onboarding-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pa-onboarding-project-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.pa-onboarding-project-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 @media (max-width: 1460px) {
   .pa-onboarding-options-two {
     grid-template-columns: 1fr;
@@ -255,15 +344,15 @@
 
 .pa-proj-menu {
   position: absolute;
-  top: 34px;
+  top: 38px;
   left: 0;
   width: 248px;
-  background: var(--panel);
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
   padding: 5px 0;
   z-index: 80;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-float);
   -webkit-app-region: no-drag;
 }
 

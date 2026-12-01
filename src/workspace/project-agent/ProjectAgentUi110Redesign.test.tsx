@@ -287,15 +287,15 @@ describe('UI110-FE-01: v1.1.0 应用级 UI 焕新（v4 原型像素级对齐专�
     expect(css).toMatch(/\.pa-workbench-body\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*1;/s)
 
     // P2: 深色默认 token 选择器不得包含后代 .pa-panel / .pa-preview，否则会覆盖外层 [data-theme="light"] 浅色变量
-    const darkTokenHeader = css.slice(0, css.indexOf('--bg: #161615;'))
+    const darkTokenHeader = css.slice(0, css.indexOf('--bg-app: #1B1A19;'))
     expect(darkTokenHeader).not.toContain('.pa-panel')
     expect(darkTokenHeader).not.toContain('.pa-preview')
 
     // P2: 浅色暖羊皮纸变量完整声明于 [data-theme="light"] 与 .pa-workbench--light
     expect(css).toMatch(/\.pa-workbench\[data-theme="light"\],\s*\.pa-workbench\.pa-workbench--light\s*\{/)
-    expect(css).toContain('--bg: #F6F4EF;')
-    expect(css).toContain('--panel: #FAF9F6;')
-    expect(css).toContain('--elev: #EFEDE6;')
-    expect(css).toContain('--canvas: #F2F0EA;')
+    expect(css).toContain('--bg-canvas: #F2F0E9;')
+    expect(css).toContain('--bg-app: #FAF9F5;')
+    expect(css).toContain('--bg-elevated: #FFFFFF;')
+    expect(css).toContain('--bg-user-msg: #EFEDE6;')
   })
 })

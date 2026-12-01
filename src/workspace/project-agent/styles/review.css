@@ -1,5 +1,5 @@
 /* ============================================================================
-   @layer components — Unified review tasks panel, completion view, migration & report export
+   Review — Quiet review checklist, completion view, migration & report export
    ============================================================================ */
 
 .pa-check {
@@ -7,22 +7,22 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--border-hairline);
   border-radius: 8px;
-  background: var(--bg-subtle);
+  background: var(--bg-canvas);
 }
 
 .pa-pass-box {
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--pass-border);
   background: var(--pass-bg);
   color: var(--pass);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .pa-check-trigger {
@@ -34,20 +34,21 @@
   cursor: pointer;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   color: inherit;
 }
 
 .pa-evidence-card {
-  border-color: var(--accent-border);
-  background: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  background: var(--bg-canvas);
 }
 
 .pa-pdf-excerpt-box {
   border: 1px solid var(--border-hairline);
-  border-radius: 7px;
+  border-radius: 6px;
   padding: 8px 10px;
-  background: var(--bg-surface);
+  background: var(--bg-app);
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--text-primary);
@@ -62,16 +63,16 @@
 .pa-completion-view {
   max-width: 1020px;
   margin: 0 auto;
-  border-color: var(--accent-border);
-  border-radius: 12px;
+  border-color: var(--border-subtle);
+  border-radius: 10px;
   padding: 18px 20px;
-  background: var(--bg-surface);
+  background: var(--bg-elevated);
   box-shadow: var(--shadow-md);
   gap: 14px;
 }
 
 .pa-confirm-box {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
 }
 
@@ -79,8 +80,8 @@
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--warn-border);
-  padding: 10px 16px;
-  background: var(--warn-bg);
+  padding: 10px 14px;
+  background: var(--warn-soft);
 }
 
 .pa-migration-drawer {
@@ -89,12 +90,18 @@
 }
 
 .pa-evidence-chip {
-  font-size: 10.5px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--bg-subtle);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   color: var(--text-secondary);
+}
+
+.pa-evidence-chip-active {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .pa-report-export-card {
@@ -116,7 +123,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
+  background: var(--bg-canvas);
 }
 
 .pa-report-feedback {
@@ -124,15 +131,10 @@
   word-break: break-word;
 }
 
-.pa-evidence-chip-active {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.14);
-}
-
 .pa-review-passed-drawer {
   border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid color-mix(in srgb, #34c759 35%, var(--line));
+  background: var(--bg-canvas);
+  border: 1px solid var(--pass-border);
   overflow: hidden;
 }
 
@@ -143,8 +145,9 @@
   justify-content: space-between;
   padding: 8px 10px;
   border: none;
-  background: color-mix(in srgb, #34c759 9%, var(--panel));
-  color: var(--text);
+  border-radius: 0;
+  background: var(--ok-soft);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
@@ -155,13 +158,13 @@
 }
 
 .pa-review-pass-dot {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #28a745;
-  color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 700;
+  background: var(--ok);
+  color: var(--accent-fg);
+  font-size: 10px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -169,26 +172,26 @@
 
 .pa-review-passed-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-review-passed-count {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, #34c759 16%, transparent);
-  color: #28a745;
+  border-radius: 4px;
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .pa-review-toggle-lbl {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 
 .pa-review-passed-list {
   padding: 8px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border-hairline);
   margin: 0;
   list-style: none;
 }
@@ -201,33 +204,33 @@
 
 .pa-review-card {
   border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  padding: 9px 10px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .pa-review-card-pass {
-  background: var(--elev);
-  padding: 7px 9px;
+  background: var(--bg-app);
+  padding: 8px 10px;
 }
 
 .pa-review-card-clarify {
-  border-left: 3px solid #7c3aed;
+  border-left: 2px solid var(--accent);
 }
 
 .pa-review-card-fail {
-  border-left: 3px solid #e53935;
+  border-left: 2px solid var(--err);
 }
 
 .pa-review-card-warn {
-  border-left: 3px solid #f59e0b;
+  border-left: 2px solid var(--warn);
 }
 
 .pa-review-card-pending {
-  border-left: 3px solid var(--accent);
+  border-left: 2px solid var(--border-subtle);
 }
 
 .pa-review-card-top {
@@ -240,73 +243,76 @@
 .pa-review-card-head {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
 .pa-review-code {
-  font-size: 10px;
-  font-weight: 700;
+  font-family: var(--pa-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
   padding: 1px 5px;
   border-radius: 4px;
-  background: var(--elev);
-  color: var(--text-2);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .pa-review-card-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pa-review-badge {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 400;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 4px;
   flex-shrink: 0;
 }
 
 .pa-review-badge-pass {
-  background: color-mix(in srgb, #34c759 16%, transparent);
-  color: #28a745;
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .pa-review-badge-clarify {
-  background: color-mix(in srgb, #7c3aed 16%, transparent);
-  color: #8b5cf6;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .pa-review-badge-fail {
-  background: color-mix(in srgb, #e53935 16%, transparent);
-  color: #ef4444;
+  background: var(--err-soft);
+  color: var(--err);
 }
 
 .pa-review-badge-warn {
-  background: color-mix(in srgb, #f59e0b 16%, transparent);
-  color: #f59e0b;
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .pa-review-badge-pending {
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
 }
 
 .pa-review-card-desc,
 .pa-review-card-anchor {
   margin: 0;
-  font-size: 11px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
 .pa-review-clarify-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 7px 8px;
-  border-radius: 7px;
-  background: color-mix(in srgb, #7c3aed 7%, var(--bg));
-  border: 1px solid color-mix(in srgb, #7c3aed 26%, var(--line));
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-app);
+  border: 1px solid var(--accent-border);
 }

@@ -1,103 +1,81 @@
 /* ============================================================================
-   @layer primitives — Shared base primitives, buttons, inputs, badges, focus rings, M0/M1 base
+   Primitives — Scoped workbench element resets, quiet buttons, inputs, badges & focus rings
    ============================================================================ */
 
-.pa-header,
-.pa-row,
-.pa-controls {
-  display: flex;
-  flex-wrap: wrap;
+/* Scoped bare-element resets: beat src/index.css in source order via :where()
+   while staying at (0,0,1) specificity so all .pa-* classes override cleanly. */
+:where(.pa-workbench, .pa-panel, .pa-preview, .pa-onboarding-shell, .pa-onboarding-overlay, .pa-modal-backdrop, .pa-export-modal-backdrop, .pa-popover) button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease;
 }
 
-.pa-header {
-  justify-content: space-between;
-}
-
-.pa-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
+:where(.pa-workbench, .pa-panel, .pa-preview, .pa-onboarding-shell, .pa-onboarding-overlay, .pa-modal-backdrop, .pa-export-modal-backdrop, .pa-popover) :is(input, select, textarea) {
+  font: inherit;
   color: var(--text-primary);
-  letter-spacing: -0.01em;
-}
-
-.pa-muted {
-  color: var(--text-secondary);
-  font-size: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 5px 8px;
   margin: 0;
 }
 
-.pa-mono {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--pa-font-mono);
+:where(.pa-workbench, .pa-panel, .pa-preview, .pa-onboarding-shell, .pa-onboarding-overlay, .pa-modal-backdrop, .pa-export-modal-backdrop, .pa-popover) :is(h1, h2, h3) {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 500;
+  line-height: 1.3;
 }
+
+:where(.pa-workbench, .pa-panel, .pa-preview, .pa-onboarding-shell, .pa-onboarding-overlay, .pa-modal-backdrop, .pa-export-modal-backdrop, .pa-popover) :is(button, input, select, textarea):focus-visible {
+  outline: 1.5px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.pa-header, .pa-row, .pa-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pa-header { justify-content: space-between; }
+.pa-title { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--text-primary); letter-spacing: -0.01em; }
+.pa-muted { color: var(--text-secondary); font-size: 12px; margin: 0; }
+.pa-mono { font-variant-numeric: tabular-nums; font-family: var(--pa-font-mono); }
 
 .pa-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   border: 1px solid transparent;
   white-space: nowrap;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
-.pa-tone-pass {
-  color: var(--pass);
-  background: var(--pass-bg);
-  border-color: var(--pass-border);
-}
+.pa-tone-pass { color: var(--pass); background: var(--pass-bg); border-color: var(--pass-border); }
+.pa-tone-pending { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+.pa-tone-danger { color: var(--fail); background: var(--fail-bg); border-color: var(--fail-border); }
+.pa-tone-execfail { color: var(--execfail); background: var(--execfail-bg); border-color: var(--execfail-border); }
+.pa-tone-action { color: var(--checking); background: var(--checking-bg); border-color: var(--checking-border); }
+.pa-tone-muted { color: var(--uncovered); background: var(--uncovered-bg); border-color: var(--uncovered-border); }
 
-.pa-tone-pending {
-  color: var(--warn);
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-
-.pa-tone-danger {
-  color: var(--fail);
-  background: var(--fail-bg);
-  border-color: var(--fail-border);
-}
-
-.pa-tone-execfail {
-  color: var(--execfail);
-  background: var(--execfail-bg);
-  border-color: var(--execfail-border);
-}
-
-.pa-tone-action {
-  color: var(--checking);
-  background: var(--checking-bg);
-  border-color: var(--checking-border);
-}
-
-.pa-tone-muted {
-  color: var(--uncovered);
-  background: var(--uncovered-bg);
-  border-color: var(--uncovered-border);
-}
-
-.pa-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pa-grid-narrow {
-  grid-template-columns: 1fr;
-}
+.pa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pa-grid-narrow { grid-template-columns: 1fr; }
 
 .pa-card {
   border: 1px solid var(--border-hairline);
-  border-radius: 9px;
+  border-radius: 8px;
   padding: 10px 12px;
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -105,7 +83,7 @@
 
 .pa-card-label {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -120,75 +98,75 @@
 
 .pa-notice {
   padding: 9px 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--warn-border);
   background: var(--warn-bg);
   color: var(--warn);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .pa-danger-box {
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--fail-border);
   background: var(--fail-bg);
   color: var(--fail);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .pa-btn {
-  min-height: 30px;
-  padding: 4px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  height: 28px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .pa-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-strong);
+  background: var(--bg-active);
+  border-color: var(--border-subtle);
 }
 
 .pa-btn-active {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-btn-primary {
   background: var(--accent);
-  border-color: var(--accent);
-  color: #FFFFFF;
-  font-weight: 600;
+  border-color: transparent;
+  color: var(--accent-fg);
+  font-weight: 500;
 }
 
 .pa-btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: #FFFFFF;
+  border-color: transparent;
+  color: var(--accent-fg);
 }
 
 .pa-btn-ghost {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
   background: transparent;
   border-color: transparent;
   color: var(--text-secondary);
@@ -202,47 +180,47 @@
 
 .pa-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.48;
+  opacity: 0.45;
   color: var(--text-muted);
-  background: var(--bg-subtle);
+  background: var(--bg-canvas);
   border-color: var(--border-hairline);
 }
 
 .pa-btn-sm {
+  height: 26px;
   min-height: 26px;
-  padding: 2px 8px;
+  padding: 0 8px;
   font-size: 11.5px;
   border-radius: 6px;
 }
 
 .pa-select {
-  min-height: 30px;
+  min-height: 28px;
   padding: 4px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .pa-link-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 3px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .pa-link-btn:hover {
-  border-color: var(--border-strong);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -257,8 +235,8 @@
 .pa-input:focus-visible,
 .pa-focus-region:focus-visible,
 .pa-sidebar-tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 1.5px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 .pa-preview {
@@ -268,10 +246,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  background: var(--bg-surface);
+  background: var(--bg-app);
   color: var(--text-primary);
   border: 1px solid var(--border-hairline);
-  border-radius: 12px;
+  border-radius: 10px;
   font-family: var(--pa-font-sans);
 }
 
@@ -279,14 +257,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
+  min-height: 26px;
   font-size: 12px;
   color: var(--text-primary);
 }
 
 .pa-project-title {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text-primary);
   white-space: nowrap;
 }
@@ -295,7 +273,7 @@
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--border-hairline);
-  padding: 7px 16px;
+  padding: 7px 14px;
 }
 
 .pa-feature-canvas,
@@ -306,7 +284,7 @@
 }
 
 .pa-chip-title {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-card-selected {
@@ -318,28 +296,28 @@
 .pa-input {
   width: 100%;
   padding: 6px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 12.5px;
 }
 
 .pa-status-box {
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
-  padding: 12px 14px;
-  background: var(--bg-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--bg-canvas);
 }
 
 .pa-code-block {
   margin: 0;
-  padding: 11px 13px;
+  padding: 10px 12px;
   border: none;
   border-radius: 0;
   background: var(--code-bg);
   color: var(--code-text);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.55;
   overflow-x: auto;
   white-space: pre-wrap;
@@ -347,21 +325,20 @@
 }
 
 .pa-icon-btn {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   padding: 0;
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
-  font-size: 15px;
+  color: var(--text-secondary);
+  font-size: 14px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .pa-icon-btn:hover,
@@ -406,11 +383,12 @@
 }
 
 .pa-link-subtle {
+  height: 26px;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 0 8px;
   border-radius: 6px;
   cursor: pointer;
   text-decoration: underline;
@@ -434,20 +412,23 @@
 
 .pa-stage-status-note {
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 
 .pa-text-act {
+  height: 26px;
   border: none;
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
   cursor: pointer;
-  padding: 2px 3px;
+  padding: 0 8px;
 }
 
 .pa-text-act:hover {
-  color: var(--text);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .pa-text-act-accent {
@@ -456,7 +437,8 @@
 }
 
 .pa-text-act-active {
-  color: var(--text);
+  background: var(--bg-active);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -464,7 +446,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--text-3);
+  background: var(--text-muted);
   flex-shrink: 0;
 }
 

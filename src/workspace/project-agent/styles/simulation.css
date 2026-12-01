@@ -1,5 +1,5 @@
 /* ============================================================================
-   @layer components — What-If simulation readout, histogram, deformation heatmap & physics
+   Simulation — Quiet readout strip, What-If sliders, histogram & deformation legend
    ============================================================================ */
 
 .pa-sim-panel {
@@ -24,9 +24,9 @@
 
 .pa-sim-kpi-box {
   border: 1px solid var(--border-hairline);
-  border-radius: 7px;
-  padding: 6px 8px;
-  background: var(--bg-surface);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -44,9 +44,9 @@
 
 .pa-sim-histogram-wrap {
   border: 1px solid var(--border-hairline);
-  border-radius: 7px;
-  padding: 4px;
-  background: var(--bg-surface);
+  border-radius: 8px;
+  padding: 6px;
+  background: var(--bg-canvas);
 }
 
 .pa-sim-histogram-svg {
@@ -56,17 +56,17 @@
 }
 
 .pa-sim-hist-bar {
-  fill: var(--accent, var(--accent));
+  fill: var(--accent);
   opacity: 0.78;
 }
 
 .pa-sim-hist-bar-oos {
-  fill: var(--fail, #dc2626);
+  fill: var(--err);
   opacity: 0.85;
 }
 
 .pa-sim-limit-line {
-  stroke: var(--fail, #dc2626);
+  stroke: var(--err);
   stroke-width: 1.4;
   stroke-dasharray: 3 2;
 }
@@ -94,18 +94,18 @@
 .pa-sim-pareto-item {
   border: 1px solid var(--border-hairline);
   border-radius: 8px;
-  padding: 8px 9px;
-  background: var(--bg-surface);
+  padding: 9px 11px;
+  background: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .pa-sim-pareto-item:hover,
 .pa-sim-pareto-item-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--border-subtle);
+  background: var(--bg-hover);
 }
 
 .pa-sim-pareto-head {
@@ -124,33 +124,33 @@
 }
 
 .pa-sim-share-pct {
-  font-weight: 700;
+  font-weight: 500;
   color: var(--accent);
 }
 
 .pa-pareto-bar-track {
-  height: 5px;
-  border-radius: 4px;
-  background: var(--bg-subtle);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-hover);
   overflow: hidden;
 }
 
 .pa-pareto-bar-fill {
   height: 100%;
-  border-radius: 4px;
-  transition: width 0.18s ease;
+  border-radius: 2px;
+  transition: width 180ms ease;
 }
 
 .pa-pareto-fill-high {
-  background: #ef4444;
+  background: var(--err);
 }
 
 .pa-pareto-fill-mid {
-  background: #f59e0b;
+  background: var(--warn);
 }
 
 .pa-pareto-fill-low {
-  background: #3b82f6;
+  background: var(--accent);
 }
 
 .pa-whatif-slider-row {
@@ -163,15 +163,18 @@
 
 .pa-whatif-slider-row input[type='range'] {
   flex: 1;
-  accent-color: var(--accent, var(--accent));
+  accent-color: var(--accent);
   cursor: pointer;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
 .pa-whatif-val {
   min-width: 64px;
   text-align: right;
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-sim-gdt-metrics {
@@ -216,31 +219,32 @@
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(8px);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
   width: fit-content;
 }
 
 .pa-deformation-mode-btn {
+  height: 24px;
   border: none;
   background: transparent;
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-size: 11px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 0 8px;
+  border-radius: 5px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .pa-deformation-mode-btn:hover {
-  color: #ffffff;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .pa-deformation-mode-btn-active {
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
+  background: var(--bg-active);
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .pa-deformation-anim-pill {
@@ -249,19 +253,20 @@
   gap: 8px;
   padding: 4px 9px;
   border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #e2e8f0;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   font-size: 11px;
   width: fit-content;
 }
 
 .pa-deformation-play-btn {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
+  height: 22px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
   font-size: 11px;
-  padding: 2px 7px;
+  padding: 0 7px;
   border-radius: 5px;
   cursor: pointer;
 }
@@ -283,8 +288,8 @@
   width: 100%;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   color: var(--text-primary);
   font-size: 12px;
 }
@@ -318,8 +323,8 @@
   width: 100%;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
   color: var(--text-primary);
   font-size: 11px;
   resize: vertical;
@@ -327,13 +332,13 @@
 
 .pa-sim-compliant-toggle {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-rigid-warning-banner {
   margin-top: 6px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .pa-sim-compliant-compare {
@@ -344,9 +349,9 @@
   gap: 8px;
   margin-top: 8px;
   padding: 7px 9px;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  background: var(--bg-canvas);
   font-size: 11.5px;
 }
 
@@ -356,43 +361,46 @@
   gap: 2px;
 }
 
+/* Slim Top-Right Deformation Legend Bar */
 .pa-heat-scale {
   position: absolute;
-  top: 12px;
+  top: 14px;
   right: 14px;
   z-index: 14;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-family: var(--pa-font-mono);
-  font-size: 10.5px;
-  color: var(--text-3);
+  font-size: 11px;
+  color: var(--text-muted);
   pointer-events: none;
+  user-select: none;
 }
 
 .pa-heat-bar {
-  width: 68px;
+  width: 72px;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(90deg, #5A5853 0%, #9B876A 45%, #CC785C 80%, #C9564B 100%);
+  background: linear-gradient(90deg, var(--border-subtle), var(--warn), var(--accent));
 }
 
 .pa-deformation-hint-tr {
   position: absolute;
-  top: 32px;
+  top: 34px;
   right: 14px;
   z-index: 14;
   font-size: 11px;
-  color: var(--text-3);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
   padding: 3px 8px;
 }
 
+/* 1-Line Quiet Simulation Readout Bar */
 .pa-readout-bar {
   flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-hairline);
   padding: 0;
   margin: 0;
 }
@@ -400,20 +408,21 @@
 .pa-readout-summary {
   width: 100%;
   height: 36px;
-  padding: 0 16px;
+  padding: 0 14px;
   border: none;
+  border-radius: 0;
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  font-size: 12px;
-  color: var(--text-2);
+  font-size: 11.5px;
+  color: var(--text-secondary);
   text-align: left;
 }
 
 .pa-readout-summary:hover {
-  background: var(--elev);
+  background: var(--bg-hover);
 }
 
 .pa-readout-nums {
@@ -421,34 +430,34 @@
   align-items: center;
   gap: 12px;
   font-size: 11.5px;
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .pa-readout-ok {
   color: var(--ok);
+  font-weight: 500;
 }
 
 .pa-readout-warn {
   color: var(--warn);
+  font-weight: 500;
 }
 
 .pa-readout-bad {
-  color: var(--bad);
+  color: var(--err);
+  font-weight: 500;
 }
 
-.pa-readout-ppm {
-  color: var(--text-3);
-}
-
+.pa-readout-ppm,
 .pa-readout-hint {
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 
 .pa-readout-drawer {
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
   max-height: 340px;
   overflow-y: auto;
   display: flex;

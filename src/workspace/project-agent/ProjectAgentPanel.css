@@ -1,20 +1,18 @@
 /* ============================================================================
-   寸链（Cunlian）工作台设计系统入口（Layered CSS Architecture）
+   寸链（Cunlian）工作台设计系统入口（Ordered CSS Architecture, unlayered）
    ============================================================================ */
 
-@layer tokens, primitives, layout, components, overlays;
-
-@import './styles/tokens.css' layer(tokens);
-@import './styles/primitives.css' layer(primitives);
-@import './styles/layout.css' layer(layout);
-@import './styles/topbar.css' layer(components);
-@import './styles/viewport.css' layer(components);
-@import './styles/drawing.css' layer(components);
-@import './styles/assembly.css' layer(components);
-@import './styles/gdt.css' layer(components);
-@import './styles/simulation.css' layer(components);
-@import './styles/sidebar.css' layer(components);
-@import './styles/chat.css' layer(components);
-@import './styles/review.css' layer(components);
-@import './styles/export-modal.css' layer(overlays);
-@import './styles/modals.css' layer(overlays);
+@import './styles/tokens.css';
+@import './styles/primitives.css';
+@import './styles/layout.css';
+@import './styles/topbar.css';
+@import './styles/viewport.css';
+@import './styles/drawing.css';
+@import './styles/assembly.css';
+@import './styles/gdt.css';
+@import './styles/simulation.css';
+@import './styles/sidebar.css';
+@import './styles/chat.css';
+@import './styles/review.css';
+@import './styles/export-modal.css';
+@import './styles/modals.css';
