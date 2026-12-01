@@ -6,15 +6,22 @@
   padding: 20px 24px 24px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-hairline);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .pa-onboarding-container {
-  max-width: 980px;
+  width: 100%;
+  max-width: min(980px, calc(100vw - 32px));
   margin: 0 auto;
   border-radius: 12px;
   padding: 20px 22px;
   box-shadow: var(--shadow-md);
   gap: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .pa-onboarding-hero {
@@ -32,6 +39,9 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
@@ -145,13 +155,18 @@
   padding: 28px 20px;
   background: var(--bg-app);
   border-bottom: none;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .pa-onboarding-focused .pa-onboarding-container {
   width: 100%;
-  max-width: 720px;
+  max-width: min(720px, calc(100vw - 32px));
   padding: 24px 26px;
   border-radius: 14px;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .pa-onboarding-title {
@@ -166,9 +181,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1460px) {
   .pa-onboarding-options-two {
     grid-template-columns: 1fr;
   }
@@ -178,6 +194,9 @@
   gap: 12px;
   padding: 14px 16px;
   background: var(--bg-subtle);
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 .pa-onboarding-cta-row {
