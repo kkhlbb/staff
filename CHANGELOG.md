@@ -2,6 +2,22 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.5 - 2026-12-01
+
+Startup flow decoupling, legacy route cleanup (-5,000+ lines), topbar/menu streamlining, and Antigravity + DSH local MCP auto-registration.
+
+### Removed
+- **Legacy Desktop Routes & Dead Code**: Removed `#/desktop-legacy` (`DesktopWorkspace`), `#/desktop-m0-preview` (`ProjectAgentM0Preview`), `#/desktop-m1-readonly` (`ProjectAgentM1ReadonlyEntry`), their tests, and legacy menu entries (`返回旧工作台`, `只读授权视图`).
+
+### Changed
+- **Decoupled Minimal Startup Screen**: When `showOnboarding === true`, renders only a minimal `StartupTopBar` (40px drag header with macOS/Win safe-area inset + brand + theme toggle) instead of workbench chrome; removed all Step 1 skip-to-workbench buttons and the fake "使用当前项目，前往第 2 步" card; prevented escaping into an empty workbench when no project is open; disabled Step `02` before project selection; simplified templates to single-click items.
+- **Streamlined Topbar, Menus & Copy**: Removed redundant right-side `本地浏览` button and duplicate project menu items; gated `查看旧项目迁移差异报告` on `hasMigrationReport === true`; stripped internal jargon from the top-right connection popover and removed exposed `FEATURE_3D_ASSEMBLY_M1` flag strings from UI copy.
+
+### Added
+- **Antigravity & DSH Local MCP Auto-Detection**: Added automatic detection, config preview snippets, and atomic one-click registration for **Antigravity** (`~/.gemini/antigravity/mcp_config.json`) and **DSH (DeepSeek Harness)** (`~/.dsh/mcp.json`) in `m1AgentRegistration.ts` and `m1WorkbenchBridge.ts`.
+
+---
+
 ## v1.1.4 - 2026-12-01
 
 Claude Code workbench visual redesign, CSS `@layer` cascade inversion fix, project-first 2-step onboarding with recent projects, and arbitrary-path MCP project/draft workflows.
