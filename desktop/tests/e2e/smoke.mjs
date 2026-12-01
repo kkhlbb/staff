@@ -140,7 +140,63 @@ const title = await evaluate('document.title')
 check('窗口标题为 寸链', title === '寸链', `got=${title}`)
 
 check('渲染出默认工作台', defaultWorkbench === true)
+
+const topbarSurface = await evaluate(`(() => ({
+  topbar: Boolean(document.querySelector('[data-testid="workbench-topbar"]')),
+  moreMenu: Boolean(document.querySelector('[data-testid="more-menu-btn"]')),
+  connectionCapsule: Boolean(document.querySelector('[data-testid="connection-capsule-btn"]')),
+  themeToggle: Boolean(document.querySelector('[data-testid="theme-toggle-btn"]')),
+  exportBtn: Boolean(document.querySelector('[data-testid="topbar-export-btn"]')),
+}))()`)
+check(
+  '新工作台顶栏与导出入口渲染完整',
+  Boolean(
+    topbarSurface?.topbar &&
+    topbarSurface?.moreMenu &&
+    topbarSurface?.connectionCapsule &&
+    topbarSurface?.themeToggle &&
+    topbarSurface?.exportBtn,
+  ),
+  `got=${JSON.stringify(topbarSurface)}`,
+)
+
+await evaluate(`document.querySelector('[data-testid="topbar-export-btn"]')?.click()`)
+const exportModalOpened = await waitForElement('[data-testid="export-history-modal"]')
+const exportModalActions = await evaluate(`(() => ({
+  actionBtn: Boolean(document.querySelector('[data-testid="export-action-dropdown-btn"]')),
+  cancelBtn: Boolean(document.querySelector('[data-testid="export-modal-cancel-btn"]')),
+}))()`)
+check(
+  '顶栏导出按钮可打开导出历史弹窗',
+  exportModalOpened && Boolean(exportModalActions?.actionBtn && exportModalActions?.cancelBtn),
+  `opened=${exportModalOpened}, actions=${JSON.stringify(exportModalActions)}`,
+)
+await evaluate(`document.querySelector('[data-testid="export-modal-cancel-btn"]')?.click()`)
+
+// 验证全局快捷键（Ctrl+,）可切换向导与中央画布
+await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true }))`)
+const shortcutToggledCanvas = await waitForElement('[aria-label="中央画布"]')
+check('新工作台全局快捷键 Ctrl+, 响应正常', shortcutToggledCanvas === true)
+
 await evaluate(`document.querySelector('[data-testid="more-menu-btn"], button[aria-label="更多操作"]')?.click()`)
+const dropdownSurface = await evaluate(`(() => ({
+  menu: Boolean(document.querySelector('[data-testid="project-dropdown-menu"]')),
+  importStep: Boolean(document.querySelector('[data-testid="menu-import-step"]')),
+  newBlock: Boolean(document.querySelector('[data-testid="menu-new-block"]')),
+  openProject: Boolean(document.querySelector('[data-testid="menu-open-project"]')),
+  aiConfig: Boolean(document.querySelector('[data-testid="menu-ai-config"]')),
+}))()`)
+check(
+  '项目下拉菜单暴露导入/新建/打开/AI 配置入口',
+  Boolean(
+    dropdownSurface?.menu &&
+    dropdownSurface?.importStep &&
+    dropdownSurface?.newBlock &&
+    dropdownSurface?.openProject &&
+    dropdownSurface?.aiConfig,
+  ),
+  `got=${JSON.stringify(dropdownSurface)}`,
+)
 const legacyLink = 'a[href="#/desktop-legacy"]'
 check('更多菜单提供旧工作台入口', await waitForElement(legacyLink))
 await evaluate(`document.querySelector(${JSON.stringify(legacyLink)})?.click()`)
@@ -177,6 +233,31 @@ check(
   'window.cunlian 只暴露具体函数',
   JSON.stringify(apiKeys) === JSON.stringify(expectedKeys) && nonFunctions.length === 0,
   `got=${JSON.stringify(apiKeys)}, nonFunctions=${JSON.stringify(nonFunctions)}`,
+)
+
+const requiredWorkbenchCapabilities = [
+  'newProject',
+  'pickModel',
+  'commitModel',
+  'stepExport',
+  'exportDrawingSvg',
+  'exportDrawingDxf2000',
+  'exportDrawingPdf',
+  'listM1ModelApiModels',
+  'testM1ModelApiConnection',
+  'takeoverM1Draft',
+  'stageDatum',
+  'stageGdt',
+  'stagePhysics',
+  'commitM3ApprovedDraft',
+]
+const missingCapabilities = await evaluate(
+  `${JSON.stringify(requiredWorkbenchCapabilities)}.filter((key) => typeof window.cunlian?.[key] !== 'function')`,
+)
+check(
+  'window.cunlian 暴露新工作台核心能力桥接函数',
+  Array.isArray(missingCapabilities) && missingCapabilities.length === 0,
+  `missing=${JSON.stringify(missingCapabilities)}`,
 )
 
 const genericEscape = await evaluate(

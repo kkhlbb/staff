@@ -186,16 +186,16 @@ it('registers local clients through the guarded IPC and reports unavailable unpa
   expect(detected.agents.find(agent => agent.id === request.agentId)).toMatchObject({ configured: true })
 })
 
-it('validates the project generation and lists models without probing or storing credentials', async () => {
+it('lists models during onboarding and after authorization without probing or storing credentials', async () => {
   const f = await fixture()
   const { config } = await stubModel()
   const request = { ...initial, requestId: 'models', baseUrl: config.baseUrl, apiKey: '' }
-  expect(await f.invoke(ipc.listM1ModelApiModels, request)).toMatchObject({ ok: false, error: { code: 'AUTH_REQUIRED' } })
+  expect(await f.invoke(ipc.listM1ModelApiModels, { ...request, baseUrl: 'http://provider.example/v1' }))
+    .toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } })
+  expect(await f.invoke(ipc.listM1ModelApiModels, request)).toEqual({
+    ok: true, value: { models: ['workbench-stub'], defaultModel: 'workbench-stub' },
+  })
   await f.authorize()
-  for (const patch of [{ projectId: 'other' }, { scopeEpoch: 2 }]) {
-    expect(await f.invoke(ipc.listM1ModelApiModels, { ...request, ...patch }))
-      .toMatchObject({ ok: false, error: { code: 'AUTH_REQUIRED' } })
-  }
   expect(await f.invoke(ipc.listM1ModelApiModels, { ...request, apiKey: providerKey })).toEqual({
     ok: true, value: { models: ['workbench-stub'], defaultModel: 'workbench-stub' },
   })
