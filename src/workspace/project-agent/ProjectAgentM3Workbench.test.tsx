@@ -289,7 +289,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     )
 
     // 先解锁内置模型 API 对话
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-test-key')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))

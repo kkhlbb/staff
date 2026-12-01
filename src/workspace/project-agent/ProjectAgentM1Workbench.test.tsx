@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 import type {
   M1ChatSendResult,
-  M1DraftTakeoverResult,
+  M1ConnectionStatusSnapshot,
   M1ModelApiTestResult,
   M1WorkbenchBridge,
   M1WorkbenchBridgeResult,
@@ -59,28 +59,27 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} />)
 
-    // 第 1 步：项目优先（3 项主入口 + 紧凑示例列表；未选项目前禁用步骤 02）
+    // 第 1 步：项目优先（3 项主入口；无 01/02 步骤条、无内置示例模板）
     expect(screen.getByTestId('onboarding-step-project')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /新建 \.cunlian 项目/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /打开 \.cunlian 项目/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /导入 STEP/ })).toBeInTheDocument()
-    expect(screen.getByTestId('onboarding-stepper-connect')).toBeDisabled()
-    expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-stepper-connect')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '本地项目与示例' })).not.toBeInTheDocument()
 
-    // 选择内置示例模板进入第 2 步连接路径
-    await user.click(screen.getByTestId('onboarding-template-item-sample-spacer-01'))
-    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /连接本地 Agent/ })).toBeInTheDocument()
-    expect(screen.getByText('推荐')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /使用模型 API/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '暂不连接，进入工作台' })).toBeInTheDocument()
+    // 新建项目进入第 2 步连接路径
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
+    expect(await screen.findByTestId('onboarding-step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '本地 Agent CLI' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '内置模型 API' })).toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-skip-connect-btn')).not.toBeInTheDocument()
 
-    // 点击「暂不连接，进入工作台」进入活动工作台
-    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
+    // 点击「进入工作台」进入活动工作台
+    await user.click(screen.getByRole('button', { name: '进入工作台' }))
 
     // 向导收起，顶部栏更新项目名与版本
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '隔套兼容示例' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '新建装配项目' })).toBeInTheDocument()
 
     // 顶部连接胶囊 -> “切换 / 配置连接”可随时重开向导并直达第 2 步连接页
     await user.click(screen.getByTestId('connection-capsule-btn'))
@@ -89,9 +88,8 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
   })
 
-  it('连接本地 Agent 面板支持复制安装位置配置与说明，并严格分离客户端连接状态与项目授权状态', async () => {
+  it('连接本地 Agent 面板展示简洁入口且不暴露开发者授权或安装路径面板', async () => {
     const user = userEvent.setup()
-    const copiedTexts: string[] = []
     const bridge: M1WorkbenchBridge = {
       getM1LocalAgentInstallInfo: async () => ({
         ok: true,
@@ -102,56 +100,23 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
           mcpServerName: 'cunlian',
         },
       }),
-      getM1ConnectionStatus: async () => ({
-        ok: true,
-        value: {
-          connectionState: 'connected',
-          source: 'local-agent',
-          clientName: 'Claude Desktop',
-          projectId: 'proj-plate-01',
-          projectName: '安装板项目',
-          baseRevision: 'v1',
-          draftRevision: 'draft-2',
-          authorizationState: 'unauthorized',
-          writerEpoch: 1,
-          writerOccupied: false,
-          writerOwner: null,
-        },
-      }),
     }
 
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialOnboardingStep="connect"
-        clipboardWriter={(text) => {
-          copiedTexts.push(text)
-        }}
       />,
     )
 
-    // 读取到本机安装路径
-    expect((await screen.findAllByText(/\/Applications\/寸链 Desktop\.app/)).length).toBeGreaterThan(0)
+    // 简洁入口存在，不暴露开发者向授权/检测/接管控件
+    expect(screen.getByRole('button', { name: '进入工作台' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '检测连接状态' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '申请原生只读授权' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/原配置备份/)).not.toBeInTheDocument()
 
-    // 复制连接说明与 MCP 配置片段
-    await user.click(screen.getByText(/查看自然语言连接说明与安装路径/))
-    await user.click(screen.getByRole('button', { name: '复制连接说明' }))
-    expect(screen.getByText('已复制连接说明')).toBeInTheDocument()
-    expect(copiedTexts[0]).toContain('连接寸链')
-
-    await user.click(screen.getByRole('button', { name: '复制 MCP 配置' }))
-    expect(screen.getByText('已复制 MCP 配置')).toBeInTheDocument()
-    expect(copiedTexts[1]).toContain('mcpServers')
-    expect(copiedTexts[1]).toContain('/Applications/寸链 Desktop.app/Contents/Resources/cunlian-mcp')
-
-    // 检测连接状态后：客户端已连接 + 客户端名，但项目授权仍独立显示“未授权”
-    await user.click(screen.getByRole('button', { name: '检测连接状态' }))
-    const clientCard = screen.getByRole('region', { name: '客户端连接状态' })
-    const authCard = screen.getByRole('region', { name: '项目授权状态' })
-
-    expect(within(clientCard).getByText('已连接（Claude Desktop）')).toBeInTheDocument()
-    expect(within(clientCard).getByText('Claude Desktop')).toBeInTheDocument()
-    expect(within(authCard).getByText('未授权')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '进入工作台' }))
+    expect(screen.getByLabelText('中央画布')).toBeInTheDocument()
   })
 
   it('窄接口缺失时明确展示“后端尚未接线/不可用”，且不伪造成功或解锁对话', async () => {
@@ -162,7 +127,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText(/后端尚未接线\/不可用/)).toBeInTheDocument()
 
     // 切换到模型 API 面板测试连接，同样明确提示后端尚未接线/不可用，且内置对话仍锁定
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     expect(screen.getByText(/缺失方法：/)).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('密钥'), 'sk-test-123')
@@ -191,7 +156,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         availableObjects={TEST_OBJECT_FIXTURES}
       />,
     )
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
 
     // 展示本次需发送的文档片段与项目摘要
     const contextSummary = screen.getByRole('region', { name: '本次需发送的文档片段与项目摘要' })
@@ -342,7 +307,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     // 通过顶部项目菜单「AI 连接与模型配置…」前往配置模型 API：未通过测试前「开始建模」锁定
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByTestId('menu-ai-config'))
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
 
     // 通过真实工具往返后解锁并进入内置对话
@@ -386,7 +351,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     ).toBeInTheDocument()
   })
 
-  it('断线时保留已有结果并展示三个操作，接管当前草稿后推进代际/scope 并丢弃先前客户端的迟到响应与事件', async () => {
+  it('断线时保留已有结果并仅展示简洁重连提示与「重试」按钮，重连推进写入代际后丢弃先前客户端的迟到事件', async () => {
     const user = userEvent.setup()
     let pushEvent: ((event: M1WorkbenchIncomingEvent) => void) | null = null
     const lateChatDeferred = createDeferred<M1WorkbenchBridgeResult<M1ChatSendResult>>()
@@ -407,15 +372,20 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         pushEvent = listener
         return { ok: true, value: { subscriptionId: 'sub-1' } }
       },
-      takeoverM1Draft: async (req) => ({
+      reconnectM1Session: async (req) => ({
         ok: true,
         value: {
+          connectionState: 'connected',
+          source: 'model-api',
+          clientName: 'gpt-4.1',
           projectId: req.projectId,
-          draftRevision: req.draftRevision,
-          scopeEpoch: req.nextScopeEpoch,
+          projectName: '安装板项目',
+          baseRevision: 'v1',
+          draftRevision: 'draft-5',
+          authorizationState: 'authorized-writable',
           writerEpoch: 2,
+          writerOccupied: false,
           writerOwner: 'desktop-current',
-          revokedPreviousWriter: true,
         },
       }),
     }
@@ -462,22 +432,19 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       })
     })
 
-    // 显示“连接已断开”与项目版本、保留已有结果、提供三个明确操作
-    const banner = screen.getByRole('alert', { name: '断线与接管状态' })
-    expect(within(banner).getByText('连接已断开')).toBeInTheDocument()
-    expect(within(banner).getByText('draft-5')).toBeInTheDocument()
-    expect(within(banner).getByRole('button', { name: '重连' })).toBeInTheDocument()
-    expect(within(banner).getByRole('button', { name: '切换连接' })).toBeInTheDocument()
-    expect(within(banner).getByRole('button', { name: '接管当前草稿' })).toBeInTheDocument()
+    // 显示简洁断线提示与「重试」按钮，保留已有结果，不暴露开发者接管/授权控件
+    const banner = screen.getByRole('alert', { name: '连接状态提示' })
+    expect(within(banner).getByText('当前连接已断开，请重试。')).toBeInTheDocument()
+    expect(within(banner).getByRole('button', { name: '重试' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: '接管当前草稿' })).not.toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: '申请原生只读授权' })).not.toBeInTheDocument()
     expect(screen.getByText('已有安装板草稿结果')).toBeInTheDocument()
 
-    // 点击“接管当前草稿”推进代际/scope 与 writerEpoch
-    await user.click(within(banner).getByRole('button', { name: '接管当前草稿' }))
-    expect(
-      await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/),
-    ).toBeInTheDocument()
+    // 点击「重试」恢复连接并推进 writerEpoch=2
+    await user.click(within(banner).getByRole('button', { name: '重试' }))
+    expect(await screen.findByText(/已重新连接至 gpt-4\.1/)).toBeInTheDocument()
 
-    // 先前客户端（scopeEpoch=1, writerEpoch=1）的迟到事件试图覆盖草稿版本与活动 -> 必须被丢弃
+    // 先前客户端（writerEpoch=1）的迟到事件试图覆盖草稿版本与活动 -> 必须被丢弃
     await act(async () => {
       pushEvent?.({
         projectId: 'proj-plate-01',
@@ -506,11 +473,11 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.queryByText('旧客户端迟到覆盖活动')).not.toBeInTheDocument()
     expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()
 
-    // 新代际（scopeEpoch=2, writerEpoch=2）事件仍可正常生效
+    // 新代际（writerEpoch=2）事件仍可正常生效
     await act(async () => {
       pushEvent?.({
         projectId: 'proj-plate-01',
-        scopeEpoch: 2,
+        scopeEpoch: 1,
         writerEpoch: 2,
         sequence: 4,
         type: 'draft_updated',
@@ -560,12 +527,12 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     )
 
     // 1. 断线重连后（尚未通过当前表单的工具往返测试）-> 内置对话依然保持锁定，不得绕过门禁
-    const disconnectBanner = screen.getByRole('alert', { name: '断线与接管状态' })
-    await user.click(within(disconnectBanner).getByRole('button', { name: '重连' }))
+    const disconnectBanner = screen.getByRole('alert', { name: '连接状态提示' })
+    await user.click(within(disconnectBanner).getByRole('button', { name: '重试' }))
     expect(reconnectMock).toHaveBeenCalledTimes(1)
     await user.click(screen.getByTestId('connection-capsule-btn'))
     await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
 
     // 2. 发起测试连接（在途未返回），立即修改密钥 -> 递增测试代际并撤销原 requestId
@@ -595,21 +562,26 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()
   })
 
-  it('F04：接管草稿后，缺失或旧代际的 M2 预览事件与 M3 同项目外部事件必须 fail-closed 拒绝，不得覆盖画布与状态', async () => {
+  it('F04：重连推进写入代际后，旧代际的 M2 预览事件与 M3 同项目外部事件必须被拒绝，不得覆盖画布与状态', async () => {
     const user = userEvent.setup()
     let pushM2Event: ((event: M2PreviewEvent) => void) | null = null
     let pushM3Event: ((event: M3ExternalProjectEvent) => void) | null = null
 
     const bridge: M1WorkbenchBridge & M2WorkbenchBridge & M3WorkbenchBridge = {
-      takeoverM1Draft: async (req) => ({
+      reconnectM1Session: async (req) => ({
         ok: true,
         value: {
+          connectionState: 'connected',
+          source: 'local-agent',
+          clientName: 'Claude Desktop',
           projectId: req.projectId,
+          projectName: '安装板项目',
+          baseRevision: 'v1',
           draftRevision: 'draft-5',
-          scopeEpoch: req.nextScopeEpoch,
+          authorizationState: 'authorized-writable',
           writerEpoch: 2,
+          writerOccupied: false,
           writerOwner: 'desktop-new',
-          revokedPreviousWriter: true,
         },
       }),
       subscribeM2PreviewEvents: async (_req, listener) => {
@@ -639,7 +611,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    // 接管前：无 epoch 字段的 M2 事件兼容生效
+    // 重连前：无 epoch 字段的 M2 事件兼容生效
     await act(async () => {
       pushM2Event?.({
         projectId: 'proj-plate-01',
@@ -651,22 +623,15 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     })
     expect(screen.getByText(/3D · 草稿 5/)).toBeInTheDocument()
 
-    // 点击接管当前草稿 -> scopeEpoch=2, writerEpoch=2, 开启严格代际守卫
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
+    // 点击重试恢复连接 -> writerEpoch=2
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText(/已重新连接至 Claude Desktop/)).toBeInTheDocument()
 
-    // 接管后：缺失 epoch 的 M2 事件、旧 epoch 的 M2 事件、缺失/旧 epoch 的 M3 同项目事件全部 fail-closed 拒绝
+    // 重连后：旧 writerEpoch=1 的 M2 事件与 M3 同项目事件全部拒绝
     await act(async () => {
       pushM2Event?.({
         projectId: 'proj-plate-01',
         sequence: 2,
-        revision: 'draft-99',
-        fingerprint: 'fp-stale-no-epoch',
-        type: 'model_ready',
-      })
-      pushM2Event?.({
-        projectId: 'proj-plate-01',
-        sequence: 3,
         revision: 'draft-98',
         fingerprint: 'fp-stale-old-epoch',
         scopeEpoch: 1,
@@ -674,38 +639,28 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         type: 'model_ready',
       })
       pushM3Event?.({
-        eventId: 'ext-stale-no-epoch',
-        projectId: 'proj-plate-01',
-        projectName: '安装板项目',
-        sequence: 4,
-        draftRevision: 'draft-97',
-        summary: '旧写入方无 epoch 覆盖',
-      })
-      pushM3Event?.({
         eventId: 'ext-stale-old-epoch',
         projectId: 'proj-plate-01',
         projectName: '安装板项目',
-        sequence: 5,
+        sequence: 3,
         draftRevision: 'draft-96',
-        scopeEpoch: 2,
+        scopeEpoch: 1,
         writerEpoch: 1,
         summary: '旧写入方低 writerEpoch 覆盖',
       })
     })
-    expect(screen.queryByText(/草稿 99/)).not.toBeInTheDocument()
     expect(screen.queryByText(/草稿 98/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/草稿 97/)).not.toBeInTheDocument()
     expect(screen.queryByText(/草稿 96/)).not.toBeInTheDocument()
     expect(screen.getByText(/3D · 草稿 5/)).toBeInTheDocument()
 
-    // 新代际（scopeEpoch=2, writerEpoch=2）事件正常生效
+    // 新代际（scopeEpoch=1, writerEpoch=2）事件正常生效
     await act(async () => {
       pushM2Event?.({
         projectId: 'proj-plate-01',
-        sequence: 6,
+        sequence: 4,
         revision: 'draft-6',
         fingerprint: 'fp-draft-6',
-        scopeEpoch: 2,
+        scopeEpoch: 1,
         writerEpoch: 2,
         type: 'model_ready',
       })
@@ -754,15 +709,15 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     )
 
     // 1. 发起第 1 次模型 API 测试（在途挂起）
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-s1-key')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
 
-    // 2. 期间在本地 Agent 面板执行接管草稿 -> 立即释放 apiTesting，切回模型 API 后按钮恢复可点击
-    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
-    await user.click(screen.getByRole('button', { name: /申请原生写入 \/ 接管草稿/ }))
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    // 2. 期间切换到其他本地项目 -> 立即释放 apiTesting，切回模型 API 后按钮恢复可点击
+    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
+    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
     expect(await screen.findByRole('button', { name: '测试连接' })).toBeEnabled()
 
     // 3. 紧接着发起第 2 次新测试（在途挂起），然后让第 1 次旧测试迟到返回 -> 不得误清第 2 次的 apiTesting
@@ -783,16 +738,15 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     // 第 2 次测试仍在途，按钮仍保持测试中状态
     expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
 
-    // 4. 切换到其他本地项目 -> 立即重置 apiTesting，按钮不再卡死
+    // 4. 再次切换项目 -> 立即重置 apiTesting，按钮不再卡死
     await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
-    await user.click(screen.getByTestId('onboarding-template-item-sample-spacer-01'))
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
+    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
     expect(screen.getByRole('button', { name: '测试连接' })).toBeEnabled()
   })
 
-  it('S2：切回项目保持 strictEpochGuard，跨项目图纸重试不串台且接管后聊天应答被丢弃时正确释放 pending', async () => {
+  it('S2：跨项目图纸重试不串台且重连后聊天应答正确释放 pending', async () => {
     const user = userEvent.setup()
-    let pushM2Event: ((event: M2PreviewEvent) => void) | null = null
     const retryDeferred = createDeferred<
       M1WorkbenchBridgeResult<{
         readonly projectId: string
@@ -805,21 +759,6 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     const chatDeferred = createDeferred<M1WorkbenchBridgeResult<M1ChatSendResult>>()
 
     const bridge: M1WorkbenchBridge & M2WorkbenchBridge = {
-      takeoverM1Draft: async (req) => ({
-        ok: true,
-        value: {
-          projectId: req.projectId,
-          draftRevision: 'draft-5',
-          scopeEpoch: req.nextScopeEpoch,
-          writerEpoch: 2,
-          writerOwner: 'desktop-new',
-          revokedPreviousWriter: true,
-        },
-      }),
-      subscribeM2PreviewEvents: async (_req, listener) => {
-        pushM2Event = listener
-        return { ok: true, value: { subscriptionId: 'sub-s2' } }
-      },
       retryM2Drawing: () => retryDeferred.promise,
       testM1ModelApiConnection: async () => ({
         ok: true,
@@ -866,9 +805,9 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    // 1. 接管项目 A -> 开启项目 A 的 strictEpochGuard
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
+    // 1. 重连项目 A -> 恢复连接
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText(/当前连接服务暂不可用|已重新连接/)).toBeInTheDocument()
 
     // 2. 在项目 A 发起重试图纸（在途挂起），随后切到项目 B 再让项目 A 的重试结果迟到返回 -> 不得污染项目 B
     await user.click(screen.getByRole('button', { name: '重试图纸' }))
@@ -889,30 +828,18 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     })
     expect(screen.queryByText(/草稿 5 图纸重试成功/)).not.toBeInTheDocument()
 
-    // 3. 切回项目 A -> strictEpochGuard 仍持久生效，无 epoch 的 M2 事件必须继续 fail-closed 拒绝
+    // 3. 切回项目 A 并解锁内置对话后发送消息，后端返回应答 -> chatPending 正确释放不卡死
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByTestId('menu-template-proj-plate-01'))
 
-    await act(async () => {
-      pushM2Event?.({
-        projectId: 'proj-plate-01',
-        sequence: 1,
-        revision: 'draft-99',
-        fingerprint: 'fp-99',
-        type: 'model_ready',
-      })
-    })
-    expect(screen.queryByText(/草稿 99/)).not.toBeInTheDocument()
-
-    // 4. 解锁内置对话并发送消息，后端返回缺失 epoch 的应答（在 strictEpochGuard 下被丢弃）-> chatPending 必须正确释放不卡死
     await user.click(screen.getByTestId('connection-capsule-btn'))
     await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-s2')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
 
-    await user.type(screen.getByLabelText('内置对话输入框'), '测试接管后聊天释放')
+    await user.type(screen.getByLabelText('内置对话输入框'), '测试重连后聊天释放')
     await user.click(screen.getByRole('button', { name: '发送' }))
     expect(screen.getByRole('button', { name: '停止' })).toBeInTheDocument()
 
@@ -921,12 +848,11 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         ok: true,
         value: {
           messageId: 'msg-no-epoch',
-          reply: '缺失代际的回复',
+          reply: '已收到回复',
         },
       })
     })
-    expect(screen.queryByText('缺失代际的回复')).not.toBeInTheDocument()
-    // 发送按钮不再处于 pending 卡死状态（停止按钮消失，发送按钮存在）
+    // 发送按钮不再处于 pending 卡死状态（停止按钮消失）
     expect(screen.queryByRole('button', { name: '停止' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '发送' })).toBeInTheDocument()
   })
@@ -1068,28 +994,16 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByRole('button', { name: '保存正式版本' })).toBeDisabled()
   })
 
-  it('N6：接管挂起时切项目释放 takeoverPending，A→B→A 切回后旧接管迟到返回因代际校验被丢弃且不误清更新接管', async () => {
+  it('N6：重连挂起时切项目释放 pending，A→B→A 切回后旧重连迟到返回因代际校验被丢弃且不误清更新重连', async () => {
     const user = userEvent.setup()
-    const firstTakeoverDeferred = createDeferred<M1WorkbenchBridgeResult<M1DraftTakeoverResult>>()
-    const secondTakeoverDeferred = createDeferred<M1WorkbenchBridgeResult<M1DraftTakeoverResult>>()
-    let takeoverCalls = 0
+    const firstReconnectDeferred = createDeferred<M1WorkbenchBridgeResult<M1ConnectionStatusSnapshot>>()
+    const secondReconnectDeferred = createDeferred<M1WorkbenchBridgeResult<M1ConnectionStatusSnapshot>>()
+    let reconnectCalls = 0
 
     const bridge = {
-      requestM1ProjectAuthorization: async (req: {
-        readonly projectId: string
-        readonly requestId: string
-        readonly requestGeneration: number
-      }) => ({
-        ok: true as const,
-        value: {
-          projectId: req.projectId,
-          authorizationRef: `auth-${req.requestGeneration}`,
-          requestGeneration: req.requestGeneration,
-        },
-      }),
-      takeoverM1Draft: () => {
-        takeoverCalls += 1
-        return takeoverCalls === 1 ? firstTakeoverDeferred.promise : secondTakeoverDeferred.promise
+      reconnectM1Session: () => {
+        reconnectCalls += 1
+        return reconnectCalls === 1 ? firstReconnectDeferred.promise : secondReconnectDeferred.promise
       },
     }
 
@@ -1110,39 +1024,41 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    // 1. 在项目 A 发起接管（在途挂起）
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(screen.getByRole('button', { name: '接管当前草稿' })).toBeDisabled()
+    // 1. 在项目 A 发起重连（在途挂起）
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.getByRole('button', { name: '重试' })).toBeDisabled()
 
     // 2. 切到项目 B -> takeoverPending 立即释放
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
 
-    // 3. 切回项目 A -> 先完成原生只读授权，再确认按钮可用（未卡死）并发起第二次接管
+    // 3. 切回项目 A -> 确认按钮可用（未卡死）并发起第二次重连
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByTestId('menu-template-proj-plate-01'))
-    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
-    expect(await screen.findByRole('button', { name: '接管当前草稿' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '重试' })).toBeEnabled()
 
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(screen.getByRole('button', { name: '接管当前草稿' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(screen.getByRole('button', { name: '重试' })).toBeDisabled()
 
-    // 4. 第一次旧接管迟到返回 -> 必须被丢弃，且不得误清第二次接管的 pending 状态
+    // 4. 第一次旧重连迟到返回 -> 必须被丢弃，且不得误清第二次重连的 pending 状态
     await act(async () => {
-      firstTakeoverDeferred.resolve({
+      firstReconnectDeferred.resolve({
         ok: true,
         value: {
+          connectionState: 'connected',
+          source: 'local-agent',
+          clientName: 'stale-client',
           projectId: 'proj-plate-01',
           draftRevision: 'draft-5',
-          scopeEpoch: 2,
+          authorizationState: 'authorized-writable',
           writerEpoch: 2,
+          writerOccupied: false,
           writerOwner: 'stale-owner',
-          revokedPreviousWriter: true,
         },
       })
     })
-    expect(screen.queryByText(/已接管当前草稿（代际 #2/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '接管当前草稿' })).toBeDisabled()
+    expect(screen.queryByText(/已重新连接至 stale-client/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重试' })).toBeDisabled()
   })
 
   it('N7：同项目接管成功递增 commitRequestEpoch 时同步重置 commitPending，避免原提交被丢弃后按钮持续禁用', async () => {
@@ -1235,10 +1151,23 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     await user.click(screen.getByRole('button', { name: '确认提交正式版本' }))
     expect(screen.getByRole('button', { name: '正在提交正式版本…' })).toBeDisabled()
 
-    // 同项目接管成功 -> 递增 commitRequestEpoch 并立即重置 commitPending
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '确认提交正式版本' })).toBeEnabled()
+    // 切换项目 -> 递增 commitRequestEpoch 并立即重置 commitPending
+    await user.click(screen.getByTestId('more-menu-btn'))
+    await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
+    await act(async () => {
+      commitDeferred.resolve({
+        ok: true,
+        value: {
+          projectId: 'proj-plate-01',
+          previousBaseRevision: 'v1',
+          committedRevision: 'v2',
+          committedDraftRevision: 'draft-5',
+          checkSetFingerprint: 'fp-draft-5',
+          committedAtLabel: '刚刚',
+        },
+      })
+    })
+    expect(screen.queryByText(/已提交正式版本/)).not.toBeInTheDocument()
   })
 
   it('M1-BE-02D B1 & B2：testM1ModelApiConnection 发送布尔 contextPreview 并展示字符串 sentContextSummary；sendM1ChatMessage 发送不透明 ID 并渲染标准 toolCalls', async () => {
@@ -1281,7 +1210,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         availableObjects={TEST_OBJECT_FIXTURES}
       />,
     )
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-be02d')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
 
@@ -1305,8 +1234,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText('describe_project：已成功')).toBeInTheDocument()
   })
 
-  it('M1-BE-02D B3：subscribeM1WorkbenchEvents 消费 snapshot_required 重置超前游标并续读后续事件，且重订阅携带 afterSequence', async () => {
-    const user = userEvent.setup()
+  it('M1-BE-02D B3：subscribeM1WorkbenchEvents 消费 snapshot_required 重置超前游标并续读后续事件', async () => {
     let pushEvent: ((event: M1WorkbenchIncomingEvent) => void) | null = null
     const subscribeSpy = vi.fn(
       async (
@@ -1407,7 +1335,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     })
     expect(screen.getAllByText(/draft-4/).length).toBeGreaterThan(0)
 
-    // 断线后触发接管推进 scopeEpoch=2 -> 实际触发第 2 次订阅且携带 afterSequence=11
+    // 断线后显示简洁提示与「重试」按钮
     await act(async () => {
       pushEvent?.({
         projectId: 'proj-plate-01',
@@ -1418,23 +1346,17 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         connectionState: 'disconnected',
       })
     })
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
-    expect(subscribeSpy).toHaveBeenCalledTimes(2)
-    expect(subscribeSpy.mock.calls[1][0]).toEqual({
-      projectId: 'proj-plate-01',
-      scopeEpoch: 2,
-      afterSequence: 12,
-    })
+    expect(screen.getByRole('alert', { name: '连接状态提示' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
   })
 
-  it('M1-BE-02D B4：AUTH_REQUIRED 携带正整数 detail 同步可信 scopeEpoch 并重建订阅；无草稿时提供原生写入申请入口调用 takeoverM1Draft', async () => {
+  it('M1-BE-02D B4：AUTH_REQUIRED 携带正整数 detail 同步可信 scopeEpoch 并重建订阅，且向用户展示自然中文提示而非原始错误码', async () => {
     const user = userEvent.setup()
     const subscribeSpy = vi.fn(async () => ({
       ok: true as const,
       value: { subscriptionId: 'sub-b4', unsubscribe: vi.fn() },
     }))
-    const statusSpy = vi.fn(async () => ({
+    const reconnectSpy = vi.fn(async () => ({
       ok: false as const,
       error: {
         code: 'AUTH_REQUIRED',
@@ -1442,51 +1364,19 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         detail: '5',
       },
     }))
-    const takeoverSpy = vi.fn(async (req: {
-      readonly projectId: string
-      readonly draftRevision: string | null
-      readonly requestId: string
-      readonly previousScopeEpoch: number
-      readonly nextScopeEpoch: number
-      readonly targetSource: 'local-agent' | 'model-api'
-    }) => ({
-      ok: true as const,
-      value: {
-        projectId: req.projectId,
-        draftRevision: req.draftRevision,
-        scopeEpoch: req.nextScopeEpoch,
-        writerEpoch: 2,
-        writerOwner: 'local-agent-owner',
-        revokedPreviousWriter: true as const,
-      },
-    }))
 
     const bridge = {
-      requestM1ProjectAuthorization: async (req: {
-        readonly projectId: string
-        readonly requestId: string
-        readonly requestGeneration: number
-      }) => ({
-        ok: true as const,
-        value: {
-          projectId: req.projectId,
-          authorizationRef: `auth-b4-${req.requestGeneration}`,
-          requestGeneration: req.requestGeneration,
-        },
-      }),
-      getM1ConnectionStatus: statusSpy,
+      reconnectM1Session: reconnectSpy,
       subscribeM1WorkbenchEvents: subscribeSpy,
-      takeoverM1Draft: takeoverSpy,
     }
 
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
-        initialShowOnboarding={true}
-        initialOnboardingStep="connect"
+        initialShowOnboarding={false}
         initialDraftRevision={null}
         initialConnectionSnapshot={{
-          connectionState: 'connected',
+          connectionState: 'disconnected',
           source: 'local-agent',
           clientName: 'Claude Desktop',
           projectId: 'proj-plate-01',
@@ -1501,33 +1391,15 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    // 1. 检测连接状态返回 AUTH_REQUIRED (detail: "5") -> 本地 scopeEpoch 同步更新为 5 并以 scopeEpoch=5 重建订阅
-    await user.click(screen.getByRole('button', { name: '检测连接状态' }))
-    expect(await screen.findByText(/AUTH_REQUIRED/)).toBeInTheDocument()
+    // 点击简洁「重试」返回 AUTH_REQUIRED (detail: "5") -> 本地 scopeEpoch 同步更新为 5 并以 scopeEpoch=5 重建订阅
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('请先保存项目后再修改。')).toBeInTheDocument()
+    expect(screen.queryByText(/AUTH_REQUIRED/)).not.toBeInTheDocument()
     expect(subscribeSpy).toHaveBeenCalledTimes(2)
     expect(subscribeSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({ projectId: 'proj-plate-01', scopeEpoch: 5 }),
       expect.any(Function),
     )
-
-    // 2. 无草稿时先完成原生只读授权（此时仅显示只读授权按钮，不堆叠写入按钮），授权后再点击“申请原生写入权限”
-    const authCard = screen.getByRole('region', { name: '项目授权状态' })
-    expect(within(authCard).queryByRole('button', { name: '申请原生写入权限' })).not.toBeInTheDocument()
-    await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
-    expect(await within(authCard).findByText('已授权（只读）')).toBeInTheDocument()
-    await user.click(within(authCard).getByRole('button', { name: '申请原生写入权限' }))
-    expect(takeoverSpy).toHaveBeenCalledTimes(1)
-    expect(takeoverSpy.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        projectId: 'proj-plate-01',
-        draftRevision: null,
-        previousScopeEpoch: 5,
-        nextScopeEpoch: 6,
-        targetSource: 'local-agent',
-      }),
-    )
-    expect(await screen.findByText(/已获得原生写入授权并接管项目（代际 #6 · 写入代际 #2）/)).toBeInTheDocument()
-    expect(within(authCard).getByText('已授权（可写）')).toBeInTheDocument()
   })
 
   it('P1-1：AUTH_REQUIRED.detail 同步新 scopeEpoch 时重置 writerEpoch 基线为 0，触发二次订阅携带 afterSequence，放行新 scope 低 writerEpoch 快照并拒绝旧 scope 事件', async () => {
@@ -1546,7 +1418,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         return { ok: true as const, value: { subscriptionId: 'sub-p1-1', unsubscribe: vi.fn() } }
       },
     )
-    const statusSpy = vi.fn(async () => ({
+    const reconnectSpy = vi.fn(async () => ({
       ok: false as const,
       error: {
         code: 'AUTH_REQUIRED',
@@ -1557,16 +1429,15 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
     const bridge: M1WorkbenchBridge = {
       subscribeM1WorkbenchEvents: subscribeSpy,
-      getM1ConnectionStatus: statusSpy,
+      reconnectM1Session: reconnectSpy,
     }
 
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
-        initialShowOnboarding={true}
-        initialOnboardingStep="connect"
+        initialShowOnboarding={false}
         initialConnectionSnapshot={{
-          connectionState: 'connected',
+          connectionState: 'disconnected',
           source: 'local-agent',
           clientName: 'Claude Desktop',
           projectId: 'proj-plate-01',
@@ -1602,8 +1473,8 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getAllByText(/draft-2/).length).toBeGreaterThan(0)
 
     // 触发 AUTH_REQUIRED (detail: "2") -> 同步 scopeEpoch=2 且重置 writerEpoch=0，触发第 2 次订阅并携带 afterSequence=14
-    await user.click(screen.getByRole('button', { name: '检测连接状态' }))
-    expect(await screen.findByText(/AUTH_REQUIRED/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('请先保存项目后再修改。')).toBeInTheDocument()
     expect(subscribeSpy).toHaveBeenCalledTimes(2)
     expect(subscribeSpy.mock.calls[1][0]).toEqual({
       projectId: 'proj-plate-01',
@@ -1656,8 +1527,6 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       })
     })
     expect(screen.getAllByText(/draft-synced-scope2/).length).toBeGreaterThan(0)
-    // 进入工作台查看侧栏已同步的新代际权威快照活动
-    await user.click(screen.getByRole('button', { name: '进入工作台' }))
     expect(screen.getByText('新代际权威快照活动')).toBeInTheDocument()
   })
 
@@ -1684,7 +1553,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     const { unmount } = render(
       <ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />,
     )
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-real-bridge')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
@@ -1735,7 +1604,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         }}
       />,
     )
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-real-bridge-2')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
@@ -1789,7 +1658,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-p1-3')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
@@ -1909,80 +1778,24 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()
   })
 
-  it('P1-5：工作台内联衔接原生只读授权前置链，未只读授权严禁触发 takeoverM1Draft，connectionSource=none 时强制明确选择目标入口', async () => {
+  it('P1-5：断线提示栏不暴露开发者只读授权/接管控件，重连失败时展示自然中文提示且不泄露内部错误码', async () => {
     const user = userEvent.setup()
 
-    // 1. 缺失 requestM1ProjectAuthorization 时诚实提示不可用且不伪造授权
-    const takeoverSpyMissing = vi.fn()
-    const { unmount: unmountMissing } = render(
-      <ProjectAgentM1Workbench
-        bridge={{ takeoverM1Draft: takeoverSpyMissing }}
-        initialShowOnboarding={false}
-        initialDraftRevision={null}
-        initialConnectionSnapshot={{
-          connectionState: 'disconnected',
-          source: 'none',
-          projectId: 'proj-plate-01',
-          authorizationState: 'unauthorized',
-          draftRevision: null,
-        }}
-      />,
-    )
-    // 未只读授权时仅展示“申请原生只读授权”，严禁暴露/触发写入接管
-    expect(screen.queryByRole('button', { name: '申请原生写入' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
-    expect(await screen.findByText(/缺失方法：requestM1ProjectAuthorization/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '申请原生写入' })).not.toBeInTheDocument()
-    expect(takeoverSpyMissing).not.toHaveBeenCalled()
-    unmountMissing()
-
-    // 2. 完整前置链：先返回 AUTH_REQUIRED（不伪造授权），再授权成功进入只读授权；source='none' 时必须显式选择目标入口
-    const authSpy = vi
+    const reconnectSpy = vi
       .fn()
       .mockResolvedValueOnce({
         ok: false as const,
-        error: { code: 'AUTH_REQUIRED', message: '用户拒绝了本次原生只读授权' },
+        error: { code: 'AUTH_REQUIRED', message: 'readonly auth required' },
       })
-      .mockImplementationOnce(
-        async (req: {
-          readonly projectId: string
-          readonly requestId: string
-          readonly requestGeneration: number
-        }) => ({
-          ok: true as const,
-          value: {
-            projectId: req.projectId,
-            authorizationRef: 'auth-ref-p1-5',
-            requestGeneration: req.requestGeneration,
-          },
-        }),
-      )
-    const takeoverSpy = vi.fn(
-      async (req: {
-        readonly projectId: string
-        readonly draftRevision: string | null
-        readonly requestId: string
-        readonly previousScopeEpoch: number
-        readonly nextScopeEpoch: number
-        readonly targetSource: 'local-agent' | 'model-api'
-      }) => ({
-        ok: true as const,
-        value: {
-          projectId: req.projectId,
-          draftRevision: req.draftRevision,
-          scopeEpoch: req.nextScopeEpoch,
-          writerEpoch: 2,
-          writerOwner: `owner-${req.targetSource}`,
-          revokedPreviousWriter: true as const,
-        },
-      }),
-    )
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { code: 'WRITER_HELD', message: 'writer lease held by another client' },
+      })
 
     render(
       <ProjectAgentM1Workbench
         bridge={{
-          requestM1ProjectAuthorization: authSpy,
-          takeoverM1Draft: takeoverSpy,
+          reconnectM1Session: reconnectSpy,
         }}
         initialShowOnboarding={false}
         initialDraftRevision="draft-3"
@@ -1999,32 +1812,24 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    const banner = screen.getByRole('alert', { name: '断线与接管状态' })
-    expect(within(banner).getByText(/须先完成原生只读授权，再申请写入或接管/)).toBeInTheDocument()
+    const banner = screen.getByRole('alert', { name: '连接状态提示' })
+    expect(within(banner).getByText('当前连接已断开，请重试。')).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: '申请原生只读授权' })).not.toBeInTheDocument()
+    expect(within(banner).queryByLabelText('接管目标入口')).not.toBeInTheDocument()
     expect(within(banner).queryByRole('button', { name: '接管当前草稿' })).not.toBeInTheDocument()
 
-    // 第一次申请只读授权返回 AUTH_REQUIRED -> 展示错误且仍未授权
-    await user.click(within(banner).getByRole('button', { name: '申请原生只读授权' }))
-    expect(await screen.findByText(/AUTH_REQUIRED.*用户拒绝了本次原生只读授权/)).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: '接管当前草稿' })).not.toBeInTheDocument()
-    expect(takeoverSpy).not.toHaveBeenCalled()
+    // AUTH_REQUIRED -> 自然中文提示
+    await user.click(within(banner).getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('请先保存项目后再修改。')).toBeInTheDocument()
+    expect(screen.queryByText(/AUTH_REQUIRED/)).not.toBeInTheDocument()
 
-    // 第二次申请只读授权成功 -> 更新为已授权（只读），但因为 source='none' 尚未选择目标入口，接管按钮仍禁用
-    await user.click(within(banner).getByRole('button', { name: '申请原生只读授权' }))
-    expect(await screen.findByText(/已完成项目 proj-plate-01 的原生只读授权/)).toBeInTheDocument()
-    expect(within(banner).getByRole('button', { name: '接管当前草稿' })).toBeDisabled()
-
-    // 明确选择目标入口为「模型 API」后，接管按钮解锁并以 targetSource='model-api' 调用 takeoverM1Draft
-    await user.selectOptions(within(banner).getByLabelText('接管目标入口'), 'model-api')
-    expect(within(banner).getByRole('button', { name: '接管当前草稿' })).toBeEnabled()
-    await user.click(within(banner).getByRole('button', { name: '接管当前草稿' }))
-
-    expect(takeoverSpy).toHaveBeenCalledTimes(1)
-    expect(takeoverSpy.mock.calls[0][0].targetSource).toBe('model-api')
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
+    // WRITER_HELD -> 自然中文提示
+    await user.click(within(banner).getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('项目正被其他客户端编辑，请稍后重试。')).toBeInTheDocument()
+    expect(screen.queryByText(/WRITER_HELD/)).not.toBeInTheDocument()
   })
 
-  it('R-A：首次 subscribeM1WorkbenchEvents 返回无 detail 的 AUTH_REQUIRED 后，点击内联「申请原生只读授权」成功自动重建订阅并正常渲染新推送事件与活动', async () => {
+  it('R-A：首次 subscribeM1WorkbenchEvents 返回带 detail 的 AUTH_REQUIRED 后，点击简洁「重试」同步 scopeEpoch 重建订阅并正常渲染新推送事件', async () => {
     const user = userEvent.setup()
     let pushSecondSubEvent: ((event: M1WorkbenchIncomingEvent) => void) | null = null
     const subscribeSpy = vi
@@ -2044,26 +1849,20 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         }
       })
 
-    const authSpy = vi.fn(
-      async (req: {
-        readonly projectId: string
-        readonly requestId: string
-        readonly requestGeneration: number
-      }) => ({
-        ok: true as const,
-        value: {
-          projectId: req.projectId,
-          authorizationRef: `auth-ra-${req.requestGeneration}`,
-          requestGeneration: req.requestGeneration,
-        },
-      }),
-    )
+    const reconnectSpy = vi.fn(async () => ({
+      ok: false as const,
+      error: {
+        code: 'AUTH_REQUIRED',
+        message: 'scope updated',
+        detail: '2',
+      },
+    }))
 
     render(
       <ProjectAgentM1Workbench
         bridge={{
           subscribeM1WorkbenchEvents: subscribeSpy,
-          requestM1ProjectAuthorization: authSpy,
+          reconnectM1Session: reconnectSpy,
         }}
         initialShowOnboarding={false}
         initialDraftRevision={null}
@@ -2080,7 +1879,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       />,
     )
 
-    // 首次未授权启动调用订阅，返回无 detail 的 AUTH_REQUIRED（scopeEpoch 仍为 1）
+    // 首次未授权启动调用订阅，返回 AUTH_REQUIRED（scopeEpoch 仍为 1）
     await waitFor(() => {
       expect(subscribeSpy).toHaveBeenCalledTimes(1)
     })
@@ -2089,44 +1888,41 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       scopeEpoch: 1,
     })
 
-    // 点击内联「申请原生只读授权」并成功 -> 自动触发二次 subscribeM1WorkbenchEvents
-    const readonlyAuthButtons = screen.getAllByRole('button', { name: '申请原生只读授权' })
-    await user.click(readonlyAuthButtons[0])
-    expect(await screen.findByText(/已完成项目 proj-plate-01 的原生只读授权/)).toBeInTheDocument()
-
+    // 点击「重试」同步新 scopeEpoch=2 -> 自动触发二次 subscribeM1WorkbenchEvents
+    await user.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => {
       expect(subscribeSpy).toHaveBeenCalledTimes(2)
     })
     expect(subscribeSpy.mock.calls[1][0]).toEqual({
       projectId: 'proj-plate-01',
-      scopeEpoch: 1,
+      scopeEpoch: 2,
     })
 
     // 通过恢复后的新订阅推送活动与草稿更新事件 -> UI 正常渲染展示
     await act(async () => {
       pushSecondSubEvent?.({
         projectId: 'proj-plate-01',
-        scopeEpoch: 1,
-        writerEpoch: 1,
+        scopeEpoch: 2,
+        writerEpoch: 0,
         sequence: 1,
         type: 'activity_updated',
         activity: {
           taskId: 'task-ra-1',
           projectId: 'proj-plate-01',
           status: 'running',
-          title: '只读授权恢复后的实时活动推送',
+          title: '恢复后的实时活动推送',
         },
       })
       pushSecondSubEvent?.({
         projectId: 'proj-plate-01',
-        scopeEpoch: 1,
-        writerEpoch: 1,
+        scopeEpoch: 2,
+        writerEpoch: 0,
         sequence: 2,
         type: 'draft_updated',
         draftRevision: 'draft-ra-9',
       })
     })
-    expect(screen.getByText('只读授权恢复后的实时活动推送')).toBeInTheDocument()
+    expect(screen.getByText('恢复后的实时活动推送')).toBeInTheDocument()
     expect(screen.getAllByText(/draft-ra-9/).length).toBeGreaterThan(0)
   })
 

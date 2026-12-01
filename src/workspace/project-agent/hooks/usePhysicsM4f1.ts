@@ -289,20 +289,16 @@ export function usePhysicsM4f1({
           setPhysicsSpec(res.value.physics)
           notify(`${feedbackPrefix}（已写入草稿 ${res.value.draftRevision}）。`)
         } else if (res.error.code === 'AUTH_REQUIRED') {
-          notify(
-            '柔性配置仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
-          )
+          notify('柔性配置仅作本地预览：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
-          notify(
-            `柔性配置仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
-          )
+          notify('柔性配置仅作本地预览：项目正被其他客户端编辑，请稍后重试。')
         } else if (
           res.error.code === 'BACKEND_UNAVAILABLE' ||
           res.error.code === 'FEATURE_DISABLED'
         ) {
-          notify(`${feedbackPrefix}（仅本地预览，后端未连接）。`)
+          notify(`${feedbackPrefix}（仅本地预览，服务未连接）。`)
         } else {
-          notify(`柔性配置暂存失败（${res.error.code}）：${res.error.message}`)
+          notify(`柔性配置保存失败：${res.error.message}`)
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -407,13 +403,9 @@ export function usePhysicsM4f1({
           )
           scheduleCompliantAnalysis()
         } else if (res.error.code === 'AUTH_REQUIRED') {
-          onSetContextFeedback(
-            'MIC 矩阵未写入后端（AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
-          )
+          onSetContextFeedback('MIC 矩阵未保存：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
-          onSetContextFeedback(
-            `MIC 矩阵未写入后端（${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
-          )
+          onSetContextFeedback('MIC 矩阵未保存：项目正被其他客户端编辑，请稍后重试。')
         } else if (
           res.error.code === 'BACKEND_UNAVAILABLE' ||
           res.error.code === 'FEATURE_DISABLED'
@@ -425,11 +417,11 @@ export function usePhysicsM4f1({
           }))
           setIncludeCompliant(true)
           onSetContextFeedback(
-            `已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（仅本地预览，未写入后端）。`,
+            `已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（仅本地预览，未保存）。`,
           )
           scheduleCompliantAnalysis()
         } else {
-          onSetContextFeedback(`MIC 矩阵导入失败（${res.error.code}）：${res.error.message}`)
+          onSetContextFeedback(`MIC 矩阵导入失败：${res.error.message}`)
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)

@@ -229,8 +229,12 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         // No bound .cunlian file at startup
         reattachSession: vi.fn(async () => ({ ok: true as const, value: { session: null } })),
         openProject: vi.fn(async () => ({
-          ok: false as const,
-          error: { code: 'CANCELLED', message: 'cancelled' },
+          ok: true as const,
+          value: makeOpenValue({
+            sessionId: 'sess-opened-e2e',
+            projectId: 'proj-opened-e2e',
+            projectName: '减速器壳体项目',
+          }),
         })),
         onMenuAction: vi.fn(() => () => {}),
         onEditorFlush: vi.fn(() => () => {}),
@@ -243,9 +247,9 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
 
     render(<DesktopAgentWorkspace />)
 
-    // Step 1 -> Step 2: Pick a template then select Model API onboarding path
-    await user.click(await screen.findByTestId('onboarding-template-item-proj-plate-01'))
-    await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
+    // Step 1 -> Step 2: Create project then select Model API onboarding path
+    await user.click(await screen.findByTestId('onboarding-new-project-btn'))
+    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-onboard-no-project')
 
     // Fetch live model list without any bound .cunlian file
@@ -321,8 +325,12 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       value: {
         reattachSession: vi.fn(async () => ({ ok: true as const, value: { session: null } })),
         openProject: vi.fn(async () => ({
-          ok: false as const,
-          error: { code: 'CANCELLED', message: 'cancelled' },
+          ok: true as const,
+          value: makeOpenValue({
+            sessionId: 'sess-opened-e2e',
+            projectId: 'proj-opened-e2e',
+            projectName: '减速器壳体项目',
+          }),
         })),
         newProject,
         saveProjectAs,
@@ -465,8 +473,12 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
           },
         })),
         openProject: vi.fn(async () => ({
-          ok: false as const,
-          error: { code: 'CANCELLED', message: 'cancelled' },
+          ok: true as const,
+          value: makeOpenValue({
+            sessionId: 'sess-opened-e2e',
+            projectId: 'proj-opened-e2e',
+            projectName: '减速器壳体项目',
+          }),
         })),
         onMenuAction: vi.fn(() => () => {}),
         onEditorFlush: vi.fn(() => () => {}),
@@ -483,6 +495,20 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
           },
         })),
         takeoverM1Draft,
+        reconnectM1Session: vi.fn(async (req: { projectId: string }) => ({
+          ok: true as const,
+          value: {
+            connectionState: 'connected' as const,
+            source: 'model-api' as const,
+            clientName: 'gpt-4o-mini',
+            projectId: req.projectId,
+            draftRevision: 'draft-3',
+            authorizationState: 'authorized-writable' as const,
+            writerEpoch: 1,
+            writerOccupied: false,
+            writerOwner: '模型 API',
+          },
+        })),
         sendM1ChatMessage,
         subscribeM1WorkbenchEvents: vi.fn(
           async (_req: unknown, onEvent: (ev: M1WorkbenchIncomingEvent) => void) => {
@@ -502,12 +528,9 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       )
     })
 
-    // Advance to Step 2 and configure Model API in onboarding
-    await waitFor(() => {
-      expect(screen.getByTestId('onboarding-stepper-connect')).toBeEnabled()
-    })
-    await user.click(screen.getByTestId('onboarding-stepper-connect'))
-    await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
+    // Open .cunlian project -> advances to Step 2 and configure Model API in onboarding
+    await user.click(screen.getByTestId('onboarding-open-project-btn'))
+    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-opened-e2e')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await waitFor(() => {
@@ -515,30 +538,29 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     })
     await user.click(screen.getByRole('button', { name: '开始建模' }))
 
-    // Readonly auth -> writer takeover (writerEpoch: 0 -> 1) via connection wizard
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
-    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
+    // Disconnect and reconnect via concise「重试」banner to advance writerEpoch 0 -> 1
+    act(() => {
+      emitEvent?.({
+        type: 'connection_changed',
+        projectId: 'proj-opened-e2e',
+        sequence: 9,
+        scopeEpoch: 1,
+        writerEpoch: 0,
+        connectionState: 'disconnected',
+      })
+    })
+    await user.click(await screen.findByRole('button', { name: '重试' }))
     await waitFor(() => {
-      expect(requestM1ProjectAuthorization).toHaveBeenCalledTimes(1)
-      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
+      expect(screen.queryByRole('alert', { name: '连接状态提示' })).not.toBeInTheDocument()
     })
 
-    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
-    await waitFor(() => {
-      expect(takeoverM1Draft).toHaveBeenCalledTimes(1)
-      expect(screen.getByText(/写入代际 #1/)).toBeInTheDocument()
-    })
-    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
-
-    // Post-takeover stale writerEpoch 0 event is dropped
+    // Post-reconnect stale writerEpoch 0 event is dropped
     act(() => {
       emitEvent?.({
         type: 'draft_updated',
         projectId: 'proj-opened-e2e',
         sequence: 10,
-        scopeEpoch: 2,
+        scopeEpoch: 1,
         writerEpoch: 0,
         draftRevision: 'draft-stale-0',
       })
@@ -569,34 +591,20 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
 
     const baseTransport = createElectronTransport({
       bridge: {
-        requestM1ProjectAuthorization: async (req: {
-          projectId: string
-          requestId: string
-          requestGeneration: number
-        }) => ({
-          ok: true,
-          value: {
-            projectId: req.projectId,
-            requestId: req.requestId,
-            requestGeneration: req.requestGeneration,
-            authorizationRef: 'auth-ref-stage',
-          },
-        }),
-        takeoverM1Draft: async (req: {
-          projectId: string
-          draftRevision: string | null
-          nextScopeEpoch: number
-        }) => {
+        reconnectM1Session: async (req: { projectId: string }) => {
           leased = true
           return {
             ok: true,
             value: {
+              connectionState: 'connected',
+              source: 'model-api',
+              clientName: 'gpt-4o-mini',
               projectId: req.projectId,
-              draftRevision: req.draftRevision ?? 'draft-1',
-              scopeEpoch: req.nextScopeEpoch,
+              draftRevision: 'draft-1',
+              authorizationState: 'authorized-writable',
               writerEpoch: 1,
+              writerOccupied: false,
               writerOwner: '模型 API',
-              revokedPreviousWriter: true,
             },
           }
         },
@@ -650,29 +658,22 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     const baseTopFace = svg.querySelector('[data-range-object-id="feat-base-top-face"]') as Element
     const bracketFace = svg.querySelector('[data-range-object-id="feat-bracket-bottom-face"]') as Element
 
-    // Phase A: Unauthorized -> explicit actionable errors surfaced
+    // Phase A: Unauthorized -> concise human-readable errors surfaced (no raw internal codes)
     fireEvent.click(baseTopFace)
     await user.click(screen.getByTestId('ctx-action-set-datum'))
     await user.click(screen.getByTestId('assign-datum-C'))
-    expect(await screen.findByText(/AUTH_REQUIRED/)).toBeInTheDocument()
+    expect(await screen.findByText(/基准仅作本地预览：请先保存项目后再修改/)).toBeInTheDocument()
 
     fireEvent.click(bracketFace)
     await user.click(screen.getByTestId('ctx-action-configure-physics'))
     await user.click(screen.getByTestId('physics-config-save-btn'))
-    expect(await screen.findByText(/WRITER_REVOKED/)).toBeInTheDocument()
+    expect(await screen.findByText(/柔性配置仅作本地预览：项目正被其他客户端编辑/)).toBeInTheDocument()
 
-    // Phase B: Complete readonly auth + writer takeover via connection wizard -> lease active
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
-    await waitFor(() => {
-      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
+    // Phase B: Reconnect via concise「重试」banner -> lease active
+    await user.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => {
       expect(leased).toBe(true)
     })
-    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
 
     // Phase C: Retry staging GD&T & Physics -> succeeds and advances draftRevision
     const refreshedBanner = screen.getByRole('banner')

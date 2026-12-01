@@ -10,6 +10,7 @@ import {
 import type { ElectronTransport } from '../../../transport/electronTransport'
 import {
   applyAuthoritativeScopeEpochSync,
+  formatHumanWorkbenchError,
   isReplyAcceptedForScope,
   normalizeWorkbenchBridgeError,
   type M1ClientConnectionState,
@@ -159,7 +160,7 @@ export function useProjectAuthority({
     setTakeoverError(null)
     setTakeoverNotice(null)
     if (!probe.capabilities.reconnect) {
-      setTakeoverError('后端尚未接线/不可用（缺失方法：reconnectM1Session），无法自动重连。')
+      setTakeoverError('当前连接服务暂不可用，请稍后重试。')
       return
     }
     const tracker = trackerRef.current
@@ -186,7 +187,7 @@ export function useProjectAuthority({
     } catch (err) {
       result = {
         ok: false as const,
-        error: normalizeWorkbenchBridgeError(err, '重连异常'),
+        error: normalizeWorkbenchBridgeError(err, '当前连接已断开，请重试'),
       }
     }
 
@@ -206,7 +207,7 @@ export function useProjectAuthority({
 
     if (!result.ok) {
       syncScopeEpochFromAuthError(result.error)
-      setTakeoverError(`重连失败（${result.error.code}）：${result.error.message}`)
+      setTakeoverError(formatHumanWorkbenchError(result.error, '重新连接失败'))
       return
     }
     const snap = result.value
@@ -220,9 +221,7 @@ export function useProjectAuthority({
     setReadonlyAuthError(null)
     setReadonlyAuthNotice(null)
     if (!authProbe.available) {
-      setReadonlyAuthError(
-        '后端尚未接线/不可用（缺失方法：requestM1ProjectAuthorization），无法申请原生只读授权。',
-      )
+      setReadonlyAuthError('当前服务暂不可用，无法打开项目读取权限。')
       return
     }
     const tracker = trackerRef.current
@@ -256,7 +255,7 @@ export function useProjectAuthority({
       setReadonlyAuthPending(false)
       if (!openResult.ok) {
         if (openResult.cancelled) {
-          setReadonlyAuthNotice('已取消选择本地 .cunlian 项目文件，未发起原生只读授权。')
+          setReadonlyAuthNotice('已取消选择本地项目文件。')
         } else {
           setReadonlyAuthError(`打开本地项目文件失败：${openResult.message}`)
         }
@@ -270,7 +269,7 @@ export function useProjectAuthority({
     const requestId = allocateRequestId('auth-readonly')
     const issued = buildM1AuthorizationRequest(capturedProjectId, requestId, requestGeneration)
     if (!issued) {
-      setReadonlyAuthError('项目标识或请求参数无效，无法发起原生只读授权请求。')
+      setReadonlyAuthError('当前项目信息无效，请重新选择项目。')
       return
     }
 
@@ -281,7 +280,7 @@ export function useProjectAuthority({
     } catch (err) {
       result = {
         ok: false as const,
-        error: normalizeWorkbenchBridgeError(err, '申请原生只读授权异常'),
+        error: normalizeWorkbenchBridgeError(err, '项目访问验证异常'),
       }
     }
 
@@ -301,17 +300,13 @@ export function useProjectAuthority({
 
     if (!result.ok) {
       syncScopeEpochFromAuthError(result.error)
-      setReadonlyAuthError(
-        `申请原生只读授权失败（${result.error.code}）：${result.error.message}`,
-      )
+      setReadonlyAuthError(formatHumanWorkbenchError(result.error, '项目访问验证失败'))
       return
     }
 
     const acceptedScope = acceptAuthorizedEntryScope(issued, result.value)
     if (!acceptedScope) {
-      setReadonlyAuthError(
-        '申请原生只读授权失败（INVALID_SCOPE）：返回的授权凭据与当前项目或请求代际不匹配，未授予授权。',
-      )
+      setReadonlyAuthError('当前项目状态已变化，请重新打开项目后重试。')
       return
     }
 
@@ -319,9 +314,7 @@ export function useProjectAuthority({
       prev === 'authorized-writable' ? prev : 'authorized-readonly',
     )
     setSubscriptionRetryNonce((nonce) => nonce + 1)
-    setReadonlyAuthNotice(
-      `已完成项目 ${acceptedScope.projectId} 的原生只读授权，现在可继续申请原生写入或接管草稿。`,
-    )
+    setReadonlyAuthNotice(`已打开项目 ${acceptedScope.projectId}，可以开始查看和编辑。`)
   }
 
   const autoReadonlyAuthTriggeredRef = useRef(false)
@@ -346,7 +339,7 @@ export function useProjectAuthority({
     setTakeoverError(null)
     setTakeoverNotice(null)
     if (authorizationState === 'unauthorized') {
-      setTakeoverError('须先完成原生只读授权，再申请写入或接管。')
+      setTakeoverError('请先保存项目后再修改。')
       return
     }
     const resolvedTargetSource: 'local-agent' | 'model-api' | null =
@@ -355,13 +348,11 @@ export function useProjectAuthority({
         ? connectionSource
         : selectedTakeoverTarget || null)
     if (!resolvedTargetSource) {
-      setTakeoverError(
-        '当前尚未建立连接来源，请先明确选择写入/接管目标入口（本地 Agent 或模型 API）后再发起操作。',
-      )
+      setTakeoverError('请先选择连接方式（本地 Agent 或模型 API）后再继续。')
       return
     }
     if (!probe.capabilities.takeover) {
-      setTakeoverError('后端尚未接线/不可用（缺失方法：takeoverM1Draft），无法接管当前草稿。')
+      setTakeoverError('当前服务暂不可用，请稍后重试。')
       return
     }
     const tracker = trackerRef.current
@@ -389,7 +380,7 @@ export function useProjectAuthority({
     } catch (err) {
       result = {
         ok: false as const,
-        error: normalizeWorkbenchBridgeError(err, '接管草稿异常'),
+        error: normalizeWorkbenchBridgeError(err, '获取编辑权限异常'),
       }
     }
 
@@ -410,7 +401,7 @@ export function useProjectAuthority({
 
     if (!result.ok) {
       syncScopeEpochFromAuthError(result.error)
-      setTakeoverError(`接管当前草稿失败（${result.error.code}）：${result.error.message}`)
+      setTakeoverError(formatHumanWorkbenchError(result.error, '无法恢复编辑连接'))
       return
     }
 
@@ -444,8 +435,8 @@ export function useProjectAuthority({
     onTakeoverSucceededRef.current()
     setTakeoverNotice(
       capturedDraftRevision === null
-        ? `已获得原生写入授权并接管项目（代际 #${acceptedScopeEpoch} · 写入代际 #${acceptedWriterEpoch}），已撤销先前客户端写入凭据，迟到响应与事件将被丢弃。`
-        : `已接管当前草稿（代际 #${acceptedScopeEpoch} · 写入代际 #${acceptedWriterEpoch}），已撤销先前客户端写入凭据，迟到响应与事件将被丢弃。`,
+        ? '已连接到当前项目，可以开始编辑。'
+        : '已恢复项目编辑连接，可以继续修改。',
     )
   }
 

@@ -388,9 +388,11 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
       />,
     )
 
-    // 1) 打开内置模板 1：安装板项目（2 个零件：安装板 + 参考盖板 + 拉出独立对比窗口查看非空 2D 工程图）
-    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
-    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
+    // 1) 进入工作台并通过顶栏项目菜单切换内置模板 1：安装板项目（2 个零件：安装板 + 参考盖板 + 拉出独立对比窗口查看非空 2D 工程图）
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
+    await user.click(await screen.findByRole('button', { name: '进入工作台' }))
+    await user.click(screen.getByTestId('more-menu-btn'))
+    await user.click(screen.getByTestId('menu-template-proj-plate-01'))
     await user.click(screen.getByTestId('popout-compare-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()

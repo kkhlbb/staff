@@ -560,18 +560,14 @@ export function useAssembly3dM1b({
             }))
           }
         } else if (res.error.code === 'AUTH_REQUIRED') {
-          onFailure?.(
-            '基准仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
-          )
+          onFailure?.('基准仅作本地预览：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
-          onFailure?.(
-            `基准仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
-          )
+          onFailure?.('基准仅作本地预览：项目正被其他客户端编辑，请稍后重试。')
         } else if (
           res.error.code !== 'BACKEND_UNAVAILABLE' &&
           res.error.code !== 'FEATURE_DISABLED'
         ) {
-          onFailure?.(`基准暂存失败（${res.error.code}）：${res.error.message}`)
+          onFailure?.(`基准保存失败：${res.error.message}`)
         }
         return res
       } catch (err) {
@@ -613,18 +609,14 @@ export function useAssembly3dM1b({
             }))
           }
         } else if (res.error.code === 'AUTH_REQUIRED') {
-          onFailure?.(
-            'GD&T 仅作本地预览（未落盘 · AUTH_REQUIRED）：请先绑定本地 .cunlian 文件并完成原生只读授权与接管后再持久化。',
-          )
+          onFailure?.('GD&T 仅作本地预览：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
-          onFailure?.(
-            `GD&T 仅作本地预览（未落盘 · ${res.error.code}）：当前写入租约不可用，请先接管当前草稿后再持久化。`,
-          )
+          onFailure?.('GD&T 仅作本地预览：项目正被其他客户端编辑，请稍后重试。')
         } else if (
           res.error.code !== 'BACKEND_UNAVAILABLE' &&
           res.error.code !== 'FEATURE_DISABLED'
         ) {
-          onFailure?.(`GD&T 暂存失败（${res.error.code}）：${res.error.message}`)
+          onFailure?.(`GD&T 保存失败：${res.error.message}`)
         }
         return res
       } catch (err) {
@@ -738,7 +730,7 @@ export function useAssembly3dM1b({
               }
               setSimulationComputing(false)
               if (res.error.code !== 'FEATURE_DISABLED' && res.error.code !== 'AUTH_REQUIRED') {
-                onSetContextFeedback(`GD&T 仿真调用失败（${res.error.code}）：${res.error.message}`)
+                onSetContextFeedback(`GD&T 仿真计算失败：${res.error.message}`)
               }
             })
             .catch(() => {

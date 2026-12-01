@@ -192,69 +192,53 @@
   min-width: 0;
 }
 
-.pa-onboarding-stepper {
+.pa-onboarding-mode-tabs {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-hairline);
+  padding-bottom: 6px;
   min-width: 0;
 }
 
-.pa-onboarding-step-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+.pa-onboarding-mode-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  min-width: 0;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.pa-onboarding-step-pill:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.pa-onboarding-step-pill-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.pa-onboarding-step-pill-done {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.pa-onboarding-step-num {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  font-size: 12.5px;
+  font-weight: 400;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 650;
-  background: var(--bg-subtle);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.pa-onboarding-mode-tab:hover {
+  background: var(--bg-hover);
   color: var(--text-primary);
-  flex-shrink: 0;
 }
 
-.pa-onboarding-step-pill-active .pa-onboarding-step-num {
+.pa-onboarding-mode-tab-active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.pa-onboarding-mode-tab-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -7px;
+  height: 1.5px;
   background: var(--accent);
-  color: #ffffff;
-}
-
-.pa-onboarding-step-arrow {
-  color: var(--text-muted);
-  font-size: 12px;
+  border-radius: 2px;
 }
 
 .pa-onboarding-step-body {

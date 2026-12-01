@@ -12,10 +12,6 @@ import {
   type M1ProjectAuthorizationState,
 } from '../m1WorkbenchBridge'
 import {
-  formatAuthorizationLabel,
-  formatClientConnectionLabel,
-  getAuthorizationTone,
-  getClientConnectionTone,
   type OnboardingChoice,
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
@@ -241,8 +237,8 @@ export interface OnboardingWizardProps {
 
 /**
  * Scene 1: Two-step project-first onboarding wizard:
- * - Step 1: Create/open `.cunlian` project, import STEP assembly, or pick a built-in template
- * - Step 2: Connect Local Agent (MCP) or Built-in Model API (optional, with direct workbench entry)
+ * - Step 1: Create/open `.cunlian` project, import STEP assembly, or open a recent project
+ * - Step 2: Connect Local Agent CLI or Built-in Model API
  */
 export function OnboardingWizard({
   onboardingStep,
@@ -251,7 +247,6 @@ export function OnboardingWizard({
   onSelectChoice,
   onClose,
   canDismissOnboarding = false,
-  hasSelectedProject = false,
   projectId,
   projectName,
   baseRevision,
@@ -261,9 +256,6 @@ export function OnboardingWizard({
   onNewProject,
   onOpenProjectFile,
   onImportStep,
-  onSelectTemplate,
-  hasLocalAgentInstallInfo,
-  hasConnectionStatus,
   hasDetectLocalAgents,
   hasModelApiTest,
   detectingLocalAgents,
@@ -272,29 +264,11 @@ export function OnboardingWizard({
   sortedDetectedLocalAgents,
   registeringAgentId,
   registerFeedback,
-  localAgentConfig,
-  statusChecking,
-  connectionState,
-  clientName,
-  authorizationState,
-  writerOwner,
-  readonlyAuthPending,
-  takeoverPending,
-  localAgentCopyFeedback,
   localAgentNotice,
-  readonlyAuthNotice = null,
-  readonlyAuthError = null,
-  takeoverNotice = null,
-  takeoverError = null,
   onDetectLocalAgents,
   onRegisterLocalAgent,
-  onCopyLocalAgent,
-  onRefreshConnectionStatus,
-  onRequestReadonlyAuthorization,
-  onTakeoverForLocalAgent,
   onEnterWorkbenchExternal,
   cliAgents = [],
-  activeChatEngine,
   onConnectAndStartCliChat,
   apiProviderId,
   currentProviderPreset,
@@ -319,14 +293,9 @@ export function OnboardingWizard({
   onRefreshModelList,
   onTestModelApi,
   onStartBuiltinModeling,
-  localProjects,
   recentProjects = [],
-  onSkipDirectlyToWorkbench,
   onOpenLocalProject,
   onOpenRecentProject,
-  feature3dAssemblyM1 = false,
-  feature3dPending = false,
-  onToggleFeature3dAssemblyM1,
 }: OnboardingWizardProps) {
   useEffect(() => {
     if (!canDismissOnboarding) return
@@ -343,6 +312,68 @@ export function OnboardingWizard({
 
   const effectiveConnectChoice = onboardingChoice === 'model-api' ? 'model-api' : 'local-agent'
 
+  const unifiedAgents = (() => {
+    const byId = new Map<
+      string,
+      {
+        readonly id: string
+        readonly name: string
+        readonly ready: boolean
+        readonly cliAgent: CliAgentInfo | null
+        readonly mcpAgent: M1DetectedLocalAgent | null
+      }
+    >()
+    for (const cli of cliAgents) {
+      byId.set(cli.id, {
+        id: cli.id,
+        name: cli.label,
+        ready: cli.installed,
+        cliAgent: cli,
+        mcpAgent: null,
+      })
+    }
+    const allMcp = [
+      ...sortedDetectedLocalAgents.detected,
+      ...sortedDetectedLocalAgents.undetected,
+    ]
+    for (const mcp of allMcp) {
+      const existing = byId.get(mcp.id)
+      if (existing) {
+        byId.set(mcp.id, {
+          ...existing,
+          ready: existing.ready || mcp.detected,
+          mcpAgent: mcp,
+        })
+      } else {
+        byId.set(mcp.id, {
+          id: mcp.id,
+          name: mcp.name,
+          ready: mcp.detected,
+          cliAgent: null,
+          mcpAgent: mcp,
+        })
+      }
+    }
+    return Array.from(byId.values()).filter((item) => item.ready)
+  })()
+
+  const handleUnifiedAgentAction = (item: (typeof unifiedAgents)[number]) => {
+    if (item.cliAgent && onConnectAndStartCliChat) {
+      if (item.mcpAgent && item.mcpAgent.detected && !item.mcpAgent.configured) {
+        onRegisterLocalAgent(item.mcpAgent)
+      }
+      onConnectAndStartCliChat(item.cliAgent.id)
+      return
+    }
+    if (item.mcpAgent) {
+      if (item.mcpAgent.configured) {
+        onEnterWorkbenchExternal()
+      } else if (item.mcpAgent.detected) {
+        onRegisterLocalAgent(item.mcpAgent)
+      }
+    }
+  }
+
   return (
     <div
       className="pa-onboarding-shell pa-onboarding-focused"
@@ -358,14 +389,9 @@ export function OnboardingWizard({
           <div>
             <h2 className="pa-onboarding-title">
               {onboardingStep === 'project'
-                ? '第 1 步：新建或打开项目'
-                : '第 2 步：连接本地 Agent 或模型 API（可选）'}
+                ? '新建或打开项目'
+                : '连接本地 Agent 或模型 API'}
             </h2>
-            <p className="pa-muted">
-              {onboardingStep === 'project'
-                ? '先新建或打开 .cunlian 项目、导入 STEP 装配体，或从下方选择内置示例模板。'
-                : '项目已就绪。您可接入本地 Agent、配置模型 API，或暂不连接直接进入工作台。'}
-            </p>
           </div>
           {canDismissOnboarding ? (
             <button
@@ -380,39 +406,6 @@ export function OnboardingWizard({
             </button>
           ) : null}
         </div>
-
-        {/* 2-Step Quiet Progress Indicator */}
-        <nav className="pa-onboarding-stepper" aria-label="引导步骤">
-          <button
-            type="button"
-            data-testid="onboarding-stepper-project"
-            className={`pa-onboarding-step-pill ${onboardingStep === 'project' ? 'pa-onboarding-step-pill-active' : 'pa-onboarding-step-pill-done'}`}
-            aria-current={onboardingStep === 'project' ? 'step' : undefined}
-            onClick={() => onChangeStep('project')}
-          >
-            <span className="pa-onboarding-step-num pa-mono">01</span>
-            <span>选择或新建项目</span>
-          </button>
-          <span className="pa-onboarding-step-arrow pa-mono" aria-hidden="true">
-            /
-          </span>
-          <button
-            type="button"
-            data-testid="onboarding-stepper-connect"
-            className={`pa-onboarding-step-pill ${onboardingStep === 'connect' ? 'pa-onboarding-step-pill-active' : ''}`}
-            aria-current={onboardingStep === 'connect' ? 'step' : undefined}
-            disabled={!hasSelectedProject}
-            title={!hasSelectedProject ? '请先在第 1 步选择或新建项目' : undefined}
-            onClick={() => {
-              if (hasSelectedProject) {
-                onChangeStep('connect')
-              }
-            }}
-          >
-            <span className="pa-onboarding-step-num pa-mono">02</span>
-            <span>连接 Agent 或模型 API</span>
-          </button>
-        </nav>
 
         {onboardingStep === 'project' ? (
           <div className="pa-onboarding-step-body" data-testid="onboarding-step-project">
@@ -430,9 +423,6 @@ export function OnboardingWizard({
                     {projectActionPending === 'new' ? '正在新建项目…' : '＋ 新建 .cunlian 项目'}
                   </strong>
                 </div>
-                <span className="pa-muted">
-                  创建新的 <span className="pa-mono">.cunlian</span> 装配项目。
-                </span>
               </button>
 
               <button
@@ -447,9 +437,6 @@ export function OnboardingWizard({
                     {projectActionPending === 'open' ? '正在打开项目…' : '↗ 打开 .cunlian 项目'}
                   </strong>
                 </div>
-                <span className="pa-muted">
-                  从本机打开已有 <span className="pa-mono">.cunlian</span> 文件。
-                </span>
               </button>
 
               <button
@@ -464,9 +451,6 @@ export function OnboardingWizard({
                     {projectActionPending === 'import' ? '正在导入模型…' : '⤓ 导入 STEP'}
                   </strong>
                 </div>
-                <span className="pa-muted">
-                  导入 <span className="pa-mono">.step / .stp / .stl</span> 模型并创建项目。
-                </span>
               </button>
             </div>
 
@@ -529,40 +513,6 @@ export function OnboardingWizard({
               </section>
             ) : null}
 
-            {/* Built-in Templates (Compact single-click list) */}
-            <section className="pa-card pa-onboarding-step-card" aria-label="本地项目与示例">
-              <div className="pa-header">
-                <h3 className="pa-title">内置示例模板</h3>
-                <span className="pa-muted pa-mono">{localProjects.length} 项</span>
-              </div>
-              {localProjects.length === 0 ? (
-                <p className="pa-muted">暂无本地项目与示例</p>
-              ) : (
-                <ul className="pa-list" aria-label="内置示例模板列表">
-                  {localProjects.map((item) => (
-                    <li key={item.projectId}>
-                      <button
-                        type="button"
-                        data-testid={`onboarding-template-item-${item.projectId}`}
-                        className="pa-pm-item"
-                        aria-label={`打开模板 ${item.projectName}`}
-                        onClick={() => onSelectTemplate(item)}
-                      >
-                        <span className="pa-row">
-                          <strong>{item.projectName}</strong>
-                          {item.isSample ? (
-                            <span className="pa-pill pa-tone-action">示例</span>
-                          ) : null}
-                        </span>
-                        <span className="pa-pm-k pa-mono">
-                          {item.summary ?? item.projectId}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
           </div>
         ) : (
           <div className="pa-onboarding-step-body" data-testid="onboarding-step-connect">
@@ -588,208 +538,124 @@ export function OnboardingWizard({
                 className="pa-btn pa-btn-ghost pa-btn-sm"
                 onClick={() => onChangeStep('project')}
               >
-                上一步：更换项目
+                ← 更换项目
               </button>
             </section>
 
-            {/* 2 Primary Connection Choice Cards */}
-            <div className="pa-onboarding-options-two" role="group" aria-label="连接入口选项">
+            {/* Quiet Mode Tabs: Local Agent CLI | Built-in Model API */}
+            <div className="pa-onboarding-mode-tabs" role="tablist" aria-label="连接入口选项">
               <button
                 type="button"
-                className={`pa-option-card ${effectiveConnectChoice === 'local-agent' ? 'pa-option-card-active' : ''}`}
-                aria-pressed={effectiveConnectChoice === 'local-agent'}
+                role="tab"
+                data-testid="onboarding-tab-local-agent"
+                className={`pa-onboarding-mode-tab ${effectiveConnectChoice === 'local-agent' ? 'pa-onboarding-mode-tab-active' : ''}`}
+                aria-selected={effectiveConnectChoice === 'local-agent'}
                 onClick={() => onSelectChoice('local-agent')}
               >
-                <div className="pa-row">
-                  <strong>⌘ 连接本地 Agent（MCP）</strong>
-                  <span className="pa-pill pa-tone-pass">推荐</span>
-                </div>
-                <span className="pa-muted">
-                  一键接入 Claude Code / Codex / Cursor 等本地客户端，零密钥外发，正式提交保留人工确认。
-                </span>
+                本地 Agent CLI
               </button>
-
               <button
                 type="button"
-                className={`pa-option-card ${effectiveConnectChoice === 'model-api' ? 'pa-option-card-active' : ''}`}
-                aria-pressed={effectiveConnectChoice === 'model-api'}
+                role="tab"
+                data-testid="onboarding-tab-model-api"
+                className={`pa-onboarding-mode-tab ${effectiveConnectChoice === 'model-api' ? 'pa-onboarding-mode-tab-active' : ''}`}
+                aria-selected={effectiveConnectChoice === 'model-api'}
                 onClick={() => onSelectChoice('model-api')}
               >
-                <div className="pa-row">
-                  <strong>◈ 使用模型 API</strong>
-                </div>
-                <span className="pa-muted">
-                  配置 DeepSeek / OpenAI / Ollama 等兼容接口，直接在右侧控制台对话建模。
-                </span>
+                内置模型 API
               </button>
             </div>
 
             {/* Expanded Step for Selected Card ONLY */}
             {effectiveConnectChoice === 'local-agent' ? (
           <section className="pa-card pa-onboarding-step-card" aria-label="连接本地 Agent 配置">
-            {!hasLocalAgentInstallInfo || !hasConnectionStatus ? (
-              <div className="pa-notice" role="alert">
-                后端尚未接线/不可用（缺失方法：
-                <span className="pa-mono">
-                  {[
-                    !hasLocalAgentInstallInfo ? 'getM1LocalAgentInstallInfo' : null,
-                    !hasConnectionStatus ? 'getM1ConnectionStatus' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                </span>
-                ）。下方展示默认配置模板，不会伪造已连接状态。
-              </div>
-            ) : null}
-
-            {/* Direct CLI Chat Engines: 1-click enter workbench & start talking */}
-            {cliAgents.length > 0 && onConnectAndStartCliChat ? (
-              <div className="pa-step-block" data-testid="onboarding-cli-engines">
-                <div className="pa-header">
-                  <span className="pa-card-label">直连本地 CLI 引擎 · 进入即对话</span>
-                  <span className="pa-muted pa-mono">
-                    {cliAgents.filter((a) => a.installed).length}/{cliAgents.length} 已安装
-                  </span>
-                </div>
-                <ul className="pa-agent-list" aria-label="本地 CLI 引擎列表">
-                  {cliAgents.map((agent) => (
-                    <li
-                      key={agent.id}
-                      className={
-                        agent.installed ? 'pa-agent-item' : 'pa-agent-item pa-agent-item-muted'
-                      }
-                    >
-                      <div className="pa-agent-item-info">
-                        <div className="pa-row">
-                          <span className="pa-agent-item-name">{agent.label}</span>
-                          <span
-                            className={
-                              agent.installed
-                                ? 'pa-pill pa-tone-pass'
-                                : 'pa-pill pa-tone-muted'
-                            }
-                          >
-                            {agent.installed ? '已安装' : '未安装'}
-                          </span>
-                          {activeChatEngine === agent.id ? (
-                            <span className="pa-pill pa-tone-action">当前引擎</span>
-                          ) : null}
-                        </div>
-                        <span className="pa-agent-item-meta pa-mono">
-                          {agent.installed && agent.binaryPath
-                            ? agent.binaryPath
-                            : agent.installHint}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid={`onboarding-start-cli-${agent.id}`}
-                        className={
-                          agent.installed
-                            ? 'pa-btn pa-btn-primary pa-btn-sm'
-                            : 'pa-btn pa-btn-sm'
-                        }
-                        aria-label={`使用 ${agent.label} 开始对话`}
-                        onClick={() => onConnectAndStartCliChat(agent.id)}
-                      >
-                        {agent.installed ? '连接并开始对话' : '选择并查看提示'}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {/* Step 1: One-click Local Agent Auto-Detection & Registration */}
-            <div className="pa-step-block">
+            <div className="pa-step-block" data-testid="onboarding-unified-agents">
               <div className="pa-header">
-                <span className="pa-card-label">第 1 步 · 一键配置本地 Agent 客户端</span>
-                <button
-                  type="button"
-                  className="pa-btn pa-btn-ghost pa-btn-sm"
-                  disabled={detectingLocalAgents || !hasDetectLocalAgents}
-                  onClick={onDetectLocalAgents}
-                >
-                  {detectingLocalAgents ? '检测中…' : '刷新检测'}
-                </button>
+                <span className="pa-card-label">本地 Agent</span>
+                {hasDetectLocalAgents ? (
+                  <button
+                    type="button"
+                    className="pa-btn pa-btn-ghost pa-btn-sm"
+                    disabled={detectingLocalAgents}
+                    onClick={onDetectLocalAgents}
+                  >
+                    {detectingLocalAgents ? '检测中…' : '刷新检测'}
+                  </button>
+                ) : null}
               </div>
 
-              {!hasDetectLocalAgents ? (
+              {!hasDetectLocalAgents && unifiedAgents.length === 0 ? (
                 <div className="pa-notice" role="status">
-                  本地 Agent 自动检测尚未接线/不可用，请展开下方「其他客户端 / 手动复制 MCP 配置」完成配置。
+                  后端尚未接线/不可用，暂无法自动检测本地 Agent。
                 </div>
-              ) : detectingLocalAgents && !localAgentDetectCompleted ? (
+              ) : detectingLocalAgents && !localAgentDetectCompleted && unifiedAgents.length === 0 ? (
                 <p className="pa-muted" role="status">
-                  正在检测本机已安装的 Agent 客户端…
+                  正在检测本地 Agent…
                 </p>
-              ) : localAgentDetectError ? (
+              ) : localAgentDetectError && unifiedAgents.length === 0 ? (
                 <div className="pa-danger-box" role="alert">
                   <span>{localAgentDetectError}</span>
                 </div>
-              ) : (
-                <>
-                  {sortedDetectedLocalAgents.detected.length > 0 ? (
-                    <ul className="pa-agent-list" aria-label="已检测到的本地 Agent 列表">
-                      {sortedDetectedLocalAgents.detected.map((agent) => (
-                        <li key={agent.id} className="pa-agent-item">
-                          <div className="pa-agent-item-info">
-                            <div className="pa-row">
-                              <span className="pa-agent-item-name">{agent.name}</span>
-                              <span className="pa-muted">
-                                {agent.method === 'cli' ? 'CLI' : '配置文件'}
-                              </span>
-                            </div>
-                            {agent.detail || agent.configPath ? (
-                              <span className="pa-agent-item-meta pa-mono">
-                                {agent.detail ?? agent.configPath}
-                              </span>
-                            ) : null}
-                          </div>
-                          {agent.configured ? (
-                            <span className="pa-pill pa-tone-pass">已配置 ✓</span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="pa-btn pa-btn-primary pa-btn-sm"
-                              disabled={registeringAgentId === agent.id}
-                              aria-label={`一键配置连接 ${agent.name}`}
-                              onClick={() => onRegisterLocalAgent(agent)}
+              ) : unifiedAgents.length > 0 ? (
+                <ul className="pa-agent-list" aria-label="本地 Agent 列表">
+                  {unifiedAgents.map((agent) => {
+                    const isRegistering = Boolean(
+                      agent.mcpAgent && registeringAgentId === agent.mcpAgent.id,
+                    )
+                    const canLaunch = Boolean(
+                      (agent.cliAgent && onConnectAndStartCliChat && agent.ready) ||
+                        agent.mcpAgent?.configured,
+                    )
+                    const buttonLabel = isRegistering
+                      ? '连接中…'
+                      : canLaunch
+                        ? '使用并进入'
+                        : '连接'
+                    const buttonDisabled =
+                      isRegistering || (!agent.ready && !(agent.cliAgent && onConnectAndStartCliChat))
+                    return (
+                      <li
+                        key={agent.id}
+                        className={
+                          agent.ready ? 'pa-agent-item' : 'pa-agent-item pa-agent-item-muted'
+                        }
+                      >
+                        <div className="pa-agent-item-info">
+                          <div className="pa-row">
+                            <span className="pa-agent-item-name">{agent.name}</span>
+                            <span
+                              className={
+                                agent.ready ? 'pa-pill pa-tone-pass' : 'pa-pill pa-tone-muted'
+                              }
                             >
-                              {registeringAgentId === agent.id ? '配置中…' : '一键配置连接'}
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="pa-muted" role="status">
-                      暂未在本机检测到支持的 Agent 客户端，请展开下方手动复制 MCP 配置。
-                    </p>
-                  )}
-
-                  {sortedDetectedLocalAgents.undetected.length > 0 ? (
-                    <details className="pa-inline-details">
-                      <summary className="pa-muted">
-                        未检测到的其他支持客户端（{sortedDetectedLocalAgents.undetected.length}）
-                      </summary>
-                      <div className="pa-details-body">
-                        <ul className="pa-agent-list" aria-label="未检测到的本地 Agent 列表">
-                          {sortedDetectedLocalAgents.undetected.map((agent) => (
-                            <li key={agent.id} className="pa-agent-item pa-agent-item-muted">
-                              <div className="pa-agent-item-info">
-                                <span className="pa-agent-item-name">{agent.name}</span>
-                                {agent.detail ? (
-                                  <span className="pa-agent-item-meta">{agent.detail}</span>
-                                ) : null}
-                              </div>
-                              <span className="pa-pill pa-tone-muted">未检测到</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </details>
-                  ) : null}
-                </>
+                              {agent.ready ? '已就绪' : '未安装'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={
+                            agent.cliAgent
+                              ? `onboarding-start-cli-${agent.cliAgent.id}`
+                              : `onboarding-agent-action-${agent.id}`
+                          }
+                          className={
+                            agent.ready ? 'pa-btn pa-btn-primary pa-btn-sm' : 'pa-btn pa-btn-sm'
+                          }
+                          disabled={buttonDisabled}
+                          aria-label={`${canLaunch ? '使用并进入' : '连接'} ${agent.name}`}
+                          onClick={() => handleUnifiedAgentAction(agent)}
+                        >
+                          {buttonLabel}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="pa-muted" role="status">
+                  未检测到已安装的本地 CLI，可切换至「内置模型 API」连接。
+                </p>
               )}
 
               {registerFeedback ? (
@@ -797,145 +663,14 @@ export function OnboardingWizard({
                   className={registerFeedback.ok ? 'pa-pass-box' : 'pa-danger-box'}
                   role={registerFeedback.ok ? 'status' : 'alert'}
                 >
-                  <strong>{registerFeedback.message}</strong>
-                  {registerFeedback.ok && registerFeedback.requiresRestart ? (
-                    <span>请重启 {registerFeedback.agentName} 以加载新配置。</span>
-                  ) : null}
-                  {registerFeedback.ok && registerFeedback.configPath ? (
-                    <span className="pa-mono">配置文件：{registerFeedback.configPath}</span>
-                  ) : null}
-                  {registerFeedback.ok && registerFeedback.backupPath ? (
-                    <span className="pa-mono">原配置备份：{registerFeedback.backupPath}</span>
-                  ) : null}
+                  <strong>{registerFeedback.ok ? '已连接' : registerFeedback.message}</strong>
                 </div>
               ) : null}
-
-              <details className="pa-inline-details pa-manual-mcp-details">
-                <summary className="pa-muted">其他客户端 / 手动复制 MCP 配置</summary>
-                <div className="pa-details-body">
-                  <div className="pa-header">
-                    <span className="pa-muted">手动复制 MCP JSON 配置片段</span>
-                    <div className="pa-controls">
-                      <button
-                        type="button"
-                        className="pa-btn pa-btn-sm"
-                        onClick={() => onCopyLocalAgent(localAgentConfig.mcpConfigJson, 'MCP 配置')}
-                      >
-                        复制 MCP 配置
-                      </button>
-                    </div>
-                  </div>
-                  <pre className="pa-code-block pa-mono">{localAgentConfig.mcpConfigJson}</pre>
-                  <details className="pa-inline-details">
-                    <summary className="pa-muted">
-                      查看自然语言连接说明与安装路径（{localAgentConfig.installPath}）
-                    </summary>
-                    <div className="pa-details-body">
-                      <pre className="pa-code-block pa-mono">
-                        {localAgentConfig.connectPrompt}
-                      </pre>
-                      <button
-                        type="button"
-                        className="pa-btn pa-btn-sm"
-                        onClick={() => onCopyLocalAgent(localAgentConfig.connectPrompt, '连接说明')}
-                      >
-                        复制连接说明
-                      </button>
-                    </div>
-                  </details>
-                </div>
-              </details>
             </div>
 
-            {/* Step 2: Clearly Separated Client Connection & Project Authorization */}
-            <div className="pa-step-block">
-              <div className="pa-header">
-                <span className="pa-card-label">第 2 步 · 确认连接与项目授权</span>
-                <button
-                  type="button"
-                  className="pa-btn pa-btn-ghost pa-btn-sm"
-                  disabled={statusChecking}
-                  onClick={onRefreshConnectionStatus}
-                >
-                  {statusChecking ? '检测中…' : '检测连接状态'}
-                </button>
-              </div>
-
-              <div className="pa-grid">
-                <section className="pa-status-box" aria-label="客户端连接状态">
-                  <span className="pa-card-label">客户端连接状态</span>
-                  <div className="pa-row">
-                    <span className={`pa-pill ${getClientConnectionTone(connectionState)}`}>
-                      {formatClientConnectionLabel(connectionState, clientName)}
-                    </span>
-                    <span className="pa-muted pa-mono">{clientName ?? '未识别'}</span>
-                  </div>
-                </section>
-
-                <section className="pa-status-box" aria-label="项目授权状态">
-                  <span className="pa-card-label">项目授权状态</span>
-                  <div className="pa-row">
-                    <span className={`pa-pill ${getAuthorizationTone(authorizationState)}`}>
-                      {formatAuthorizationLabel(authorizationState)}
-                    </span>
-                    {authorizationState === 'unauthorized' ? (
-                      <button
-                        type="button"
-                        className="pa-btn pa-btn-sm pa-btn-active"
-                        disabled={readonlyAuthPending}
-                        onClick={onRequestReadonlyAuthorization}
-                      >
-                        {readonlyAuthPending ? '正在申请…' : '申请原生只读授权'}
-                      </button>
-                    ) : authorizationState === 'authorized-readonly' ? (
-                      <button
-                        type="button"
-                        className="pa-btn pa-btn-sm pa-btn-active"
-                        disabled={takeoverPending}
-                        onClick={onTakeoverForLocalAgent}
-                      >
-                        {takeoverPending
-                          ? '正在申请…'
-                          : draftRevision === null
-                            ? '申请原生写入权限'
-                            : '申请原生写入 / 接管草稿'}
-                      </button>
-                    ) : (
-                      <span className="pa-muted pa-mono">写入方：{writerOwner ?? '已就绪'}</span>
-                    )}
-                  </div>
-                </section>
-              </div>
-            </div>
-
-            {localAgentCopyFeedback ? (
-              <p className="pa-muted" role="status">
-                {localAgentCopyFeedback}
-              </p>
-            ) : null}
             {localAgentNotice ? (
               <div className="pa-notice" role="status">
                 {localAgentNotice}
-              </div>
-            ) : null}
-            {readonlyAuthNotice ? (
-              <div className="pa-pass-box" role="status">
-                <span>{readonlyAuthNotice}</span>
-              </div>
-            ) : null}
-            {readonlyAuthError ? (
-              <div className="pa-danger-box" role="alert">
-                <span>{readonlyAuthError}</span>
-              </div>
-            ) : null}
-            {takeoverNotice ? (
-              <div className="pa-pass-box" role="status">
-                <span>{takeoverNotice}</span>
-              </div>
-            ) : null}
-            {takeoverError ? (
-              <div className="pa-danger-box" role="alert">
-                <span>{takeoverError}</span>
               </div>
             ) : null}
 
@@ -1097,9 +832,7 @@ export function OnboardingWizard({
                   </span>
                 ) : null}
               </div>
-              {outgoingContextSummary.documentExcerpts.length === 0 ? (
-                <p className="pa-muted">当前未附加任务书片段，仅发送项目基础摘要与最小工具探测请求。</p>
-              ) : (
+              {outgoingContextSummary.documentExcerpts.length > 0 ? (
                 <ul className="pa-list">
                   {outgoingContextSummary.documentExcerpts.map((doc) => (
                     <li key={doc.refId} className="pa-muted">
@@ -1110,7 +843,7 @@ export function OnboardingWizard({
                     </li>
                   ))}
                 </ul>
-              )}
+              ) : null}
             </section>
 
             {modelApiFailure ? (
@@ -1190,51 +923,15 @@ export function OnboardingWizard({
           </div>
         )}
 
-        {onToggleFeature3dAssemblyM1 ? (
-          <section
-            className="pa-disclosure-box"
-            aria-label="三维装配与 GD&T / 柔性公差分析功能开关"
-            data-testid="onboarding-feature-3d-section"
-          >
-            <label className="pa-row" style={{ cursor: 'pointer', alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                data-testid="onboarding-feature-3d-toggle"
-                aria-label="启用三维装配与 GD&T / 柔性公差分析"
-                checked={feature3dAssemblyM1}
-                disabled={feature3dPending}
-                onChange={(event) => onToggleFeature3dAssemblyM1(event.target.checked)}
-              />
-              <strong>三维装配与 GD&amp;T / 柔性公差分析</strong>
-            </label>
-            <p className="pa-muted">
-              开启后立即可用 3D 装配、GD&amp;T 基准与公差标注、柔性变形仿真及报告导出，配置会自动持久保存。
-            </p>
-          </section>
-        ) : null}
-
-        {/* Bottom Actions: Step 2 enter-workbench or dismiss when opened from active workbench */}
-        {(onboardingStep === 'connect' && hasSelectedProject) || canDismissOnboarding ? (
+        {canDismissOnboarding ? (
           <div className="pa-onboarding-skip-row">
-            {onboardingStep === 'connect' && hasSelectedProject ? (
-              <button
-                type="button"
-                data-testid="onboarding-skip-connect-btn"
-                className="pa-btn pa-btn-sm"
-                onClick={onSkipDirectlyToWorkbench}
-              >
-                暂不连接，进入工作台
-              </button>
-            ) : null}
-            {canDismissOnboarding ? (
-              <button
-                type="button"
-                className="pa-btn pa-btn-ghost pa-btn-sm"
-                onClick={onClose}
-              >
-                取消 / 退出
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="pa-btn pa-btn-ghost pa-btn-sm"
+              onClick={onClose}
+            >
+              取消 / 退出
+            </button>
           </div>
         ) : null}
       </section>

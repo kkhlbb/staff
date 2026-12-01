@@ -16,56 +16,66 @@ afterEach(() => {
 })
 
 describe('Project-First 2-Step Onboarding Flow', () => {
-  it('opens on Step 1 (Project First) with primary project actions and built-in templates', () => {
+  it('opens on Step 1 (Project First) with 3 primary project actions and no stepper or built-in templates', () => {
     render(<ProjectAgentM1Workbench bridge={{}} initialShowOnboarding={true} />)
 
     expect(screen.getByTestId('onboarding-step-project')).toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-step-connect')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '第 1 步：新建或打开项目' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '新建或打开项目' })).toBeInTheDocument()
 
     expect(screen.getByTestId('startup-topbar')).toBeInTheDocument()
     expect(screen.queryByTestId('workbench-topbar')).not.toBeInTheDocument()
     expect(screen.getByTestId('onboarding-new-project-btn')).toHaveTextContent('新建 .cunlian 项目')
     expect(screen.getByTestId('onboarding-open-project-btn')).toHaveTextContent('打开 .cunlian 项目')
     expect(screen.getByTestId('onboarding-import-step-btn')).toHaveTextContent('导入 STEP')
+    expect(screen.queryByText(/先新建或打开 \.cunlian 项目/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/创建新的/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/从本机打开已有/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\.step \/ \.stp \/ \.stl/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-continue-current-project-btn')).not.toBeInTheDocument()
-    expect(screen.getByTestId('onboarding-stepper-connect')).toBeDisabled()
-    expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-stepper-project')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-stepper-connect')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '本地项目与示例' })).not.toBeInTheDocument()
+    expect(screen.queryByText('内置示例模板')).not.toBeInTheDocument()
   })
 
-  it('selects a built-in template on Step 1 -> shows active project summary on Step 2 -> supports back to Step 1 and direct workbench entry', async () => {
+  it('creates a project on Step 1 -> shows active project summary & quiet mode tabs on Step 2 -> supports back to Step 1', async () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} initialShowOnboarding={true} />)
 
-    // Select a built-in template via compact single-click item
-    await user.click(screen.getByRole('button', { name: '打开模板 隔套兼容示例' }))
+    // Create a new project on Step 1 -> advances to Step 2
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
 
     // Advances to Step 2 with updated active project summary
-    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '第 2 步：连接本地 Agent 或模型 API（可选）' })).toBeInTheDocument()
+    expect(await screen.findByTestId('onboarding-step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '连接本地 Agent 或模型 API' })).toBeInTheDocument()
 
     const summary = screen.getByTestId('onboarding-active-project-summary')
-    expect(within(summary).getByText('隔套兼容示例')).toBeInTheDocument()
     expect(within(summary).getByText('项目已就绪')).toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-back-to-project-btn')).toHaveTextContent('← 更换项目')
 
-    // Step 2 displays Local Agent, Model API, 3D assembly toggle (without internal flag name), and enter-workbench CTA
-    expect(screen.getByRole('button', { name: /连接本地 Agent/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /使用模型 API/ })).toBeInTheDocument()
-    expect(screen.getByTestId('onboarding-feature-3d-toggle')).toBeInTheDocument()
-    expect(screen.getByTestId('onboarding-feature-3d-section')).not.toHaveTextContent('FEATURE_3D_ASSEMBLY_M1')
-    expect(screen.getByTestId('onboarding-skip-connect-btn')).toHaveTextContent('暂不连接，进入工作台')
+    // Step 2 displays quiet mode tabs and omits 3D toggle, stepper, and skip button
+    expect(screen.getByRole('tab', { name: '本地 Agent CLI' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '内置模型 API' })).toBeInTheDocument()
+    expect(screen.queryByText('其他客户端 / 手动复制 MCP 配置')).not.toBeInTheDocument()
+    expect(screen.queryByText('第 2 步 · 确认连接与项目授权')).not.toBeInTheDocument()
+    expect(screen.queryByText('申请原生只读授权')).not.toBeInTheDocument()
+    expect(screen.queryByText('客户端连接状态')).not.toBeInTheDocument()
+    expect(screen.queryByText('项目授权状态')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-feature-3d-toggle')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-skip-connect-btn')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-stepper-connect')).not.toBeInTheDocument()
 
-    // Go back to Step 1 via "上一步：更换项目"
+    // Go back to Step 1 via "← 更换项目"
     await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
     expect(screen.getByTestId('onboarding-step-project')).toBeInTheDocument()
 
-    // Return to Step 2 and skip connection to enter workbench directly
-    await user.click(screen.getByTestId('onboarding-stepper-connect'))
-    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
-    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
+    // Re-enter Step 2 and enter workbench
+    await user.click(screen.getByTestId('onboarding-new-project-btn'))
+    expect(await screen.findByTestId('onboarding-step-connect')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '进入工作台' }))
 
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '隔套兼容示例' })).toBeInTheDocument()
   })
 
   it('invokes desktop create/open/import callbacks with fromOnboarding and advances to Step 2 on success', async () => {

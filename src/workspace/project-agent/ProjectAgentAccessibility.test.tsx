@@ -150,7 +150,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       })
     })
 
-    const reconnectBtn = screen.getByRole('button', { name: '重连' })
+    const reconnectBtn = screen.getByRole('button', { name: '重试' })
     expect(document.activeElement).toBe(reconnectBtn)
   })
 
@@ -196,7 +196,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       })
     })
 
-    expect(screen.getByRole('button', { name: '重连' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
     expect(document.activeElement).toBe(activeInput)
   })
 
@@ -274,7 +274,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-invalid-key')
     const testBtn = screen.getByRole('button', { name: '测试连接' })
     await user.click(testBtn)
@@ -310,7 +310,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-valid-key')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))

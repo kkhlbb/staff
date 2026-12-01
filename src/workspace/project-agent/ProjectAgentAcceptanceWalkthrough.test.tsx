@@ -388,9 +388,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       />,
     )
 
-    // 外置模式握手检测
-    await user.click(screen.getByRole('button', { name: '检测连接状态' }))
-    expect(await screen.findByText(/已检测到客户端 Claude Desktop 握手成功/)).toBeInTheDocument()
+    // 外置模式直接进入工作台
     await user.click(screen.getByRole('button', { name: '进入工作台' }))
 
     // 推送首草稿 3D 模型（80×50×8 mm，两只 Ø10 通孔）
@@ -508,7 +506,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-test-a01')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
@@ -656,7 +654,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     )
 
     // 解锁内置对话
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-a03')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))
@@ -899,13 +897,17 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
         nextRevision: 'draft-6',
       },
     })
-    const takeoverM1Draft = vi.fn().mockResolvedValue({
+    const reconnectM1Session = vi.fn().mockResolvedValue({
       ok: true,
       value: {
+        connectionState: 'connected',
+        source: 'local-agent',
+        clientName: 'Claude Desktop',
         projectId: 'proj-plate-01',
         draftRevision: 'draft-5',
-        scopeEpoch: 2,
+        authorizationState: 'authorized-writable',
         writerEpoch: 2,
+        writerOccupied: false,
         writerOwner: 'local-agent:new-session',
       },
     })
@@ -916,7 +918,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
         return { ok: true, value: { subscriptionId: 'sub-a07' } }
       },
       submitM2Clarification,
-      takeoverM1Draft,
+      reconnectM1Session,
     }
 
     const a07Requirements: readonly M2RequirementItem[] = [
@@ -1004,14 +1006,14 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       })
     })
 
-    const reconnectBtn = screen.getByRole('button', { name: '重连' })
+    const reconnectBtn = screen.getByRole('button', { name: '重试' })
     expect(document.activeElement).toBe(reconnectBtn)
     expect(screen.getByLabelText('顶部连接状态栏')).toHaveTextContent('草稿 draft-5')
 
-    // 点击接管推进代际（scopeEpoch=2, writerEpoch=2），旧代际迟到包被丢弃
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
-    expect(takeoverM1Draft).toHaveBeenCalledTimes(1)
-    expect(await screen.findByText(/已接管当前草稿（代际 #2 · 写入代际 #2）/)).toBeInTheDocument()
+    // 点击重试恢复连接并推进写入代际（writerEpoch=2），旧代际迟到包被丢弃
+    await user.click(reconnectBtn)
+    expect(reconnectM1Session).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/已重新连接至 Claude Desktop/)).toBeInTheDocument()
 
     act(() => {
       pushM1Event?.({
@@ -1285,7 +1287,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     )
 
     // 解锁内置对话，在图纸仍在生成中时说“完成”
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-a11')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))

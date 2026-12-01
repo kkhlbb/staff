@@ -128,19 +128,9 @@ export function WorkbenchStatusBanners({
   onConfirmCommitFormal,
   reportExport,
   showDisconnectBanner,
-  scopeEpoch,
-  writerEpoch,
   reconnectButtonRef,
   takeoverPending,
-  authorizationState,
-  readonlyAuthPending,
-  connectionSource,
-  selectedTakeoverTarget,
   onReconnect,
-  onRequestReadonlyAuthorization,
-  onChangeSelectedTakeoverTarget,
-  onTakeoverDraft,
-  onOpenOnboarding,
   readonlyAuthNotice,
   readonlyAuthError,
   takeoverNotice,
@@ -240,24 +230,16 @@ export function WorkbenchStatusBanners({
         </div>
       ) : null}
 
-      {/* Contextual Disconnect & Takeover Banner: appears ONLY when disconnected */}
+      {/* Contextual Disconnect Banner: appears ONLY when disconnected */}
       {showDisconnectBanner ? (
         <section
           className="pa-notice pa-disconnect-banner"
           role="alert"
-          aria-label="断线与接管状态"
+          aria-label="连接状态提示"
         >
           <div className="pa-header">
             <div className="pa-row">
-              <strong>连接已断开</strong>
-              <span>
-                · 保留草稿 <span className="pa-mono">{draftRevision ?? '无'}</span>（正式版{' '}
-                <span className="pa-mono">{baseRevision ?? '无'}</span> · 代际{' '}
-                <span className="pa-mono">
-                  #{scopeEpoch}/{writerEpoch}
-                </span>
-                ）
-              </span>
+              <span>当前连接已断开，请重试。</span>
             </div>
             <div className="pa-controls">
               <button
@@ -267,71 +249,10 @@ export function WorkbenchStatusBanners({
                 disabled={takeoverPending}
                 onClick={onReconnect}
               >
-                重连
-              </button>
-              {authorizationState === 'unauthorized' ? (
-                <button
-                  type="button"
-                  className="pa-btn pa-btn-sm"
-                  disabled={readonlyAuthPending}
-                  onClick={onRequestReadonlyAuthorization}
-                >
-                  {readonlyAuthPending ? '申请只读授权中…' : '申请原生只读授权'}
-                </button>
-              ) : (
-                <>
-                  {connectionSource === 'none' ? (
-                    <select
-                      aria-label="接管目标入口"
-                      className="pa-select"
-                      value={selectedTakeoverTarget}
-                      onChange={(event) =>
-                        onChangeSelectedTakeoverTarget(
-                          event.target.value as 'local-agent' | 'model-api' | '',
-                        )
-                      }
-                    >
-                      <option value="">请选择接管目标入口</option>
-                      <option value="local-agent">本地 Agent</option>
-                      <option value="model-api">模型 API</option>
-                    </select>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="pa-btn pa-btn-sm"
-                    disabled={
-                      takeoverPending ||
-                      (connectionSource === 'none' && !selectedTakeoverTarget)
-                    }
-                    title={
-                      connectionSource === 'none' && !selectedTakeoverTarget
-                        ? '请先选择接管目标入口（本地 Agent 或模型 API）'
-                        : undefined
-                    }
-                    onClick={onTakeoverDraft}
-                  >
-                    接管当前草稿
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="pa-btn pa-btn-ghost pa-btn-sm"
-                onClick={onOpenOnboarding}
-              >
-                切换连接
+                重试
               </button>
             </div>
           </div>
-          {authorizationState === 'unauthorized' ? (
-            <p className="pa-muted" role="note">
-              已保留当前项目结果与上下文；须先完成原生只读授权，再申请写入或接管。
-            </p>
-          ) : connectionSource === 'none' ? (
-            <p className="pa-muted" role="note">
-              已保留当前项目结果与上下文；请先明确选择接管目标入口（本地 Agent 或模型 API）。
-            </p>
-          ) : null}
         </section>
       ) : null}
 

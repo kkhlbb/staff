@@ -8,6 +8,7 @@ import {
   computeModelApiConfigFingerprint,
   findModelApiProviderPresetByUrl,
   formatChatToolCallItem,
+  formatHumanWorkbenchError,
   formatSelectedObjectReference,
   getModelApiProviderPreset,
   isEventAcceptedForScope,
@@ -775,5 +776,26 @@ describe('m1WorkbenchBridge', () => {
     ])
     expect(sorted.detected.map((a) => a.id)).toEqual(['antigravity', 'claude-code'])
     expect(sorted.undetected.map((a) => a.id)).toEqual(['dsh'])
+  })
+
+  it('formatHumanWorkbenchError 将内部错误码映射为简洁自然中文且不泄露原始错误码', () => {
+    expect(formatHumanWorkbenchError({ code: 'AUTH_REQUIRED', message: 'raw' }, '操作失败')).toBe(
+      '请先保存项目后再修改。',
+    )
+    expect(formatHumanWorkbenchError({ code: 'INVALID_SCOPE', message: 'raw' }, '操作失败')).toBe(
+      '当前项目状态已变化，请重新打开项目后重试。',
+    )
+    expect(formatHumanWorkbenchError({ code: 'WRITER_REVOKED', message: 'raw' }, '操作失败')).toBe(
+      '项目正被其他客户端编辑，请稍后重试。',
+    )
+    expect(formatHumanWorkbenchError({ code: 'WRITER_HELD', message: 'raw' }, '操作失败')).toBe(
+      '项目正被其他客户端编辑，请稍后重试。',
+    )
+    expect(formatHumanWorkbenchError({ code: 'DISCONNECTED', message: 'raw' }, '操作失败')).toBe(
+      '当前连接已断开，请重试。',
+    )
+    expect(formatHumanWorkbenchError({ code: 'INTERNAL', message: '磁盘已满' }, '保存失败')).toBe(
+      '保存失败：磁盘已满',
+    )
   })
 })

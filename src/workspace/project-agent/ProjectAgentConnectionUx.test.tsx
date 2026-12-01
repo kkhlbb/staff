@@ -28,7 +28,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     delete (window as { cunlian?: unknown }).cunlian
   })
 
-  it('本地 Agent 自动检测优先展示已检测客户端、已配置 ✓ 徽标，一键配置成功后更新状态并展示重启与路径提示', async () => {
+  it('本地 Agent 统一列表仅展示已检测/已就绪的 CLI，隐藏未安装项及本地路径/备份/JSON/授权块', async () => {
     const user = userEvent.setup()
     const detectSpy = vi.fn(
       async (): Promise<M1WorkbenchBridgeResult<M1DetectLocalAgentsResult>> => ({
@@ -108,29 +108,34 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     // 自动调用 detectM1LocalAgents
     await waitFor(() => expect(detectSpy).toHaveBeenCalledTimes(1))
 
-    // 已检测到列表突出展示 Claude Code（已配置 ✓）与 Cursor（一键配置连接）
-    const detectedList = await screen.findByRole('list', { name: '已检测到的本地 Agent 列表' })
-    expect(within(detectedList).getByText('Claude Code')).toBeInTheDocument()
-    expect(within(detectedList).getByText('已配置 ✓')).toBeInTheDocument()
-    expect(within(detectedList).getByText('Cursor')).toBeInTheDocument()
-    expect(within(detectedList).queryByText('Windsurf')).not.toBeInTheDocument()
+    // 单一统一列表仅展示已检测/已就绪的 Agent，隐藏未安装项
+    const unifiedList = await screen.findByRole('list', { name: '本地 Agent 列表' })
+    expect(within(unifiedList).getByText('Claude Code')).toBeInTheDocument()
+    expect(within(unifiedList).getByText('Cursor')).toBeInTheDocument()
+    expect(within(unifiedList).queryByText('Windsurf')).not.toBeInTheDocument()
+    expect(within(unifiedList).getAllByText('已就绪')).toHaveLength(2)
+    expect(within(unifiedList).queryByText('未安装')).not.toBeInTheDocument()
+    expect(within(unifiedList).getByRole('button', { name: '使用并进入 Claude Code' })).toBeEnabled()
+    expect(within(unifiedList).getByRole('button', { name: '连接 Cursor' })).toBeEnabled()
 
-    // 未检测客户端低调收纳在折叠区
-    expect(screen.getByText('未检测到的其他支持客户端（1）')).toBeInTheDocument()
+    // 不暴露本地配置文件路径、手动 MCP JSON、或内部授权状态机控件
+    expect(screen.queryByText('/Users/demo/.claude.json')).not.toBeInTheDocument()
+    expect(screen.queryByText('/Users/demo/.cursor/mcp.json')).not.toBeInTheDocument()
+    expect(screen.queryByText('其他客户端 / 手动复制 MCP 配置')).not.toBeInTheDocument()
+    expect(screen.queryByText('申请原生只读授权')).not.toBeInTheDocument()
 
-    // 点击 Cursor 的「一键配置连接」
-    await user.click(screen.getByRole('button', { name: '一键配置连接 Cursor' }))
+    // 点击 Cursor 的「连接」
+    await user.click(screen.getByRole('button', { name: '连接 Cursor' }))
     expect(registerSpy).toHaveBeenCalledWith({ agentId: 'cursor' })
 
-    // 成功后立即更新为「已配置 ✓」，并展示重启与路径/备份摘要
-    expect(await screen.findByText('已为 Cursor 写入寸链 MCP 配置')).toBeInTheDocument()
-    expect(screen.getByText('请重启 Cursor 以加载新配置。')).toBeInTheDocument()
-    expect(screen.getByText('配置文件：/Users/demo/.cursor/mcp.json')).toBeInTheDocument()
-    expect(screen.getByText('原配置备份：/Users/demo/.cursor/mcp.json.bak')).toBeInTheDocument()
-    expect(within(detectedList).getAllByText('已配置 ✓')).toHaveLength(2)
+    // 成功后仅展示简洁「已连接」，绝不展示配置文件/原配置备份路径，且按钮更新为「使用并进入」
+    expect(await screen.findByText('已连接')).toBeInTheDocument()
+    expect(screen.queryByText(/配置文件：/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/原配置备份：/)).not.toBeInTheDocument()
+    expect(within(unifiedList).getByRole('button', { name: '使用并进入 Cursor' })).toBeEnabled()
   })
 
-  it('本地 Agent 一键注册失败时展示清晰中文报错且绝不伪造已配置', async () => {
+  it('本地 Agent 一键注册失败时展示清晰中文报错且绝不伪造已连接', async () => {
     const user = userEvent.setup()
     const bridge: TestWorkbenchBridge = {
       detectM1LocalAgents: async () => ({
@@ -156,21 +161,19 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
 
     render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
 
-    const btn = await screen.findByRole('button', { name: '一键配置连接 Claude Desktop' })
+    const btn = await screen.findByRole('button', { name: '连接 Claude Desktop' })
     await user.click(btn)
 
     expect(
       await screen.findByText(/配置 Claude Desktop 失败（PERMISSION_DENIED）：无法写入配置文件/),
     ).toBeInTheDocument()
-    expect(screen.queryByText('已配置 ✓')).not.toBeInTheDocument()
+    expect(screen.queryByText('已连接')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: '一键配置连接 Claude Desktop' }),
+      screen.getByRole('button', { name: '连接 Claude Desktop' }),
     ).toBeInTheDocument()
   })
 
-  it('本地 Agent 未接线自动检测时诚实提示，且手动 MCP 配置默认折叠在底部并支持展开复制，同时支持从 window.cunlian 读取', async () => {
-    const user = userEvent.setup()
-    const copied: string[] = []
+  it('本地 Agent 未接线自动检测时诚实提示且不渲染手动 MCP JSON，并支持从 window.cunlian 读取', async () => {
     const windowDetectSpy = vi.fn(async () => ({
       ok: true as const,
       value: {
@@ -187,30 +190,21 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       },
     }))
 
-    // 1. bridge={{}} 未接线时诚实提示自动检测不可用 + 底部手动配置默认折叠
+    // 1. bridge={{}} 未接线时诚实提示自动检测不可用，且不包含手动 MCP 配置 JSON 或授权状态机
     const { unmount } = render(
       <ProjectAgentM1Workbench
         bridge={{}}
         initialOnboardingStep="connect"
-        clipboardWriter={(text) => {
-          copied.push(text)
-        }}
       />,
     )
 
-    expect(screen.getByText(/本地 Agent 自动检测尚未接线\/不可用/)).toBeInTheDocument()
-    const manualSummary = screen.getByText('其他客户端 / 手动复制 MCP 配置')
-    const manualDetails = manualSummary.closest('details')
-    expect(manualDetails).not.toBeNull()
-    expect(manualDetails?.open).toBe(false)
-
-    await user.click(manualSummary)
-    expect(manualDetails?.open).toBe(true)
-    await user.click(screen.getByRole('button', { name: '复制 MCP 配置' }))
-    expect(copied[0]).toContain('mcpServers')
+    expect(screen.getByText(/后端尚未接线\/不可用/)).toBeInTheDocument()
+    expect(screen.queryByText('其他客户端 / 手动复制 MCP 配置')).not.toBeInTheDocument()
+    expect(screen.queryByText(/mcpServers/)).not.toBeInTheDocument()
+    expect(screen.queryByText('申请原生只读授权')).not.toBeInTheDocument()
     unmount()
 
-    // 2. 不传 bridge prop 时从 window.cunlian 探测 3 个新方法
+    // 2. 不传 bridge prop 时从 window.cunlian 探测 detectM1LocalAgents
     ;(window as { cunlian?: unknown }).cunlian = {
       detectM1LocalAgents: windowDetectSpy,
     }
@@ -219,20 +213,48 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     expect(await screen.findByText('Codex')).toBeInTheDocument()
   })
 
+  it('未检测到任何本地 CLI 时展示精简单行提示引导切换至内置模型 API', async () => {
+    const bridge: TestWorkbenchBridge = {
+      detectM1LocalAgents: async () => ({
+        ok: true,
+        value: {
+          agents: [
+            {
+              id: 'windsurf',
+              name: 'Windsurf',
+              detected: false,
+              configured: false,
+              method: 'config-file',
+              configPath: null,
+            },
+          ],
+        },
+      }),
+    }
+
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
+
+    expect(
+      await screen.findByText('未检测到已安装的本地 CLI，可切换至「内置模型 API」连接。'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Windsurf')).not.toBeInTheDocument()
+  })
+
   it('模型 API 服务商下拉完整包含 11 个预设（含华为云 AgentArts）：选中预设自动填充 URL 与推荐模型并隐藏 URL 输入框，选自定义地址时展开 URL 输入框', async () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} initialOnboardingStep="connect" />)
 
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
 
     const providerSelect = screen.getByLabelText('服务商') as HTMLSelectElement
     const optionValues = Array.from(providerSelect.options).map((o) => o.value)
     expect(optionValues).toEqual(M1_MODEL_API_PROVIDER_PRESETS.map((p) => p.id))
     expect(optionValues).toHaveLength(11)
 
-    // 默认选中 DeepSeek：隐藏 URL 输入框，展示只读 URL 提示并预填 deepseek-chat
+    // 默认选中 DeepSeek：隐藏 URL 输入框，展示只读 URL 提示并预填 deepseek-chat，且不展示内部探测说明
     expect(providerSelect.value).toBe('deepseek')
     expect(screen.queryByLabelText('服务地址')).not.toBeInTheDocument()
+    expect(screen.queryByText(/当前未附加任务书片段/)).not.toBeInTheDocument()
     expect(screen.getByText('https://api.deepseek.com/v1')).toBeInTheDocument()
     expect((screen.getByLabelText('模型名') as HTMLInputElement).value).toBe('deepseek-chat')
 
@@ -289,7 +311,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     }
 
     render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /内置模型 API/ }))
 
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-deepseek-key' } })
 
@@ -350,7 +372,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     }
 
     render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-key-1' } })
 
     // 先完成一次测试连接解锁「开始建模」
@@ -426,7 +448,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     }
 
     render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /内置模型 API/ }))
 
     // 切换到本地 Ollama（空 Key）
     fireEvent.change(screen.getByLabelText('服务商'), { target: { value: 'ollama' } })
@@ -494,7 +516,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
         }}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-fallback' } })
 
     await act(async () => {
@@ -530,7 +552,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
         bridge={{ testM1ModelApiConnection: testSpy }}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-unwired' } })
     expect(screen.getByText(/当前环境未接线自动拉取模型列表/)).toBeInTheDocument()
     expect((screen.getByLabelText('模型名') as HTMLInputElement).tagName).toBe('INPUT')

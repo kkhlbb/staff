@@ -51,25 +51,37 @@ describe('FEATURE_3D_ASSEMBLY_M1 UI toggle & actionable banner', () => {
     expect(window.localStorage.getItem(FEATURE_3D_ASSEMBLY_M1_STORAGE_KEY)).toBe('true')
   })
 
-  it('persists toggle from OnboardingWizard checkbox and stays enabled on subsequent mount in web mode', async () => {
+  it('omits 3D toggle from OnboardingWizard and persists enablement from WorkbenchStatusBanners across remount in web mode', async () => {
     const user = userEvent.setup()
 
-    const firstRender = render(
+    const onboardingRender = render(
       <ProjectAgentM1Workbench
         bridge={{}}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialViewMode="model"
         initialDraftRevision="draft-1"
       />,
     )
 
-    const checkbox = screen.getByTestId('onboarding-feature-3d-toggle')
-    expect(checkbox).not.toBeChecked()
+    expect(screen.queryByTestId('onboarding-feature-3d-toggle')).not.toBeInTheDocument()
+    onboardingRender.unmount()
 
-    await user.click(checkbox)
+    const firstRender = render(
+      <ProjectAgentM1Workbench
+        bridge={{}}
+        initialShowOnboarding={false}
+        initialViewMode="model"
+        initialDraftRevision="draft-1"
+      />,
+    )
+
+    const bannerBtn = screen.getByTestId('enable-feature-3d-banner-btn')
+    await user.click(bannerBtn)
 
     await waitFor(() => {
-      expect(checkbox).toBeChecked()
+      expect(screen.queryByTestId('feature-3d-disabled-banner')).not.toBeInTheDocument()
+      expect(screen.getByTestId('sidebar-tab-simulation')).toBeInTheDocument()
     })
     expect(window.localStorage.getItem(FEATURE_3D_ASSEMBLY_M1_STORAGE_KEY)).toBe('true')
 

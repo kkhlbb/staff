@@ -111,7 +111,7 @@ describe('useProjectAuthority domain hook', () => {
     })
 
     expect(takeoverSpy).not.toHaveBeenCalled()
-    expect(result.current.authority.takeoverError).toContain('原生只读授权')
+    expect(result.current.authority.takeoverError).toContain('请先保存项目后再修改')
   })
 
   it('transitions unauthorized -> authorized-readonly -> authorized-writable with writerEpoch 0 -> 1 and scopeEpoch 1 -> 2', async () => {
@@ -193,7 +193,7 @@ describe('useProjectAuthority domain hook', () => {
     })
 
     expect(result.current.authority.authorizationState).toBe('unauthorized')
-    expect(result.current.authority.readonlyAuthError).toContain('INVALID_SCOPE')
+    expect(result.current.authority.readonlyAuthError).toContain('请重新打开项目后重试')
   })
 
   it('syncs authoritative scopeEpoch/writerEpoch from error payloads and resets cleanly on project switch', async () => {

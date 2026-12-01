@@ -90,12 +90,18 @@ describe('Unified CLI Chat Workflow (对话统一页、引擎切换、任务书�
       />,
     )
 
-    // Step 1: 选择内置示例模板 -> 自动推进到 Step 2
-    const templateBtn = await screen.findByTestId('onboarding-template-item-proj-plate-01')
-    await user.click(templateBtn)
+    // Step 1: 新建项目 -> 自动推进到 Step 2
+    const newProjectBtn = await screen.findByTestId('onboarding-new-project-btn')
+    await user.click(newProjectBtn)
 
-    // Step 2: 看到直连本地 CLI 引擎列表，点击 Antigravity 的「连接并开始对话」
+    // Step 2: 看到单一统一本地 Agent 列表（无本地二进制路径、无手工 JSON、无授权状态机），点击 Antigravity 的「使用并进入」
+    const unifiedBlock = await screen.findByTestId('onboarding-unified-agents')
+    expect(within(unifiedBlock).queryByText('/usr/local/bin/agy')).not.toBeInTheDocument()
+    expect(within(unifiedBlock).queryByText('/usr/local/bin/claude')).not.toBeInTheDocument()
+    expect(screen.queryByText('其他客户端 / 手动复制 MCP 配置')).not.toBeInTheDocument()
+    expect(screen.queryByText('申请原生只读授权')).not.toBeInTheDocument()
     const startAgyBtn = await screen.findByTestId('onboarding-start-cli-antigravity')
+    expect(startAgyBtn).toHaveTextContent('使用并进入')
     await user.click(startAgyBtn)
 
     // 向导已关闭，侧栏收敛为 对话 / 检查 / 历史（无独立「活动」标签）
@@ -336,7 +342,7 @@ describe('Unified CLI Chat Workflow (对话统一页、引擎切换、任务书�
     )
 
     // 在 Onboarding Step 2 完成模型 API 真实工具往返测试并进入统一「对话」页
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-test-unified')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await waitFor(() => {

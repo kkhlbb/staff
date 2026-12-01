@@ -381,10 +381,9 @@ describe('Cut 2 — File Lifecycle, M2 Preview Snapshot & Honest GD&T/Physics St
     await waitFor(() => {
       expect(stageDatumAuthFail).toHaveBeenCalledTimes(1)
     })
-    expect(await screen.findByText(/AUTH_REQUIRED/)).toBeInTheDocument()
-    expect(screen.getByText(/未落盘/)).toBeInTheDocument()
+    expect(await screen.findByText(/基准仅作本地预览：请先保存项目后再修改/)).toBeInTheDocument()
 
-    // Save part physics -> triggers stagePhysics -> surfaces WRITER_REVOKED warning
+    // Save part physics -> triggers stagePhysics -> surfaces human-readable writer lease warning
     const bracketFaceA = svgA.querySelector('[data-range-object-id="feat-bracket-bottom-face"]') as Element
     fireEvent.click(bracketFaceA)
     await user.click(screen.getByTestId('ctx-action-configure-physics'))
@@ -392,9 +391,9 @@ describe('Cut 2 — File Lifecycle, M2 Preview Snapshot & Honest GD&T/Physics St
     await waitFor(() => {
       expect(stagePhysicsWriterFail).toHaveBeenCalledTimes(1)
     })
-    expect(await screen.findByText(/WRITER_REVOKED/)).toBeInTheDocument()
+    expect(await screen.findByText(/柔性配置仅作本地预览：项目正被其他客户端编辑/)).toBeInTheDocument()
 
-    // Import MIC matrix -> triggers importMicMatrix -> surfaces AUTH_REQUIRED warning
+    // Import MIC matrix -> triggers importMicMatrix -> surfaces human-readable auth warning
     await user.click(screen.getByTestId('ctx-action-configure-physics'))
     await user.click(screen.getByTestId('physics-mic-import-toggle'))
     fireEvent.change(screen.getByTestId('mic-json-textarea'), {
@@ -404,7 +403,7 @@ describe('Cut 2 — File Lifecycle, M2 Preview Snapshot & Honest GD&T/Physics St
     await waitFor(() => {
       expect(importMicAuthFail).toHaveBeenCalledTimes(1)
     })
-    expect(await screen.findByText(/MIC 矩阵未写入后端（AUTH_REQUIRED）/)).toBeInTheDocument()
+    expect(await screen.findByText(/MIC 矩阵未保存：请先保存项目后再修改/)).toBeInTheDocument()
 
     unmount()
 

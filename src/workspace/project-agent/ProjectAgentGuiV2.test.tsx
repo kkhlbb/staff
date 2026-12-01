@@ -267,7 +267,7 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
 
     // Step 1: 向导独占聚焦 -> 选模型 API -> 测试连接 -> 开始建模
     expect(screen.queryByLabelText('中央画布')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-workflow-demo')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await user.click(await screen.findByRole('button', { name: '开始建模' }))

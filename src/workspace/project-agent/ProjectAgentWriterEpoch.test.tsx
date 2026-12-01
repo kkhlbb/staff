@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
@@ -9,20 +9,23 @@ import type {
   M1WorkbenchIncomingEvent,
 } from './m1WorkbenchBridge'
 
-describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', () => {
-  it('starts at writerEpoch 0, accepts pre-takeover writerEpoch 0 events, and sends writerEpoch 1 after first takeover', async () => {
+describe('writerEpoch alignment with backend (initial 0 -> reconnect/lease 1)', () => {
+  it('starts at writerEpoch 0, accepts pre-lease writerEpoch 0 events, and sends writerEpoch 1 after reconnect lease update', async () => {
     const user = userEvent.setup()
     let emitEvent: ((ev: M1WorkbenchIncomingEvent) => void) | null = null
 
-    const takeoverSpy = vi.fn<NonNullable<M1WorkbenchBridge['takeoverM1Draft']>>(async (req) => ({
+    const reconnectSpy = vi.fn<NonNullable<M1WorkbenchBridge['reconnectM1Session']>>(async (req) => ({
       ok: true,
       value: {
+        connectionState: 'connected',
+        source: 'model-api',
+        clientName: 'gpt-4o-mini',
         projectId: req.projectId,
-        draftRevision: req.draftRevision,
-        scopeEpoch: req.nextScopeEpoch,
+        draftRevision: 'draft-pre-0',
+        authorizationState: 'authorized-writable',
         writerEpoch: 1,
+        writerOccupied: false,
         writerOwner: '模型 API',
-        revokedPreviousWriter: true,
       },
     }))
 
@@ -38,15 +41,6 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
     }))
 
     const bridge: M1WorkbenchBridge & Partial<M1ReadonlyAuthBridge> = {
-      requestM1ProjectAuthorization: async (req) => ({
-        ok: true,
-        value: {
-          projectId: req.projectId,
-          requestId: req.requestId,
-          requestGeneration: req.requestGeneration,
-          authorizationRef: 'auth-ref-1',
-        },
-      }),
       testM1ModelApiConnection: async () => ({
         ok: true,
         value: {
@@ -56,7 +50,7 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
           toolRoundTripPassed: true,
         },
       }),
-      takeoverM1Draft: takeoverSpy,
+      reconnectM1Session: reconnectSpy,
       sendM1ChatMessage: sendChatSpy,
       subscribeM1WorkbenchEvents: async (_req, onEvent) => {
         emitEvent = onEvent
@@ -75,25 +69,8 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
       />,
     )
 
-    // 1. Pre-takeover backend event with writerEpoch: 0 must NOT be dropped as stale
-    await waitFor(() => expect(emitEvent).not.toBeNull())
-    act(() => {
-      emitEvent?.({
-        type: 'connection_changed',
-        projectId: 'proj-epoch',
-        sequence: 1,
-        scopeEpoch: 1,
-        writerEpoch: 0,
-        connectionState: 'connected',
-        clientName: 'PreTakeoverAgent',
-      })
-    })
-    await waitFor(() => {
-      expect(screen.getByText('已连接（PreTakeoverAgent）')).toBeInTheDocument()
-    })
-
-    // 2. Complete onboarding Model API test so built-in chat unlocks and connectionSource='model-api'
-    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    // 1. Complete onboarding Model API test so built-in chat unlocks and connectionSource='model-api'
+    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-test-epoch')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await waitFor(() => {
@@ -101,42 +78,59 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
     })
     await user.click(screen.getByRole('button', { name: '开始建模' }))
 
-    // 3. Open connection wizard via topbar popover, complete native readonly auth & takeover (writerEpoch: 1), then return to workbench
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
-    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
-    await waitFor(() => {
-      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
-    })
-
-    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
-    await waitFor(() => {
-      expect(takeoverSpy).toHaveBeenCalledTimes(1)
-      expect(screen.getByText(/写入代际 #1/)).toBeInTheDocument()
-    })
-    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
-
-    // 4. Stale pre-takeover event (writerEpoch: 0) must be dropped after takeover
+    // 2. Pre-lease backend event with writerEpoch: 0 must NOT be dropped as stale
+    await waitFor(() => expect(emitEvent).not.toBeNull())
     act(() => {
       emitEvent?.({
         type: 'draft_updated',
         projectId: 'proj-epoch',
+        sequence: 1,
+        scopeEpoch: 1,
+        writerEpoch: 0,
+        draftRevision: 'draft-pre-0',
+      })
+    })
+    await waitFor(() => {
+      expect(screen.getByLabelText('修订版本状态')).toHaveTextContent('draft-pre-0')
+    })
+
+    // 3. Disconnect and click concise「重试」to reconnect with writerEpoch: 1
+    act(() => {
+      emitEvent?.({
+        type: 'connection_changed',
+        projectId: 'proj-epoch',
         sequence: 2,
-        scopeEpoch: 2,
+        scopeEpoch: 1,
+        writerEpoch: 0,
+        connectionState: 'disconnected',
+      })
+    })
+    const retryBtn = await screen.findByRole('button', { name: '重试' })
+    await user.click(retryBtn)
+    await waitFor(() => {
+      expect(reconnectSpy).toHaveBeenCalledTimes(1)
+    })
+
+    // 4. Stale pre-lease event (writerEpoch: 0) must be dropped after writerEpoch advances to 1
+    act(() => {
+      emitEvent?.({
+        type: 'draft_updated',
+        projectId: 'proj-epoch',
+        sequence: 3,
+        scopeEpoch: 1,
         writerEpoch: 0,
         draftRevision: 'draft-stale-0',
       })
     })
     expect(screen.getByLabelText('修订版本状态')).not.toHaveTextContent('draft-stale-0')
 
-    // 5. Post-takeover event (scopeEpoch: 2, writerEpoch: 1) must be accepted
+    // 5. Post-lease event (scopeEpoch: 1, writerEpoch: 1) must be accepted
     act(() => {
       emitEvent?.({
         type: 'draft_updated',
         projectId: 'proj-epoch',
-        sequence: 3,
-        scopeEpoch: 2,
+        sequence: 4,
+        scopeEpoch: 1,
         writerEpoch: 1,
         draftRevision: 'draft-post-1',
       })
@@ -145,7 +139,7 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
       expect(screen.getByLabelText('修订版本状态')).toHaveTextContent('draft-post-1')
     })
 
-    // 6. Post-takeover chat must send writerEpoch: 1 (matching backend, not 2!)
+    // 6. Post-lease chat must send writerEpoch: 1 (matching backend, not 2!)
     const chatInput = screen.getByRole('textbox', { name: '内置对话输入框' })
     await user.type(chatInput, '检查隔套尺寸')
     await user.click(screen.getByRole('button', { name: /发送/ }))
@@ -154,7 +148,7 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
     })
     expect(sendChatSpy.mock.calls[0]?.[0]).toMatchObject({
       projectId: 'proj-epoch',
-      scopeEpoch: 2,
+      scopeEpoch: 1,
       writerEpoch: 1,
     })
   })

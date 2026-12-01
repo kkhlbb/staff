@@ -528,6 +528,35 @@ export function normalizeWorkbenchBridgeError(
   return { code: 'INTERNAL', message: fallbackMessage }
 }
 
+/**
+ * Map internal workbench bridge error codes to concise, human-readable Chinese
+ * without leaking raw internal error codes or developer jargon into the UI.
+ */
+export function formatHumanWorkbenchError(
+  error: M1WorkbenchErrorPayload | null | undefined,
+  actionFallback: string,
+): string {
+  if (!error) return `${actionFallback}，请稍后重试。`
+  const code = error.code.toUpperCase()
+  if (code === 'AUTH_REQUIRED' || code === 'UNAUTHORIZED') {
+    return '请先保存项目后再修改。'
+  }
+  if (code === 'INVALID_SCOPE') {
+    return '当前项目状态已变化，请重新打开项目后重试。'
+  }
+  if (code === 'WRITER_REVOKED' || code === 'WRITER_HELD') {
+    return '项目正被其他客户端编辑，请稍后重试。'
+  }
+  if (code === 'DISCONNECTED' || code === 'NETWORK_ERROR') {
+    return '当前连接已断开，请重试。'
+  }
+  if (code === 'BACKEND_UNAVAILABLE') {
+    return '当前服务暂不可用，请稍后重试。'
+  }
+  const detail = error.message?.trim()
+  return detail ? `${actionFallback}：${detail}` : `${actionFallback}，请稍后重试。`
+}
+
 export type ModelApiTestFailureKind =
   | 'auth_failed'
   | 'tool_call_unsupported'
