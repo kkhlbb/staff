@@ -68,9 +68,15 @@ declare global {
   }
 }
 
+export interface FeatureFlagsValue {
+  readonly FEATURE_3D_ASSEMBLY_M1: boolean
+}
+
 /** 桌面 IPC 通道白名单。 */
 export const IPC_CHANNELS = {
   windowSetTitleBarTheme: 'window:setTitleBarTheme',
+  featureFlagsGet: 'feature-flags:get',
+  featureFlagsSet3dAssemblyM1: 'feature-flags:set-3d-assembly-m1',
   gdt: 'cunlian:gdt',
   detectM1LocalAgents: 'm1-workbench:detectM1LocalAgents',
   registerM1LocalAgent: 'm1-workbench:registerM1LocalAgent',
@@ -1530,6 +1536,8 @@ type M1ReadMethod<K extends keyof M1EntryCandidate> =
   (...args: Parameters<M1EntryCandidate[K]>) => Promise<IpcResult<Awaited<ReturnType<M1EntryCandidate[K]>>>>
 
 export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3WorkbenchBridge> {
+  getFeatureFlags?(): Promise<IpcResult<FeatureFlagsValue>>
+  setFeature3dAssemblyM1?(enabled: boolean): Promise<IpcResult<FeatureFlagsValue>>
   getGdtCapability(): Promise<M2Result<{ enabled: boolean }>>
   stageDatum(request: StageDatumRequest): Promise<M2Result<GdtStageResult>>
   stageGdt(request: StageGdtRequest): Promise<M2Result<GdtStageResult>>

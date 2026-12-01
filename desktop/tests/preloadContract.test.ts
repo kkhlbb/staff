@@ -52,6 +52,7 @@ const ADDED_FUNCTIONS = [
   'cancelM1ChatMessage',
   'getM1ExternalActivities',
   'commitM3ApprovedDraft',
+  'getFeatureFlags', 'setFeature3dAssemblyM1',
   'getGdtCapability', 'stageDatum', 'stageGdt', 'analyzeGdtStackup',
   'stagePhysics', 'importMicMatrix', 'analyzeCompliantStackup', 'detectFeaSidecars', 'exportSimulationReport',
   'undoDraftChange',

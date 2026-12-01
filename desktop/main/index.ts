@@ -33,6 +33,7 @@ import {
   type TitleBarTheme,
 } from '../shared/contracts'
 import { CloseGuard } from './closeGuard'
+import { configureFeatureFlagsStore, registerFeatureFlagChannels } from './featureFlags'
 import {
   IpcFailure,
   installChannel,
@@ -111,6 +112,7 @@ app.setPath(
 )
 
 const WORKSPACE_ROOT = path.join(app.getPath('userData'), 'workspace')
+configureFeatureFlagsStore(app.getPath('userData'))
 
 const guard = new SenderGuard()
 const windows = new Map<number, MainWindowHandle>()
@@ -700,6 +702,7 @@ function installIpcHandlers(): void {
   const ipc: IpcMainLike = ipcMain
   ipcMain.handle(IPC_CHANNELS.windowSetTitleBarTheme, setTitleBarTheme)
   const deps = { guard, log: logStage }
+  registerFeatureFlagChannels(ipc, deps)
   const projectService = new ProjectService({ bindingAuthority: () => m1AuthorityForClose })
   const recovery = new RecoveryStore({ rootDir: WORKSPACE_ROOT })
   const recent = new RecentProjectsStore({ rootDir: WORKSPACE_ROOT })

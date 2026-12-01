@@ -109,6 +109,11 @@ export interface OnboardingWizardProps {
   readonly onSkipDirectlyToWorkbench: () => void
   readonly onSkipToLocalProjects: () => void
   readonly onOpenLocalProject: (item: WorkbenchLocalProject) => void
+
+  // Persistent 3D assembly feature flag toggle (FEATURE_3D_ASSEMBLY_M1)
+  readonly feature3dAssemblyM1?: boolean
+  readonly feature3dPending?: boolean
+  readonly onToggleFeature3dAssemblyM1?: (enabled: boolean) => void
 }
 
 /**
@@ -176,6 +181,9 @@ export function OnboardingWizard({
   onSkipDirectlyToWorkbench,
   onSkipToLocalProjects,
   onOpenLocalProject,
+  feature3dAssemblyM1 = false,
+  feature3dPending = false,
+  onToggleFeature3dAssemblyM1,
 }: OnboardingWizardProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -780,6 +788,31 @@ export function OnboardingWizard({
                 ))}
               </ul>
             )}
+          </section>
+        ) : null}
+
+        {onToggleFeature3dAssemblyM1 ? (
+          <section
+            className="pa-disclosure-box"
+            aria-label="三维装配与 GD&T/柔性公差功能开关"
+            data-testid="onboarding-feature-3d-section"
+          >
+            <label className="pa-row" style={{ cursor: 'pointer', alignItems: 'center' }}>
+              <input
+                type="checkbox"
+                data-testid="onboarding-feature-3d-toggle"
+                aria-label="启用三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）"
+                checked={feature3dAssemblyM1}
+                disabled={feature3dPending}
+                onChange={(event) => onToggleFeature3dAssemblyM1(event.target.checked)}
+              />
+              <strong>
+                三维装配与 GD&amp;T/柔性公差全链路（<span className="pa-mono">FEATURE_3D_ASSEMBLY_M1</span>）
+              </strong>
+            </label>
+            <p className="pa-muted">
+              开启后立即可用 3D 装配、GD&amp;T 基准与公差标注、柔性变形仿真及报告导出，配置会自动持久保存。
+            </p>
           </section>
         ) : null}
 

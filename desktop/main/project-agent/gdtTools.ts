@@ -8,6 +8,9 @@ import { decodeProjectFile } from '../../../src/project-file/codec'
 import { PROJECT_FILE_MAX_SOURCE_BYTES } from '../../../src/project-file/types'
 import { gdtTools } from '../../../mcp/lib/gdt'
 import { compliantTools } from '../../../mcp/lib/compliant'
+import { is3dAssemblyM1Enabled } from '../featureFlags'
+
+export { is3dAssemblyM1Enabled }
 
 export const gdtToolNames = ['stage_datum', 'stage_gdt', 'analyze_gdt_stackup'] as const
 export type GdtToolName = (typeof gdtToolNames)[number]
@@ -30,11 +33,7 @@ export const builtinCompliantTools: ToolSchema[] = compliantTools.map(tool => ({
 }))
 
 export function desktopGdtEnabled() {
-  const envFlag = process.env.FEATURE_3D_ASSEMBLY_M1?.trim().toLowerCase()
-  if (envFlag !== undefined && envFlag !== '') {
-    return envFlag === 'true' || envFlag === '1'
-  }
-  return true
+  return is3dAssemblyM1Enabled()
 }
 
 /** Resolve the existing unpacked SolverWorker in a packaged or Forge development app. */

@@ -165,6 +165,8 @@ export function ProjectAgentM1Workbench({
   const [simulationTabActive, setSimulationTabActive] = useState(
     initialSidebarSection === 'simulation',
   )
+  const [feature3dUserOverride, setFeature3dUserOverride] = useState<boolean | undefined>(undefined)
+  const [feature3dPending, setFeature3dPending] = useState(false)
   const snapshotHandleRef = useRef<ViewportSnapshotHandle | null>(null)
   const transport = useMemo(
     () =>
@@ -194,9 +196,13 @@ export function ProjectAgentM1Workbench({
   const effectivePartMeshes = session.activeTemplateContext?.partMeshes ?? initialPartMeshes
   const effectiveSimulationSpec = session.activeTemplateContext?.simulationSpec ?? initialSimulationSpec
 
+  const effectiveFeature3dProp =
+    feature3dUserOverride !== undefined ? feature3dUserOverride : feature3dAssemblyM1Prop
+
   const assembly3d = useAssembly3dM1b({
     transport, projectId: session.projectId, baseRevision: session.baseRevision,
-    draftRevision: session.draftRevision, writerEpoch: session.writerEpoch, feature3dAssemblyM1Prop,
+    draftRevision: session.draftRevision, writerEpoch: session.writerEpoch,
+    feature3dAssemblyM1Prop: effectiveFeature3dProp,
     initialAssembly3d: effectiveAssembly3d, initialPartMeshes: effectivePartMeshes,
     initialAiMateDrafts, initialAiGdtDrafts, initialDatums, initialGdtControls,
     initialSimulationSpec: effectiveSimulationSpec,
@@ -283,6 +289,40 @@ export function ProjectAgentM1Workbench({
     }),
     [transport, session, physics.simulationResult, effectiveAssembly3d, effectiveSimulationSpec?.seed],
   )
+
+  const handleToggleFeature3dAssemblyM1 = async (nextEnabled: boolean) => {
+    const previous = feature3dUserOverride
+    setFeature3dUserOverride(nextEnabled)
+    setFeature3dPending(true)
+    try {
+      if (typeof transport.setFeature3dAssemblyM1 === 'function') {
+        const res = await transport.setFeature3dAssemblyM1(nextEnabled)
+        if (res.ok) {
+          setFeature3dUserOverride(res.value.FEATURE_3D_ASSEMBLY_M1)
+          session.setPreviewMessage(
+            res.value.FEATURE_3D_ASSEMBLY_M1
+              ? '已启用并持久化三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）。'
+              : '已关闭三维装配与 GD&T/柔性公差全链路，恢复单件基线模式。',
+          )
+        } else {
+          setFeature3dUserOverride(previous)
+          session.setPreviewMessage(`切换 3D 装配功能失败：${res.error.message}`)
+        }
+      } else {
+        session.setPreviewMessage(
+          nextEnabled
+            ? '已启用三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）。'
+            : '已关闭三维装配与 GD&T/柔性公差全链路，恢复单件基线模式。',
+        )
+      }
+    } catch (err) {
+      setFeature3dUserOverride(previous)
+      const detail = err instanceof Error ? err.message : String(err)
+      session.setPreviewMessage(`切换 3D 装配功能异常：${detail}`)
+    } finally {
+      setFeature3dPending(false)
+    }
+  }
 
   const handleOpenCunlianProject = () => {
     session.setMoreMenuOpen(false)
@@ -571,6 +611,11 @@ export function ProjectAgentM1Workbench({
         takeoverNotice={session.takeoverNotice}
         takeoverError={session.takeoverError}
         discardedStaleCount={session.discardedStaleCount}
+        showFeature3dDisabledBanner={!assembly3d.feature3dAssemblyM1 && !session.showOnboarding}
+        feature3dEnablePending={feature3dPending}
+        onEnableFeature3dAssemblyM1={() => {
+          void handleToggleFeature3dAssemblyM1(true)
+        }}
       />
 
       {session.showOnboarding ? (
@@ -671,6 +716,11 @@ export function ProjectAgentM1Workbench({
             session.setSkippedConnection(true)
           }}
           onOpenLocalProject={session.handleOpenLocalProject}
+          feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}
+          feature3dPending={feature3dPending}
+          onToggleFeature3dAssemblyM1={(enabled) => {
+            void handleToggleFeature3dAssemblyM1(enabled)
+          }}
         />
       ) : (
         <div ref={bodyRef} className="pa-workbench-body">

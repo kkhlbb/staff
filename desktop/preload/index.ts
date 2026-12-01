@@ -16,6 +16,7 @@ import {
   type WindowChromeInfo,
   type EditorFlushRequest,
   type EditorFlushedPayload,
+  type FeatureFlagsValue,
   type IpcResult,
   type MenuActionPayload,
   type MigrationCommitValue,
@@ -119,6 +120,12 @@ async function invokeM2<T>(channel: string, request: unknown): Promise<M2Result<
 }
 
 const api: CunlianApi = {
+  getFeatureFlags: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.featureFlagsGet, {}) as Promise<IpcResult<FeatureFlagsValue>>,
+  setFeature3dAssemblyM1: (enabled) =>
+    ipcRenderer.invoke(IPC_CHANNELS.featureFlagsSet3dAssemblyM1, { enabled }) as Promise<
+      IpcResult<FeatureFlagsValue>
+    >,
   getGdtCapability: () => invokeM1(IPC_CHANNELS.gdt, 'capabilities'),
   stageDatum: request => invokeM1(IPC_CHANNELS.gdt, 'stage_datum', request),
   stageGdt: request => invokeM1(IPC_CHANNELS.gdt, 'stage_gdt', request),

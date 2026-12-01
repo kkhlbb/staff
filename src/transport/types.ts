@@ -236,6 +236,10 @@ export type ExportSimulationReportResult = {
   | { filePath: string; content?: never }
 )
 
+export interface FeatureFlagsSnapshot {
+  readonly FEATURE_3D_ASSEMBLY_M1: boolean
+}
+
 export interface TransportCapabilities {
   attachments: readonly AttachmentUpload['kind'][]
   drawingFormats: readonly DrawingRequest['format'][]
@@ -255,6 +259,8 @@ export interface Transport {
   getProject(request: ProjectRef): Promise<M2Result<ProjectSummary>>
   readAttachmentBytes(request: ProjectRef & { attachmentId: string }): Promise<M2Result<Uint8Array>>
   capabilities(): Promise<M2Result<TransportCapabilities>>
+  getFeatureFlags?(): Promise<M2Result<FeatureFlagsSnapshot>>
+  setFeature3dAssemblyM1?(enabled: boolean): Promise<M2Result<FeatureFlagsSnapshot>>
   uploadAttachment(request: AttachmentUpload): Promise<M2Result<ProjectFileAttachmentRef>>
   buildGeometry(request: GeometryRequest): Promise<M2Result<DraftRef & { geometryFingerprint: string }>>
   triangulate(request: DraftRef): Promise<M2Result<M2ModelMeshInput>>

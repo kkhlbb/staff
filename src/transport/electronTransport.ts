@@ -55,6 +55,7 @@ import {
 } from '../workspace/project-agent/m3WorkbenchBridge'
 import {
   FEATURE_3D_ASSEMBLY_M1,
+  type FeatureFlagsSnapshot,
   type ExportSimulationReportRequest,
   type ExportSimulationReportResult,
   type AnalyzeCompliantStackupRequest,
@@ -217,6 +218,30 @@ function asRecord(candidate: unknown): Record<string, unknown> | null {
   return null
 }
 
+export const FEATURE_3D_ASSEMBLY_M1_STORAGE_KEY = 'cunlian.feature.3dAssemblyM1'
+
+export function readStoredFeature3dAssemblyM1(): boolean | undefined {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return undefined
+    const raw = window.localStorage.getItem(FEATURE_3D_ASSEMBLY_M1_STORAGE_KEY)
+    if (raw === 'true' || raw === '1') return true
+    if (raw === 'false' || raw === '0') return false
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function persistStoredFeature3dAssemblyM1(enabled: boolean): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false
+    window.localStorage.setItem(FEATURE_3D_ASSEMBLY_M1_STORAGE_KEY, enabled ? 'true' : 'false')
+    return true
+  } catch {
+    return false
+  }
+}
+
 function readWindowCunlian(): unknown {
   if (typeof window === 'undefined') return undefined
   return (window as { cunlian?: unknown }).cunlian
@@ -269,6 +294,7 @@ export function createElectronTransport(
 
   const primaryRecord = asRecord(primaryCandidate)
   const feature3dFlag = options.feature3dAssemblyM1 ?? FEATURE_3D_ASSEMBLY_M1
+  let runtimeFeature3dOverride: boolean | undefined = undefined
 
   const probes: ElectronTransportProbes = {
     m1: probeM1WorkbenchBridge(primaryCandidate),
@@ -279,7 +305,8 @@ export function createElectronTransport(
   }
 
   function invokeGdt<T>(method: string, request: unknown): Promise<M2Result<T>> {
-    if (!feature3dFlag && (options.feature3dAssemblyM1 === false || typeof primaryRecord?.[method] !== 'function')) {
+    const effectiveFlag = runtimeFeature3dOverride ?? feature3dFlag
+    if (!effectiveFlag && (options.feature3dAssemblyM1 === false || typeof primaryRecord?.[method] !== 'function')) {
       return Promise.resolve({ ok: false, error: { code: 'FEATURE_DISABLED', message: '未启用 3D 装配功能' } })
     }
     return invokeOptionalPreload<T>(primaryRecord, method, [request], 'GD&T 操作失败')
@@ -346,11 +373,21 @@ export function createElectronTransport(
           '查询传输能力失败',
         )
       }
-      let enabled = feature3dFlag
-      if (options.feature3dAssemblyM1 === undefined && typeof primaryRecord?.getGdtCapability === 'function') {
-        const capability = await invokeOptionalPreload<{ enabled: boolean }>(primaryRecord, 'getGdtCapability', [], '查询 3D 装配功能失败')
-        if (!capability.ok) return capability
-        enabled = capability.value.enabled === true
+      let enabled = runtimeFeature3dOverride ?? feature3dFlag
+      if (options.feature3dAssemblyM1 === undefined) {
+        if (typeof primaryRecord?.getGdtCapability === 'function') {
+          const capability = await invokeOptionalPreload<{ enabled: boolean }>(primaryRecord, 'getGdtCapability', [], '查询 3D 装配功能失败')
+          if (!capability.ok) return capability
+          enabled = capability.value.enabled === true
+          runtimeFeature3dOverride = enabled
+        } else if (typeof primaryRecord?.getFeatureFlags === 'function') {
+          const flags = await invokeOptionalPreload<FeatureFlagsSnapshot>(primaryRecord, 'getFeatureFlags', [], '查询功能开关失败')
+          if (!flags.ok) return flags
+          enabled = flags.value.FEATURE_3D_ASSEMBLY_M1 === true
+          runtimeFeature3dOverride = enabled
+        } else if (runtimeFeature3dOverride === undefined) {
+          enabled = readStoredFeature3dAssemblyM1() ?? FEATURE_3D_ASSEMBLY_M1
+        }
       }
       const attachments: AttachmentUpload['kind'][] = ['pdf', 'stl']
       if (enabled) {
@@ -368,6 +405,57 @@ export function createElectronTransport(
           FEATURE_3D_ASSEMBLY_M1: enabled,
         },
       }
+    },
+
+    async getFeatureFlags(): Promise<M2Result<FeatureFlagsSnapshot>> {
+      if (options.feature3dAssemblyM1 !== undefined) {
+        return { ok: true, value: { FEATURE_3D_ASSEMBLY_M1: runtimeFeature3dOverride ?? options.feature3dAssemblyM1 } }
+      }
+      if (typeof primaryRecord?.getFeatureFlags === 'function') {
+        const res = await invokeOptionalPreload<FeatureFlagsSnapshot>(
+          primaryRecord,
+          'getFeatureFlags',
+          [],
+          '查询功能开关失败',
+        )
+        if (res.ok) {
+          runtimeFeature3dOverride = res.value.FEATURE_3D_ASSEMBLY_M1 === true
+        }
+        return res
+      }
+      if (typeof primaryRecord?.getGdtCapability === 'function') {
+        const res = await invokeOptionalPreload<{ enabled: boolean }>(
+          primaryRecord,
+          'getGdtCapability',
+          [],
+          '查询 3D 装配功能失败',
+        )
+        if (!res.ok) return res
+        const enabled = res.value.enabled === true
+        runtimeFeature3dOverride = enabled
+        return { ok: true, value: { FEATURE_3D_ASSEMBLY_M1: enabled } }
+      }
+      const enabled = runtimeFeature3dOverride ?? readStoredFeature3dAssemblyM1() ?? FEATURE_3D_ASSEMBLY_M1
+      return { ok: true, value: { FEATURE_3D_ASSEMBLY_M1: enabled } }
+    },
+
+    async setFeature3dAssemblyM1(enabled: boolean): Promise<M2Result<FeatureFlagsSnapshot>> {
+      const next = Boolean(enabled)
+      runtimeFeature3dOverride = next
+      persistStoredFeature3dAssemblyM1(next)
+      if (typeof primaryRecord?.setFeature3dAssemblyM1 === 'function') {
+        const res = await invokeOptionalPreload<FeatureFlagsSnapshot>(
+          primaryRecord,
+          'setFeature3dAssemblyM1',
+          [next],
+          '更新 3D 装配功能开关失败',
+        )
+        if (res.ok) {
+          runtimeFeature3dOverride = res.value.FEATURE_3D_ASSEMBLY_M1 === true
+        }
+        return res
+      }
+      return { ok: true, value: { FEATURE_3D_ASSEMBLY_M1: next } }
     },
 
     stageDatum(request: StageDatumRequest) {
@@ -1108,6 +1196,12 @@ export function resolveWorkbenchTransport(
       getProject: generic.getProject.bind(generic),
       readAttachmentBytes: generic.readAttachmentBytes.bind(generic),
       capabilities: generic.capabilities.bind(generic),
+      getFeatureFlags: generic.getFeatureFlags
+        ? generic.getFeatureFlags.bind(generic)
+        : base.getFeatureFlags,
+      setFeature3dAssemblyM1: generic.setFeature3dAssemblyM1
+        ? generic.setFeature3dAssemblyM1.bind(generic)
+        : base.setFeature3dAssemblyM1,
       uploadAttachment: generic.uploadAttachment.bind(generic),
       buildGeometry: generic.buildGeometry.bind(generic),
       triangulate: generic.triangulate.bind(generic),

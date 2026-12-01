@@ -8,6 +8,7 @@ import { face, model, part } from '../../src/core/solver/test/fixture'
 import { createSampleSnapshot } from '../../src/project-file/__fixtures__/sampleProjectFile'
 import { encodeProjectFile } from '../../src/project-file/codec'
 import { SafeStorageStore } from '../main/keychain'
+import { resetFeatureFlagsForTests, setFeature3dAssemblyM1 } from '../main/featureFlags'
 import { M1AgentRegistration } from '../main/project-agent/m1AgentRegistration'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
 import { LocalM1Authority, type LocalM1Session } from '../main/project-agent/m1LocalAuthority'
@@ -27,6 +28,8 @@ import {
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
+  vi.unstubAllEnvs()
+  resetFeatureFlagsForTests()
   for (const dispose of cleanups.splice(0).reverse()) {
     await dispose()
   }
@@ -125,6 +128,7 @@ function makeUserAttestation(fieldPath: string, statement: string) {
 async function createFullLifecycleFixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'cunlian-full-lifecycle-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
+  setFeature3dAssemblyM1(true)
 
   let boundSession: LocalM1Session | null = null
   const sessionFor = (windowId: number) => (windowId === 1 ? boundSession : null)

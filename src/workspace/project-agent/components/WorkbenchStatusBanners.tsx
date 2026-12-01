@@ -79,6 +79,11 @@ export interface WorkbenchStatusBannersProps {
   readonly takeoverNotice: string | null
   readonly takeoverError: string | null
   readonly discardedStaleCount: number
+
+  // Non-intrusive 3D assembly feature flag banner
+  readonly showFeature3dDisabledBanner?: boolean
+  readonly feature3dEnablePending?: boolean
+  readonly onEnableFeature3dAssemblyM1?: () => void
 }
 
 /**
@@ -141,6 +146,9 @@ export function WorkbenchStatusBanners({
   takeoverNotice,
   takeoverError,
   discardedStaleCount,
+  showFeature3dDisabledBanner = false,
+  feature3dEnablePending = false,
+  onEnableFeature3dAssemblyM1,
 }: WorkbenchStatusBannersProps) {
   return (
     <>
@@ -356,6 +364,32 @@ export function WorkbenchStatusBanners({
           已丢弃来自旧代际/先前客户端的迟到响应或事件（共{' '}
           <span className="pa-mono">{discardedStaleCount}</span> 条）。
         </div>
+      ) : null}
+
+      {showFeature3dDisabledBanner && onEnableFeature3dAssemblyM1 ? (
+        <section
+          className="pa-notice pa-inline-status-strip"
+          role="status"
+          aria-label="3D 装配功能未启用提示"
+          data-testid="feature-3d-disabled-banner"
+        >
+          <div className="pa-header">
+            <div className="pa-row">
+              <span>当前处于单件基线模式，3D 装配与 GD&amp;T/柔性公差功能未启用。</span>
+            </div>
+            <div className="pa-controls">
+              <button
+                type="button"
+                className="pa-btn pa-btn-primary pa-btn-sm"
+                data-testid="enable-feature-3d-banner-btn"
+                disabled={feature3dEnablePending}
+                onClick={onEnableFeature3dAssemblyM1}
+              >
+                {feature3dEnablePending ? '正在开启…' : '3D 功能未启用，点此开启'}
+              </button>
+            </div>
+          </div>
+        </section>
       ) : null}
     </>
   )
