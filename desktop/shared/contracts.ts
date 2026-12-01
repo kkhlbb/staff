@@ -6,7 +6,23 @@ import type {
   AnalyzeCompliantStackupRequest, AnalyzeCompliantStackupResult, FeaSidecarStatus,
 } from '../../src/transport/types'
 import type { M2PreviewApi, M2Result } from './project-agent/m2-preview'
-import type { M1WorkbenchApi } from './project-agent/m1-workbench'
+import type {
+  M1WorkbenchApi,
+  CliEngineId,
+  CliAgentDetection,
+  CliChatAttachment,
+  CliChatRequest,
+  CliChatSendResult,
+  CliChatEvent,
+} from './project-agent/m1-workbench'
+export type {
+  CliEngineId,
+  CliAgentDetection,
+  CliChatAttachment,
+  CliChatRequest,
+  CliChatSendResult,
+  CliChatEvent,
+}
 import type { M1AuthorizationRequest } from './project-agent/m1-local-authorization-2002.ts'
 import type { EntryScope } from './project-agent/m1-entry-1933.ts'
 import type { M1EntryCandidate } from './project-agent/m1-entry-1933.ts'
@@ -106,6 +122,9 @@ export const IPC_CHANNELS = {
   takeoverM1Draft: 'm1-workbench:takeoverM1Draft',
   unsubscribeM1WorkbenchEvents: 'm1-workbench:unsubscribeM1WorkbenchEvents',
   m1WorkbenchEvent: 'm1-workbench:m1WorkbenchEvent',
+  detectCliAgents: 'cli-chat:detect',
+  sendCliChat: 'cli-chat:send',
+  stopCliChat: 'cli-chat:stop',
   m1RequestAuthorization: 'm1-project:request-authorization',
   m1RevokeAuthorization: 'm1-project:revoke-authorization',
   m1GetProjectContext: 'm1-project:context',
@@ -207,6 +226,8 @@ export const IPC_EVENTS = {
   editorFlushed: 'editor:flushed',
   /** 主进程推送任务/步骤快照；侧栏据此显示工具回执。 */
   agentEvent: 'agent:event',
+  /** 主进程推送 CLI Chat Bridge 流式事件。 */
+  cliChatEvent: 'cli-chat:event',
 } as const
 
 export type MenuAction = 'new' | 'open' | 'save' | 'saveAs' | 'importV2' | 'close' | 'openDxf'

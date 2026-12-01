@@ -67,6 +67,10 @@ const ADDED_FUNCTIONS = [
   'subscribeM1WorkbenchEvents',
   'reconnectM1Session',
   'takeoverM1Draft',
+  'detectCliAgents',
+  'sendCliChat',
+  'stopCliChat',
+  'onCliChatEvent',
 
   'requestM1ProjectAuthorization', 'revokeM1ProjectAuthorization',
   'getM1ProjectContext', 'readM1ProjectEvents', 'subscribeM1ProjectEvents',
@@ -334,4 +338,32 @@ it('routes GD&T through the actual preload and preserves the host flag and write
   electron.invoke.mockResolvedValueOnce(feaRes)
   await expect(transport.detectFeaSidecars!()).resolves.toEqual(feaRes)
   expect(electron.invoke).toHaveBeenLastCalledWith(ipc.gdt, 'detect_fea_sidecars')
+})
+
+it('wires CLI chat bridge methods and strips Electron event from onCliChatEvent', async () => {
+  await import('../preload/index')
+  const api = electron.getApi()
+  const detected = [{ id: 'claude-code', label: 'Claude Code', installed: true, binaryPath: '/usr/local/bin/claude', installHint: 'npm i -g' }]
+  electron.invoke.mockResolvedValueOnce(detected)
+  await expect(api.detectCliAgents()).resolves.toEqual(detected)
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.detectCliAgents)
+
+  const req = { turnId: 't1', engineId: 'claude-code' as const, prompt: 'hello' }
+  electron.invoke.mockResolvedValueOnce({ ok: true, turnId: 't1' })
+  await expect(api.sendCliChat(req)).resolves.toEqual({ ok: true, turnId: 't1' })
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.sendCliChat, req)
+
+  electron.invoke.mockResolvedValueOnce({ ok: true })
+  await expect(api.stopCliChat('t1')).resolves.toEqual({ ok: true })
+  expect(electron.invoke).toHaveBeenLastCalledWith(ipc.stopCliChat, 't1')
+
+  const listener = vi.fn()
+  const unsubscribe = api.onCliChatEvent(listener)
+  const payload = { turnId: 't1', engineId: 'claude-code', type: 'text-delta', text: 'hi' }
+  for (const cb of electron.live) {
+    cb({ sender: 'secret' }, payload)
+  }
+  expect(listener).toHaveBeenCalledExactlyOnceWith(payload)
+  unsubscribe()
+  expect(electron.live.size).toBe(0)
 })

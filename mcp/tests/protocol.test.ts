@@ -95,6 +95,8 @@ describe('MCP stdio 协议', () => {
       'analyze_assembly_3d',
       'create_project',
       'stage_change',
+      'undo_draft',
+      'render_preview_png',
     ])
     for (const tool of list.tools) {
       expect(tool.inputSchema.type).toBe('object')

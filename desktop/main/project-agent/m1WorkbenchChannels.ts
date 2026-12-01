@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import type { ModelMessage, ToolSchema } from '../../../src/agent/types'
-import { IPC_CHANNELS } from '../../shared/contracts'
+import { IPC_CHANNELS, IPC_EVENTS } from '../../shared/contracts'
 import { m1CancelChatRequest, m1ChatRequest, m1ModelConnectionRequest, m1ModelListRequest } from '../../shared/project-agent/m1-model-api'
 import type { M1ModelConnectionRequest, M1ModelConnectionResult, M1ModelResult } from '../../shared/project-agent/m1-model-api'
 import type { M1Activity } from '../../shared/project-agent/m1-fields'
@@ -23,6 +23,7 @@ import { detectFeaSidecars } from '../fea-plugin/index'
 import { M1_LOCAL_ERRORS } from './m1LocalTransport'
 import { M1ModelApi } from './m1ModelApi'
 import type { M1ModelAttachment, M1ModelScope } from './m1ModelApi'
+import { CliChatBridge } from './cliChatBridge'
 
 type Endpoint = Awaited<ReturnType<typeof startM1LocalEndpoint>>
 type Caller = NonNullable<Awaited<ReturnType<LocalM1Authority['resolve']>>>
@@ -57,6 +58,7 @@ interface Ports {
   endpoint(): Promise<Endpoint | undefined>
   installInfo(): M1LocalAgentInstallInfo | Promise<M1LocalAgentInstallInfo>
   agents?: M1AgentRegistration
+  cliChatBridge?: CliChatBridge
   confirm(source: M1EntrySource, target: Parameters<M1WriterConfirmation>[0], signal: AbortSignal, clientName?: string): ReturnType<M1WriterConfirmation>
   m2Change?(event: IpcMainInvokeEvent, projectId: string): ReturnType<NonNullable<M1ModelScope['m2Change']>>
   pollMs?: number
@@ -71,6 +73,20 @@ const subscribe = scope.extend({ afterSequence: z.number().int().nonnegative().m
 const reconnect = scope.extend({ requestId: id, source }).strict()
 const takeover = z.object({ projectId: id, requestId: id, draftRevision: id.nullable(),
   previousScopeEpoch: epoch, nextScopeEpoch: epoch, targetSource: source }).strict()
+const cliChatRequestSchema = z.object({
+  turnId: id,
+  engineId: z.enum(['claude-code', 'antigravity', 'codex', 'dsh']),
+  prompt: z.string().min(1).max(100_000),
+  projectPath: z.string().max(4096).nullable().optional(),
+  projectId: id.optional(),
+  sessionId: z.string().max(256).nullable().optional(),
+  selectedObject: z.string().max(512).nullable().optional(),
+  attachments: z.array(z.object({
+    name: z.string().min(1).max(512),
+    path: z.string().max(4096).optional(),
+    kind: z.enum(['taskbook-pdf', 'step', 'image', 'file']),
+  }).strict()).max(32).optional(),
+}).strict()
 const codes: Record<string, string> = {
   FORBIDDEN_SENDER: '当前调用方没有 IPC 权限',
   INVALID_REQUEST: 'M1 请求格式无效',
@@ -118,9 +134,12 @@ function activityView(activity: M1Activity): M1ExternalActivity {
 }
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<M1ModelResult<unknown>>
+type RawHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>
 export function installM1WorkbenchChannels(ipc: { handle(channel: string, handler: Handler): void }, ports: Ports) {
+  const rawIpc = ipc as unknown as { handle(channel: string, handler: RawHandler): void }
   const { guard, authority } = ports
   const agents = ports.agents ?? new M1AgentRegistration()
+  const cliChatBridge = ports.cliChatBridge ?? new CliChatBridge()
   const states = new Map<number, State>()
   const onboardingControllers = new Map<number, Set<AbortController>>()
   const generations = new WeakMap<State['frame'], { sessionId: string; epoch: number }>()
@@ -163,6 +182,9 @@ export function installM1WorkbenchChannels(ipc: { handle(channel: string, handle
   }
 
   function invalidate(windowId: number, forgetDocument = false) {
+    if (forgetDocument) {
+      cliChatBridge.disposeWindow(windowId)
+    }
     const pendingOnboarding = onboardingControllers.get(windowId)
     if (pendingOnboarding) {
       for (const controller of pendingOnboarding) controller.abort()
@@ -677,5 +699,57 @@ export function installM1WorkbenchChannels(ipc: { handle(channel: string, handle
     }
     return ok(null)
   })
-  return { invalidate, scopeEpoch: (windowId: number) => states.get(windowId)?.epoch ?? 1 }
+
+  rawIpc.handle(IPC_CHANNELS.detectCliAgents, async (event, ...args) => {
+    if (args.length || !guard.verify(toSenderInfo(event)).ok) return []
+    const result = await cliChatBridge.detectCliAgents()
+    if (!guard.verify(toSenderInfo(event)).ok) return []
+    return result
+  })
+
+  rawIpc.handle(IPC_CHANNELS.sendCliChat, async (event, raw, ...extra) => {
+    const senderInfo = toSenderInfo(event)
+    if (!guard.verify(senderInfo).ok) {
+      return { ok: false, code: 'FORBIDDEN_SENDER', message: codes.FORBIDDEN_SENDER }
+    }
+    const parsed = cliChatRequestSchema.safeParse(raw)
+    if (!parsed.success || extra.length) {
+      return { ok: false, code: 'INVALID_REQUEST', message: 'Invalid CLI chat request' }
+    }
+    const req = parsed.data
+    const session = ports.sessionFor(senderInfo.webContentsId)
+    const resolvedProjectPath = req.projectPath ?? session?.path ?? null
+    const resolvedProjectId = req.projectId ?? session?.projectId
+    const sender = event.sender
+    const frame = event.senderFrame
+    return cliChatBridge.sendCliChat(
+      {
+        ...req,
+        projectPath: resolvedProjectPath,
+        ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
+      },
+      (cliEvent) => {
+        if (
+          !sender.isDestroyed() &&
+          (!frame || event.senderFrame === frame) &&
+          guard.verify(toSenderInfo(event)).ok
+        ) {
+          sender.send(IPC_EVENTS.cliChatEvent, cliEvent)
+        }
+      },
+      senderInfo.webContentsId,
+    )
+  })
+
+  rawIpc.handle(IPC_CHANNELS.stopCliChat, async (event, turnId, ...extra) => {
+    if (!guard.verify(toSenderInfo(event)).ok) return { ok: false }
+    if (extra.length || typeof turnId !== 'string' || !turnId.trim()) return { ok: false }
+    return cliChatBridge.stopCliChat(turnId)
+  })
+
+  return {
+    invalidate,
+    scopeEpoch: (windowId: number) => states.get(windowId)?.epoch ?? 1,
+    disposeCliChat: () => cliChatBridge.disposeAll(),
+  }
 }

@@ -1234,6 +1234,7 @@ async function raceWithTimeout(task: Promise<unknown>, timeoutMs: number): Promi
 
 async function shutdownBackgroundResources(): Promise<void> {
   closeGuard.dispose()
+  m1WorkbenchForClose?.disposeCliChat()
   for (const id of [...windows.keys()]) {
     m1WorkbenchForClose?.invalidate(id, true)
   }

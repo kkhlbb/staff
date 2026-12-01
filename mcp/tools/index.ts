@@ -7,7 +7,9 @@ import { createProjectDefinition, runCreateProject } from './create-project'
 import { describeProjectDefinition, runDescribeProject } from './describe-project'
 import { readTaskbookDefinition, runReadTaskbook } from './read-taskbook'
 import { renderDrawingDefinition, runRenderDrawing } from './render-drawing'
+import { renderPreviewPngDefinition, runRenderPreviewPng } from './render-preview'
 import { runStageChange, stageChangeDefinition } from './stage-draft'
+import { runUndoDraft, undoDraftDefinition } from './undo-draft'
 
 export interface ToolSpec {
   readonly definition: {
@@ -34,6 +36,8 @@ export const STDIO_TOOLS: readonly ToolSpec[] = [
   { definition: assembly3dDefinition, run: runAssembly3d },
   { definition: createProjectDefinition, run: runCreateProject },
   { definition: stageChangeDefinition, run: runStageChange },
+  { definition: undoDraftDefinition, run: runUndoDraft },
+  { definition: renderPreviewPngDefinition, run: runRenderPreviewPng },
 ]
 
 export function findTool(name: string): ToolSpec | null {

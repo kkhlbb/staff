@@ -93,6 +93,50 @@ export type M1TakeoverResult = {
   revokedPreviousWriter: true
 }
 
+export type CliEngineId = 'claude-code' | 'antigravity' | 'codex' | 'dsh'
+
+export type CliAgentDetection = {
+  id: CliEngineId
+  label: string
+  installed: boolean
+  binaryPath: string | null
+  installHint: string
+}
+
+export type CliChatAttachment = {
+  name: string
+  path?: string
+  kind: 'taskbook-pdf' | 'step' | 'image' | 'file'
+}
+
+export type CliChatRequest = {
+  turnId: string
+  engineId: CliEngineId
+  prompt: string
+  projectPath?: string | null
+  projectId?: string
+  sessionId?: string | null
+  selectedObject?: string | null
+  attachments?: CliChatAttachment[]
+}
+
+export type CliChatSendResult =
+  | { ok: true; turnId: string }
+  | { ok: false; code: string; message: string }
+
+export type CliChatEvent = {
+  turnId: string
+  engineId: CliEngineId
+  type: 'text-delta' | 'tool-step' | 'session-id' | 'project-updated' | 'done' | 'error'
+  text?: string
+  toolName?: string
+  toolStatus?: 'running' | 'done' | 'error'
+  toolSummary?: string
+  sessionId?: string
+  code?: string
+  message?: string
+}
+
 export interface M1WorkbenchApi {
   detectM1LocalAgents(): Promise<M1ModelResult<{ agents: M1LocalAgentDetection[] }>>
   registerM1LocalAgent(request: M1RegisterLocalAgentRequest): Promise<M1ModelResult<M1LocalAgentRegistration>>
@@ -107,4 +151,8 @@ export interface M1WorkbenchApi {
     Promise<M1ModelResult<{ subscriptionId: string; unsubscribe(): void }>>
   reconnectM1Session(request: M1ReconnectRequest): Promise<M1ModelResult<M1ConnectionStatusSnapshot>>
   takeoverM1Draft(request: M1TakeoverRequest): Promise<M1ModelResult<M1TakeoverResult>>
+  detectCliAgents(): Promise<CliAgentDetection[]>
+  sendCliChat(req: CliChatRequest): Promise<CliChatSendResult>
+  stopCliChat(turnId: string): Promise<{ ok: boolean }>
+  onCliChatEvent(listener: (event: CliChatEvent) => void): () => void
 }

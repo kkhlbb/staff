@@ -7,7 +7,7 @@
  * - 任何尝试通过 MCP 自动提交正式版本（formal commit）的请求一律拒绝（`HUMAN_CONFIRMATION_REQUIRED`）。
  */
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { formatMm } from '../../src/domain/units'
@@ -101,7 +101,57 @@ export const stageChangeDefinition = {
   },
 } as const
 
-async function writeAtomic(targetPath: string, bytes: Uint8Array): Promise<void> {
+export const MAX_DRAFT_CHECKPOINTS = 20
+
+export function checkpointDirFor(targetPath: string): string {
+  return `${targetPath}.checkpoints`
+}
+
+export interface DraftCheckpointEntry {
+  checkpointId: string
+  filePath: string
+}
+
+export async function listDraftCheckpoints(targetPath: string): Promise<DraftCheckpointEntry[]> {
+  const dir = checkpointDirFor(targetPath)
+  const names = await readdir(dir).catch(() => [] as string[])
+  return names
+    .filter((name) => name.endsWith('.cunlian') && !name.startsWith('.'))
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({
+      checkpointId: name.slice(0, -'.cunlian'.length),
+      filePath: path.join(dir, name),
+    }))
+}
+
+export async function saveDraftCheckpoint(targetPath: string, bytes: Uint8Array): Promise<string> {
+  const dir = checkpointDirFor(targetPath)
+  await mkdir(dir, { recursive: true })
+  const existing = await listDraftCheckpoints(targetPath)
+  let maxSeq = 0
+  for (const item of existing) {
+    const match = /-(\d{6})$/.exec(item.checkpointId)
+    if (match) {
+      const parsed = Number.parseInt(match[1]!, 10)
+      if (Number.isFinite(parsed) && parsed > maxSeq) maxSeq = parsed
+    }
+  }
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '')
+  const seq = String(maxSeq + 1).padStart(6, '0')
+  const checkpointId = `${stamp}-${seq}`
+  const checkpointPath = path.join(dir, `${checkpointId}.cunlian`)
+  await writeAtomic(checkpointPath, bytes)
+
+  const after = await listDraftCheckpoints(targetPath)
+  if (after.length > MAX_DRAFT_CHECKPOINTS) {
+    const overflow = after.slice(0, after.length - MAX_DRAFT_CHECKPOINTS)
+    await Promise.all(overflow.map((entry) => unlink(entry.filePath).catch(() => {})))
+  }
+
+  return checkpointId
+}
+
+export async function writeAtomic(targetPath: string, bytes: Uint8Array): Promise<void> {
   const dir = path.dirname(targetPath)
   const tempPath = path.join(dir, `.${path.basename(targetPath)}.${randomUUID()}.tmp`)
   try {
@@ -350,20 +400,50 @@ export async function runStageChange(rawArguments: unknown): Promise<Record<stri
     )
   }
 
+  const checkpointId = await saveDraftCheckpoint(targetPath, bytes)
+  const encodedSha256 = await sha256(encoded.value.bytes)
+
   await writeAtomic(targetPath, encoded.value.bytes)
-  const nextSha256 = await sha256(encoded.value.bytes)
+
+  // 独立回读磁盘并校验：确保写入结果可完整解码且未触碰正式版本。
+  const verifyBytes = new Uint8Array(await readFile(targetPath))
+  const verified = await decodeProjectFile(verifyBytes)
+  const validationErrors: string[] = []
+  if (!verified.ok) {
+    validationErrors.push(`decode failed: ${verified.error.code} (${verified.error.message})`)
+  } else {
+    if (verified.value.snapshot.project.currentRevisionId !== originalCurrentRevisionId) {
+      validationErrors.push('currentRevisionId changed unexpectedly')
+    }
+    if (verified.value.snapshot.fileRevisions.length !== originalFileRevisionCount) {
+      validationErrors.push('fileRevisions count changed unexpectedly')
+    }
+  }
+  const nextSha256 = await sha256(verifyBytes)
+  if (nextSha256 !== encodedSha256) {
+    validationErrors.push('disk sha256 mismatch after write')
+  }
+  if (validationErrors.length > 0) {
+    throw new ToolInputError(
+      'TOOL_FAILED',
+      `草稿落盘后独立校验失败：${validationErrors.join('；')}`,
+      validationErrors.join('; '),
+    )
+  }
 
   return success('stage_change', {
     path: targetPath,
     projectId: snapshot.project.id,
     operation,
     draftStaged: true,
+    validated: true,
+    checkpointId,
     formalVersionCommitted: false,
     currentRevisionId: originalCurrentRevisionId,
     fileRevisionCount: originalFileRevisionCount,
     baseRevision,
     nextSha256,
-    byteSize: encoded.value.bytes.byteLength,
+    byteSize: verifyBytes.byteLength,
     ...(warnings.length > 0 ? { warnings } : {}),
   })
 }

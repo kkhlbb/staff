@@ -13,18 +13,27 @@ export const m1ModelListRequest = m1ModelConnectionRequest.omit({ model: true, c
 export type M1ModelListRequest = z.infer<typeof m1ModelListRequest>
 export type M1ModelListResult = { models: string[]; defaultModel: string | null }
 
+const chatFileAttachment = z.object({
+  name: z.string().min(1).max(512),
+  path: z.string().max(4096).optional(),
+  kind: z.enum(['taskbook-pdf', 'step', 'image', 'file']),
+}).strict()
+
 export const m1ChatRequest = z.object({
   ...scope, writerEpoch: epoch, prompt: chatText, attachments: z.array(id).max(8),
   selectedObject: id.nullable(),
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: chatText }).strict()).max(32),
+  fileAttachments: z.array(chatFileAttachment).max(32).optional(),
 }).strict()
 export const m1CancelChatRequest = z.object(scope).strict()
 
 export type M1ModelConnectionRequest = z.infer<typeof m1ModelConnectionRequest>
 type ParsedM1ChatRequest = z.infer<typeof m1ChatRequest>
-export type M1ChatRequest = Omit<ParsedM1ChatRequest, 'attachments' | 'history'> & {
+export type M1ChatFileAttachment = z.infer<typeof chatFileAttachment>
+export type M1ChatRequest = Omit<ParsedM1ChatRequest, 'attachments' | 'history' | 'fileAttachments'> & {
   attachments: readonly string[]
   history: readonly ParsedM1ChatRequest['history'][number][]
+  fileAttachments?: readonly M1ChatFileAttachment[]
 }
 export type M1CancelChatRequest = z.infer<typeof m1CancelChatRequest>
 export type M1ModelConnectionResult = {

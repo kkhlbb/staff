@@ -1,7 +1,12 @@
 import type { M3ExternalProjectEvent } from '../shared/project-agent/m3-lifecycle'
 import type { M2PreviewEvent, M2Result } from '../shared/project-agent/m2-preview'
 import type { M1ModelResult } from '../shared/project-agent/m1-model-api'
-import type { M1WorkbenchEvent } from '../shared/project-agent/m1-workbench'
+import type {
+  CliAgentDetection,
+  CliChatEvent,
+  CliChatSendResult,
+  M1WorkbenchEvent,
+} from '../shared/project-agent/m1-workbench'
 import {
   contextBridge,
   ipcRenderer,
@@ -146,6 +151,28 @@ const api: CunlianApi = {
   getM1ExternalActivities: request => invokeM1(IPC_CHANNELS.getM1ExternalActivities, request),
   reconnectM1Session: request => invokeM1(IPC_CHANNELS.reconnectM1Session, request),
   takeoverM1Draft: request => invokeM1(IPC_CHANNELS.takeoverM1Draft, request),
+  detectCliAgents: async () => {
+    try {
+      return (await ipcRenderer.invoke(IPC_CHANNELS.detectCliAgents)) as CliAgentDetection[]
+    } catch {
+      return []
+    }
+  },
+  sendCliChat: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(IPC_CHANNELS.sendCliChat, request)) as CliChatSendResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: 'CLI 桥接连接已断开' }
+    }
+  },
+  stopCliChat: async (turnId) => {
+    try {
+      return (await ipcRenderer.invoke(IPC_CHANNELS.stopCliChat, turnId)) as { ok: boolean }
+    } catch {
+      return { ok: false }
+    }
+  },
+  onCliChatEvent: (listener) => subscribe<CliChatEvent>(IPC_EVENTS.cliChatEvent, listener),
   commitM3ApprovedDraft: request => invokeM3(IPC_CHANNELS.commitM3ApprovedDraft, request),
   undoDraftChange: request => invokeM3(IPC_CHANNELS.undoDraftChange, request),
   getMigrationReport: request => invokeM3(IPC_CHANNELS.getMigrationReport, request),
