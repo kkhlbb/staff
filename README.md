@@ -59,8 +59,8 @@ npm run bench:v1 -- --out /tmp/cunlian-bench-v1-offline.json
 | 平台 | 发布包 | 说明 |
 |---|---|---|
 | **macOS (Apple Silicon / arm64)** | `cunlian-v1.1.2-macOS-arm64.zip` | 解压拖入 `/Applications` 使用 |
-| **Windows x64（安装程序）** | `cunlian-v1.1.2-windows-x64-setup.exe` | NSIS 每用户安装程序，内置 Windows 命名管道与 `cunlian-mcp.cmd` 桥接 |
-| **Windows x64（便携版）** | `cunlian-v1.1.2-windows-x64.zip` | 免安装解压即用 |
+| **Windows x64（安装程序，推荐）** | `cunlian-v1.1.2-windows-x64-setup.exe` | NSIS 每用户安装程序（安装至 `%LOCALAPPDATA%`），内置命名管道、`cunlian-mcp.cmd` 桥接与「开启 3D 装配」开始菜单入口 |
+| **Windows x64（便携版）** | `cunlian-v1.1.2-windows-x64.zip` | 免安装解压即用，内置 `寸链-开启3D装配.cmd`（以 `FEATURE_3D_ASSEMBLY_M1=true` 启动） |
 | **校验清单** | `SHA256SUMS.txt` | 所有发布包 SHA-256 校验和 |
 
 ### 签名与首次启动说明
@@ -73,7 +73,9 @@ npm run bench:v1 -- --out /tmp/cunlian-bench-v1-offline.json
   ```cmd
   certutil -hashfile cunlian-v1.1.2-windows-x64-setup.exe SHA256
   ```
-  校验一致后，若遇 Windows SmartScreen 拦截提示，点击「更多信息」→「仍要运行」（或直接使用免安装 `.zip`）。如需配置 Authenticode 代码签名（SignPath.io 开源免费 / Azure Trusted Signing / 本地 PFX），详见 [`docs/windows-code-signing.md`](docs/windows-code-signing.md)。
+  校验一致后，若遇 Windows SmartScreen 拦截提示，点击「更多信息」→「仍要运行」。
+  - **杀毒软件拦截 / 双击无响应排查**：便携版 `.zip` 若解压至非用户目录或数据盘（如 `D:\`、`E:\`），可能被 360 安全卫士等杀软主动防御静默拦截而出现「双击无响应」。**建议优先使用 NSIS 安装程序（自动安装至 `%LOCALAPPDATA%`）**，或将解压目录加入安全软件白名单/信任区后重试；如需启用三维装配工作流，可直接双击目录内 `寸链-开启3D装配.cmd`（或开始菜单「寸链（开启3D装配）」）。
+  - **代码签名与自签名证书信任**：如需配置 Authenticode 代码签名（SignPath.io / Azure Trusted Signing / 本地 PFX）或在企业内网导入自签名 PFX 证书信任（`certutil` / `mmc`），详见 [`docs/windows-code-signing.md`](docs/windows-code-signing.md)。
 
 ---
 

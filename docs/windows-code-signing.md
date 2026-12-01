@@ -36,7 +36,17 @@ Get-FileHash .\cunlian-v1.0.0-windows-x64-setup.exe -Algorithm SHA256
 确认输出的 64 位十六进制哈希与 `SHA256SUMS.txt` 完全一致后：
 - 若 Edge 提示「不常下载」，点击提示条右侧 `...` → **保留** → **仍然保留**；
 - 若 Windows SmartScreen 弹窗拦截，点击 **更多信息** → **仍要运行**；
-- 也可直接下载免安装版 `cunlian-v1.0.0-windows-x64.zip`，校验 SHA-256 后解压运行 `寸链.exe`。
+- 也可直接下载免安装版 `cunlian-v1.0.0-windows-x64.zip`，校验 SHA-256 后解压运行 `寸链.exe`（或双击 `寸链-开启3D装配.cmd` 以 `FEATURE_3D_ASSEMBLY_M1=true` 启动三维装配模式）。
+
+### 常见问题排查：便携版双击无响应 / 第三方杀软主动防御拦截
+
+当将便携版 `.zip` 解压到**非用户目录或数据盘根目录**（例如 `D:\寸链`、`E:\tools\寸链`）时，部分第三方安全软件（如 **360 安全卫士**、火绒等）的主动防御机制可能会静默拦截未签名 `寸链.exe` 的进程创建，表现为**双击无任何界面或报错弹窗**。
+
+建议按以下顺序处理：
+
+1. **优先使用 NSIS 安装程序**（`cunlian-v*-windows-x64-setup.exe`）：默认每用户安装到 `%LOCALAPPDATA%\Programs\寸链`，同时自动创建桌面及开始菜单快捷方式（含「寸链（开启3D装配）」）并同步本地 MCP 桥接，可显著降低主动防御静默拦截概率。
+2. **添加安全软件白名单 / 信任区**：若需使用便携版 `.zip`，建议解压至当前用户目录（如 `%USERPROFILE%\Apps\寸链`），或在 360 / 杀毒软件的「木马查杀 → 信任区（白名单）」中添加整个应用目录后再启动。
+3. **解除下载文件锁定（MotW）**：右键 `寸链.exe`（或压缩包）→ **属性** → 勾选底部「解除锁定」→ 确定。
 
 ---
 
@@ -173,4 +183,33 @@ signtool verify /pa /v .\cunlian-v1.0.0-windows-x64-setup.exe
 osslsigncode verify -in cunlian-v1.0.0-windows-x64-setup.exe
 ```
 
-> **安全红线**：切勿将 `.pfx` 证书、私钥、口令或自签名测试证书提交到 Git 仓库或打包进 Release 产物；CI 中应使用加密 Secrets 并在任务结束后清理临时证书文件。
+---
+
+## 五、内网 / 自签名 PFX 证书信任导入（可选）
+
+如果企业内网或测试环境使用**自签名 / 内部 CA 签发的 `.pfx` 证书**执行方案三签名，目标 Windows 机器默认不会信任该签名，需要将对应的**公钥证书（`.cer`，不含私钥）**导入「受信任的根证书颁发机构（Trusted Root Certification Authorities）」：
+
+### 1. 从 `.pfx` 导出仅含公钥的 `.cer`（在签名机执行）
+
+```bash
+openssl pkcs12 -in cunlian.pfx -clcerts -nokeys -out cunlian-public.cer
+```
+
+### 2. 在目标 Windows 机器导入信任
+
+- **方式 A：`certutil` 命令行**
+  ```cmd
+  :: 仅当前用户信任（无需管理员权限）
+  certutil -user -addstore Root cunlian-public.cer
+
+  :: 本机所有用户信任（需以管理员身份运行 CMD）
+  certutil -addstore Root cunlian-public.cer
+  ```
+- **方式 B：`mmc` 图形界面**
+  1. 按 `Win + R` 运行 `certmgr.msc`（当前用户）或 `certlm.msc`（本地计算机，需管理员权限），或在 `mmc` 中添加「证书」管理单元；
+  2. 展开 **受信任的根证书颁发机构（Trusted Root Certification Authorities）** → **证书**；
+  3. 右键 **证书** → **所有任务** → **导入**，选择 `cunlian-public.cer` 并完成向导。
+
+导入完成后，可执行 `signtool verify /pa /v cunlian-v*-windows-x64-setup.exe` 或右键文件「属性 → 数字签名」确认证书链状态为正常。
+
+> **安全红线**：切勿将 `.pfx` 证书、私钥、口令或自签名测试证书提交到 Git 仓库或打包进 Release 产物；向目标机器分发信任时**只分发公钥 `.cer`**，CI 中应使用加密 Secrets 并在任务结束后清理临时证书文件。

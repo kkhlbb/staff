@@ -148,6 +148,11 @@ Section "寸链（必需）" Core
   CreateShortcut "$SMPROGRAMS\寸链.lnk" "$INSTDIR\寸链.exe"
   IfErrors +2
   WriteRegDWORD HKCU "${OWNER}" "StartMenu" 1
+  IfFileExists "$SMPROGRAMS\寸链（开启3D装配）.lnk" +5
+  ClearErrors
+  CreateShortcut "$SMPROGRAMS\寸链（开启3D装配）.lnk" "$INSTDIR\寸链-开启3D装配.cmd" "" "$INSTDIR\寸链.exe" 0 SW_SHOWMINIMIZED
+  IfErrors +2
+  WriteRegDWORD HKCU "${OWNER}" "StartMenu3D" 1
 
   ; The merged view covers existing machine registrations too. UserChoice is
   ; managed by Windows and is deliberately left alone.
@@ -241,6 +246,9 @@ associationDone:
   ReadRegDWORD $0 HKCU "${OWNER}" "StartMenu"
   StrCmp $0 1 0 +2
   Delete "$SMPROGRAMS\寸链.lnk"
+  ReadRegDWORD $0 HKCU "${OWNER}" "StartMenu3D"
+  StrCmp $0 1 0 +2
+  Delete "$SMPROGRAMS\寸链（开启3D装配）.lnk"
   !include "${GENERATED}\cleanup.nsh"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

@@ -8,8 +8,20 @@
  *   npm run package:desktop -- --arch=arm64
  */
 import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+const WIN_3D_LAUNCHER_NAME = '寸链-开启3D装配.cmd'
+const WIN_3D_LAUNCHER_CONTENT = [
+  '@echo off',
+  'chcp 65001 >nul',
+  'setlocal',
+  'set "FEATURE_3D_ASSEMBLY_M1=true"',
+  'start "" "%~dp0寸链.exe" %*',
+  'endlocal',
+  '',
+].join('\r\n')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const forge = path.join(root, 'node_modules', '.bin', 'electron-forge')
@@ -32,6 +44,11 @@ const option = (name, fallback) => {
 const platform = option('platform', process.platform)
 const arch = option('arch', process.arch)
 const output = path.join(root, 'out', `寸链-${platform}-${arch}`)
+if (platform === 'win32') {
+  const launcherPath = path.join(output, WIN_3D_LAUNCHER_NAME)
+  writeFileSync(launcherPath, WIN_3D_LAUNCHER_CONTENT, 'utf8')
+  console.log(`[package-desktop] Wrote Windows 3D launcher: ${launcherPath}`)
+}
 const resources = platform === 'darwin' ? path.join(output, '寸链.app/Contents/Resources') : path.join(output, 'resources')
 for (const [script, target] of [
   ['assert-packaged-pdf-worker.mjs', path.join(resources, 'app.asar')],

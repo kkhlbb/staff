@@ -20,6 +20,14 @@ const config: ForgeConfig = {
   packagerConfig: {
     name: '寸链',
     appBundleId: 'com.kkhlbb.cunlian',
+    appCopyright: 'Copyright © 2026 Cunlian / 寸链 (MIT License)',
+    win32metadata: {
+      CompanyName: '寸链 (Cunlian)',
+      FileDescription: '寸链 — 机械制图与三维装配公差 Agent 工作台',
+      ProductName: '寸链',
+      OriginalFilename: '寸链.exe',
+      InternalName: '寸链',
+    },
     asar: { unpackDir: '.vite/build/m2-worker' },
     // Preserve Vite's package allowlist: no node_modules (old npm/cache) or vendor.
     ignore: file => Boolean(file) && !file.startsWith('/.vite'),
