@@ -197,12 +197,6 @@ check(
   ),
   `got=${JSON.stringify(dropdownSurface)}`,
 )
-const legacyLink = 'a[href="#/desktop-legacy"]'
-check('更多菜单提供旧工作台入口', await waitForElement(legacyLink))
-await evaluate(`document.querySelector(${JSON.stringify(legacyLink)})?.click()`)
-await waitForElement('main[aria-label="寸链启动页"]')
-const bodyText = await evaluate('document.body.innerText')
-check('渲染出桌面壳内容', String(bodyText).includes('打开项目，继续设计'), `got=${String(bodyText).slice(0, 80)}`)
 
 const apiKeys = await evaluate('Object.keys(window.cunlian).sort()')
 const expectedKeys = [
@@ -307,7 +301,7 @@ const frameBridge = await evaluate(`(() => {
 })()`)
 check('子框架拿不到 preload 桥', frameBridge?.length === 2 && frameBridge.every((value) => value === 'undefined'), `got=${frameBridge}`)
 
-// 记录真实 renderer 收到的 editor:flush，回复由旧工作台的会话适配器发送。
+// 记录真实 renderer 收到的 editor:flush，回复由当前工作台的会话适配器发送。
 const flushSeen = await evaluate(`(async () => {
   window.__flushRequestId = null
   window.cunlian.onEditorFlush((payload) => {

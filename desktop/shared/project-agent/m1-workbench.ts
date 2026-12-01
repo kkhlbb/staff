@@ -14,7 +14,15 @@ export type M1LocalAgentInstallInfo = {
   mcpConfigJson?: string
   connectPrompt?: string
 }
-export const m1LocalAgentId = z.enum(['claude-code', 'codex', 'claude-desktop', 'cursor', 'windsurf'])
+export const m1LocalAgentId = z.enum([
+  'claude-code',
+  'codex',
+  'claude-desktop',
+  'cursor',
+  'windsurf',
+  'antigravity',
+  'dsh',
+])
 export const m1RegisterLocalAgentRequest = z.object({ agentId: m1LocalAgentId }).strict()
 export type M1LocalAgentId = z.infer<typeof m1LocalAgentId>
 export type M1RegisterLocalAgentRequest = z.infer<typeof m1RegisterLocalAgentRequest>

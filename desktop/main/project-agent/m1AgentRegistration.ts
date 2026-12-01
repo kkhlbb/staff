@@ -95,7 +95,14 @@ export class M1AgentRegistration {
       const found = await Promise.all(candidates.map(candidate => exists(candidate, true)))
       return candidates.find((_, index) => found[index])
     }
-    const [claude, codex] = await Promise.all([cli('claude'), cli('codex')])
+    const dshHomeBin = join(home, 'DSH', 'bin', win ? 'dsh-run.exe' : 'dsh-run')
+    const [claude, codex, dshCli, dshHomeBinExists] = await Promise.all([
+      cli('claude'),
+      cli('codex'),
+      cli('dsh-run'),
+      exists(dshHomeBin, true),
+    ])
+    const dshRun = dshCli ?? (dshHomeBinExists ? dshHomeBin : undefined)
     const macApps = (name: string) => [join('/Applications', name + '.app'), join(home, 'Applications', name + '.app')]
     const agents = [
       { id: 'claude-code', name: 'Claude Code', cli: claude, configPath: join(home, '.claude.json'),
@@ -111,6 +118,11 @@ export class M1AgentRegistration {
         apps: win ? [join(local, 'Programs', 'cursor', 'Cursor.exe'),
           ...(env.ProgramFiles ? [join(env.ProgramFiles, 'Cursor', 'Cursor.exe')] : [])] : macApps('Cursor') },
       { id: 'windsurf', name: 'Windsurf', configPath: join(home, '.codeium', 'windsurf', 'mcp_config.json'), apps: [] },
+      { id: 'antigravity', name: 'Antigravity', configPath: join(home, '.gemini', 'antigravity', 'mcp_config.json'),
+        apps: [join(home, '.gemini', 'antigravity')] },
+      { id: 'dsh', name: 'DSH (DeepSeek Harness)', cli: dshRun, configPath: join(home, '.dsh', 'mcp.json'),
+        apps: [join(home, '.dsh'),
+          ...(win ? [...dirs, join(roaming, 'npm')].map(dir => join(dir, 'dsh-run.cmd')) : [])] },
     ] as const
     return Promise.all(agents.map(async ({ apps, ...agent }) => {
       const executable = 'cli' in agent ? agent.cli : undefined

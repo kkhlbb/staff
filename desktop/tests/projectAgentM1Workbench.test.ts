@@ -182,8 +182,14 @@ it('registers local clients through the guarded IPC and reports unavailable unpa
     .toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } })
   expect(await f.invoke(ipc.registerM1LocalAgent, request))
     .toMatchObject({ ok: true, value: { ...request, configured: true, backupPath: null } })
+  for (const extraAgentId of ['antigravity', 'dsh'] as const) {
+    expect(await f.invoke(ipc.registerM1LocalAgent, { agentId: extraAgentId }))
+      .toMatchObject({ ok: true, value: { agentId: extraAgentId, configured: true, backupPath: null } })
+  }
   const detected = value<{ agents: { id: string; configured: boolean }[] }>(await f.invoke(ipc.detectM1LocalAgents))
   expect(detected.agents.find(agent => agent.id === request.agentId)).toMatchObject({ configured: true })
+  expect(detected.agents.find(agent => agent.id === 'antigravity')).toMatchObject({ configured: true })
+  expect(detected.agents.find(agent => agent.id === 'dsh')).toMatchObject({ configured: true })
 })
 
 it('lists models during onboarding and after authorization without probing or storing credentials', async () => {

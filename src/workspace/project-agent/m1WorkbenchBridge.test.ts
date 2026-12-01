@@ -16,6 +16,7 @@ import {
   isScopedArtifactEventAccepted,
   isValidModelApiBaseUrl,
   M1_CONNECTION_UX_BRIDGE_METHODS,
+  M1_LOCAL_AGENT_METADATA,
   M1_MODEL_API_PROVIDER_PRESETS,
   M1_WORKBENCH_BRIDGE_METHODS,
   MAX_M1_CHAT_ATTACHMENTS,
@@ -681,5 +682,98 @@ describe('m1WorkbenchBridge', () => {
     ])
     expect(sorted.detected.map((a) => a.id)).toEqual(['claude-code', 'cursor'])
     expect(sorted.undetected.map((a) => a.id)).toEqual(['windsurf'])
+  })
+
+  it('Antigravity 与 DSH 作为一等本地 MCP 客户端支持元数据、配置预览片段与分组排序', () => {
+    expect(M1_LOCAL_AGENT_METADATA.antigravity).toEqual({
+      id: 'antigravity',
+      label: 'Antigravity',
+      defaultConfigPath: '~/.gemini/antigravity/mcp_config.json',
+      format: 'json',
+    })
+    expect(M1_LOCAL_AGENT_METADATA.dsh).toEqual({
+      id: 'dsh',
+      label: 'DSH (DeepSeek Harness)',
+      defaultConfigPath: '~/.dsh/mcp.json',
+      format: 'json',
+    })
+
+    const installInfo = {
+      installPath: '/Applications/寸链.app',
+      bridgeCommand: '/Applications/寸链.app/Contents/Resources/mcp/cunlian-mcp',
+      bridgeArgs: [] as readonly string[],
+      mcpServerName: 'cunlian-local',
+    }
+
+    const agySnippet = buildLocalAgentConfigSnippet(installInfo, 'antigravity')
+    expect(agySnippet.fromBackend).toBe(true)
+    expect(agySnippet.agentId).toBe('antigravity')
+    expect(agySnippet.agentLabel).toBe('Antigravity')
+    expect(agySnippet.configPath).toBe('~/.gemini/antigravity/mcp_config.json')
+    expect(JSON.parse(agySnippet.mcpConfigJson)).toEqual({
+      mcpServers: {
+        'cunlian-local': {
+          command: installInfo.bridgeCommand,
+          args: [],
+        },
+      },
+    })
+    expect(agySnippet.connectPrompt).toContain('Antigravity')
+    expect(agySnippet.connectPrompt).toContain('~/.gemini/antigravity/mcp_config.json')
+
+    const dshSnippet = buildLocalAgentConfigSnippet(installInfo, 'dsh')
+    expect(dshSnippet.fromBackend).toBe(true)
+    expect(dshSnippet.agentId).toBe('dsh')
+    expect(dshSnippet.agentLabel).toBe('DSH (DeepSeek Harness)')
+    expect(dshSnippet.configPath).toBe('~/.dsh/mcp.json')
+    expect(JSON.parse(dshSnippet.mcpConfigJson)).toEqual({
+      mcpServers: {
+        'cunlian-local': {
+          command: installInfo.bridgeCommand,
+          args: [],
+        },
+      },
+    })
+    expect(dshSnippet.connectPrompt).toContain('DSH (DeepSeek Harness)')
+    expect(dshSnippet.connectPrompt).toContain('~/.dsh/mcp.json')
+
+    const agyFallback = buildLocalAgentConfigSnippet(null, 'antigravity')
+    expect(agyFallback.fromBackend).toBe(false)
+    expect(JSON.parse(agyFallback.mcpConfigJson).mcpServers['cunlian-local']).toBeDefined()
+    expect(agyFallback.configPath).toBe('~/.gemini/antigravity/mcp_config.json')
+
+    const dshFallback = buildLocalAgentConfigSnippet(null, 'dsh')
+    expect(dshFallback.fromBackend).toBe(false)
+    expect(JSON.parse(dshFallback.mcpConfigJson).mcpServers['cunlian-local']).toBeDefined()
+    expect(dshFallback.configPath).toBe('~/.dsh/mcp.json')
+
+    const sorted = sortDetectedLocalAgents([
+      {
+        id: 'dsh',
+        name: 'DSH (DeepSeek Harness)',
+        detected: false,
+        configured: false,
+        method: 'config-file',
+        configPath: '~/.dsh/mcp.json',
+      },
+      {
+        id: 'antigravity',
+        name: 'Antigravity',
+        detected: true,
+        configured: false,
+        method: 'config-file',
+        configPath: '~/.gemini/antigravity/mcp_config.json',
+      },
+      {
+        id: 'claude-code',
+        name: 'Claude Code',
+        detected: true,
+        configured: true,
+        method: 'cli',
+        configPath: '~/.claude.json',
+      },
+    ])
+    expect(sorted.detected.map((a) => a.id)).toEqual(['antigravity', 'claude-code'])
+    expect(sorted.undetected.map((a) => a.id)).toEqual(['dsh'])
   })
 })

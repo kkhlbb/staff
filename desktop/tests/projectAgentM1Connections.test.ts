@@ -15,7 +15,7 @@ afterEach(async () => {
 const guard = () => {}
 const nodeInfo = getLocalAgentInstallInfo('/Applications/寸链.app/Contents/MacOS/寸链', '/Applications/寸链.app/Contents/Resources', 'darwin')
 const winInfo = getLocalAgentInstallInfo('C:\\Apps\\寸链.exe', 'C:\\Apps\\resources', 'win32')
-const agents = ['claude-code', 'codex', 'claude-desktop', 'cursor', 'windsurf'] as const
+const agents = ['claude-code', 'codex', 'claude-desktop', 'cursor', 'windsurf', 'antigravity', 'dsh'] as const
 
 async function fixture(
   platform: 'darwin' | 'win32',
@@ -33,7 +33,7 @@ async function fixture(
   return { home, appData, bin, service, put }
 }
 
-it.each(['darwin', 'win32'] as const)('detects and registers five clients on injected %s paths with backups and idempotence', async platform => {
+it.each(['darwin', 'win32'] as const)('detects and registers seven clients on injected %s paths with backups and idempotence', async platform => {
   const f = await fixture(platform)
   const info = platform === 'win32' ? winInfo : nodeInfo
   const initial = (await f.service.detect()).agents
@@ -45,6 +45,8 @@ it.each(['darwin', 'win32'] as const)('detects and registers five clients on inj
       'Claude', 'claude_desktop_config.json'),
     path.join(f.home, '.cursor', 'mcp.json'),
     path.join(f.home, '.codeium', 'windsurf', 'mcp_config.json'),
+    path.join(f.home, '.gemini', 'antigravity', 'mcp_config.json'),
+    path.join(f.home, '.dsh', 'mcp.json'),
   ]
   expect(initial.map(agent => agent.configPath)).toEqual(configPaths)
   const expectedServer = JSON.parse(info.mcpConfigJson).mcpServers['cunlian-local']
@@ -96,6 +98,93 @@ it.each(['darwin', 'win32'] as const)('detects %s client executables before conf
   }
 })
 
+it('detects Antigravity via ~/.gemini/antigravity directory and registers atomically with idempotence', async () => {
+  const f = await fixture('darwin')
+  const before = (await f.service.detect(nodeInfo)).agents.find(a => a.id === 'antigravity')
+  expect(before).toMatchObject({
+    id: 'antigravity',
+    name: 'Antigravity',
+    detected: false,
+    configured: false,
+    method: 'config-file',
+    configPath: path.join(f.home, '.gemini', 'antigravity', 'mcp_config.json'),
+  })
+
+  await mkdir(path.join(f.home, '.gemini', 'antigravity'), { recursive: true })
+  const dirDetected = (await f.service.detect(nodeInfo)).agents.find(a => a.id === 'antigravity')
+  expect(dirDetected).toMatchObject({ detected: true, configured: false })
+
+  const reg1 = await f.service.register('antigravity', nodeInfo, guard)
+  expect(reg1).toMatchObject({
+    agentId: 'antigravity',
+    name: 'Antigravity',
+    configured: true,
+    method: 'config-file',
+    backupPath: null,
+    requiresRestart: true,
+  })
+  const written = JSON.parse(await readFile(reg1.configPath!, 'utf8'))
+  expect(written.mcpServers['cunlian-local']).toEqual(JSON.parse(nodeInfo.mcpConfigJson).mcpServers['cunlian-local'])
+
+  const after = (await f.service.detect(nodeInfo)).agents.find(a => a.id === 'antigravity')
+  expect(after).toMatchObject({ detected: true, configured: true })
+
+  const reg2 = await f.service.register('antigravity', nodeInfo, guard)
+  expect(reg2).toMatchObject({ configured: true, backupPath: null, requiresRestart: false })
+})
+
+it('detects DSH via ~/.dsh directory, PATH dsh-run, or ~/DSH/bin/dsh-run and preserves existing mcpServers', async () => {
+  const fDir = await fixture('darwin')
+  expect((await fDir.service.detect(nodeInfo)).agents.find(a => a.id === 'dsh')).toMatchObject({
+    id: 'dsh',
+    name: 'DSH (DeepSeek Harness)',
+    detected: false,
+    configured: false,
+    method: 'config-file',
+    configPath: path.join(fDir.home, '.dsh', 'mcp.json'),
+  })
+  await mkdir(path.join(fDir.home, '.dsh'), { recursive: true })
+  expect((await fDir.service.detect(nodeInfo)).agents.find(a => a.id === 'dsh')).toMatchObject({
+    detected: true,
+    configured: false,
+  })
+
+  const fPath = await fixture('darwin')
+  await fPath.put(path.join(fPath.bin, 'dsh-run'), '#!/bin/sh\n')
+  expect((await fPath.service.detect(nodeInfo)).agents.find(a => a.id === 'dsh')).toMatchObject({
+    detected: true,
+    configured: false,
+    method: 'config-file',
+  })
+
+  const fHomeBin = await fixture('darwin')
+  await fHomeBin.put(path.join(fHomeBin.home, 'DSH', 'bin', 'dsh-run'), '#!/bin/sh\n')
+  expect((await fHomeBin.service.detect(nodeInfo)).agents.find(a => a.id === 'dsh')).toMatchObject({
+    detected: true,
+    configured: false,
+  })
+  const dshConfigPath = path.join(fHomeBin.home, '.dsh', 'mcp.json')
+  await fHomeBin.put(dshConfigPath, JSON.stringify({ mcpServers: { existing: { command: 'other', args: [] } } }))
+  const reg = await fHomeBin.service.register('dsh', nodeInfo, guard)
+  expect(reg).toMatchObject({
+    agentId: 'dsh',
+    name: 'DSH (DeepSeek Harness)',
+    configured: true,
+    method: 'config-file',
+    configPath: dshConfigPath,
+    requiresRestart: true,
+  })
+  expect(reg.backupPath).toBeTruthy()
+  const parsed = JSON.parse(await readFile(dshConfigPath, 'utf8'))
+  expect(parsed.mcpServers.existing).toEqual({ command: 'other', args: [] })
+  expect(parsed.mcpServers['cunlian-local']).toEqual(JSON.parse(nodeInfo.mcpConfigJson).mcpServers['cunlian-local'])
+  expect(await fHomeBin.service.register('dsh', nodeInfo, guard)).toMatchObject({
+    configured: true,
+    backupPath: null,
+    requiresRestart: false,
+  })
+})
+
 it('uses the Claude Code CLI when available and falls back to atomic file registration when it fails', async () => {
   const run = vi.fn<(file: string, args: string[]) => Promise<unknown>>()
   const f = await fixture('darwin', run)
@@ -120,6 +209,8 @@ it('uses the Claude Code CLI when available and falls back to atomic file regist
 it.each([
   ['cursor', '.cursor/mcp.json', '{'],
   ['windsurf', '.codeium/windsurf/mcp_config.json', '{"mcpServers":null}'],
+  ['antigravity', '.gemini/antigravity/mcp_config.json', '{"mcpServers":[]}'],
+  ['dsh', '.dsh/mcp.json', '{"mcpServers":null}'],
   ['codex', '.codex/config.toml', '[mcp_servers\n'],
 ] as const)('rejects malformed %s configuration before any mutation', async (agentId, relative, raw) => {
   const f = await fixture('darwin')

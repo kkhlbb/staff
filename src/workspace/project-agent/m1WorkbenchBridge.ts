@@ -219,7 +219,66 @@ export interface M1WorkbenchIncomingEvent {
   }
 }
 
-export type M1LocalAgentId = 'claude-code' | 'codex' | 'claude-desktop' | 'cursor' | 'windsurf'
+export type M1LocalAgentId =
+  | 'claude-code'
+  | 'codex'
+  | 'claude-desktop'
+  | 'cursor'
+  | 'windsurf'
+  | 'antigravity'
+  | 'dsh'
+
+export interface M1LocalAgentMetadata {
+  readonly id: M1LocalAgentId
+  readonly label: string
+  readonly defaultConfigPath: string
+  readonly format: 'json' | 'toml'
+}
+
+export const M1_LOCAL_AGENT_METADATA: Readonly<Record<M1LocalAgentId, M1LocalAgentMetadata>> = {
+  'claude-code': {
+    id: 'claude-code',
+    label: 'Claude Code',
+    defaultConfigPath: '~/.claude.json',
+    format: 'json',
+  },
+  codex: {
+    id: 'codex',
+    label: 'Codex',
+    defaultConfigPath: '~/.codex/config.toml',
+    format: 'toml',
+  },
+  'claude-desktop': {
+    id: 'claude-desktop',
+    label: 'Claude Desktop',
+    defaultConfigPath: '~/Library/Application Support/Claude/claude_desktop_config.json',
+    format: 'json',
+  },
+  cursor: {
+    id: 'cursor',
+    label: 'Cursor',
+    defaultConfigPath: '~/.cursor/mcp.json',
+    format: 'json',
+  },
+  windsurf: {
+    id: 'windsurf',
+    label: 'Windsurf',
+    defaultConfigPath: '~/.codeium/windsurf/mcp_config.json',
+    format: 'json',
+  },
+  antigravity: {
+    id: 'antigravity',
+    label: 'Antigravity',
+    defaultConfigPath: '~/.gemini/antigravity/mcp_config.json',
+    format: 'json',
+  },
+  dsh: {
+    id: 'dsh',
+    label: 'DSH (DeepSeek Harness)',
+    defaultConfigPath: '~/.dsh/mcp.json',
+    format: 'json',
+  },
+}
 
 export interface M1DetectedLocalAgent {
   readonly id: M1LocalAgentId
@@ -583,14 +642,29 @@ export function canUseBuiltinModelApiChat(params: {
 
 export const DEFAULT_MACOS_INSTALL_PATH = '/Applications/寸链.app'
 
-export function buildLocalAgentConfigSnippet(info: M1LocalAgentInstallInfo | null): {
+export function buildLocalAgentConfigSnippet(
+  info: M1LocalAgentInstallInfo | null,
+  agentId?: M1LocalAgentId,
+): {
   readonly installPath: string
   readonly mcpConfigJson: string
   readonly connectPrompt: string
   readonly fromBackend: boolean
+  readonly agentId?: M1LocalAgentId
+  readonly agentLabel?: string
+  readonly configPath?: string
 } {
+  const agentMeta = agentId ? M1_LOCAL_AGENT_METADATA[agentId] : undefined
+  const agentMetaFields = agentMeta
+    ? {
+        agentId: agentMeta.id,
+        agentLabel: agentMeta.label,
+        configPath: agentMeta.defaultConfigPath,
+      }
+    : {}
+
   if (info) {
-    const serverName = info.mcpServerName?.trim() || 'cunlian'
+    const serverName = info.mcpServerName?.trim() || (agentMeta ? 'cunlian-local' : 'cunlian')
     const args = info.bridgeArgs ? [...info.bridgeArgs] : []
     const mcpConfigJson =
       info.mcpConfigJson?.trim() ||
@@ -608,21 +682,25 @@ export function buildLocalAgentConfigSnippet(info: M1LocalAgentInstallInfo | nul
       )
     const connectPrompt =
       info.connectPrompt?.trim() ||
-      `连接寸链：请使用本机 MCP 桥接程序 ${info.bridgeCommand}（安装位置：${info.installPath}）注册服务 "${serverName}"，并在握手后读取当前项目能力与上下文。`
+      (agentMeta
+        ? `连接寸链（${agentMeta.label}）：请将 MCP 服务 "${serverName}"（${info.bridgeCommand}，安装位置：${info.installPath}）写入 ${agentMeta.defaultConfigPath}，并在握手后读取当前项目能力与上下文。`
+        : `连接寸链：请使用本机 MCP 桥接程序 ${info.bridgeCommand}（安装位置：${info.installPath}）注册服务 "${serverName}"，并在握手后读取当前项目能力与上下文。`)
 
     return {
       installPath: info.installPath,
       mcpConfigJson,
       connectPrompt,
       fromBackend: true,
+      ...agentMetaFields,
     }
   }
 
   const fallbackCommand = `${DEFAULT_MACOS_INSTALL_PATH}/Contents/Resources/cunlian-mcp-bridge`
+  const fallbackServerName = agentMeta ? 'cunlian-local' : 'cunlian'
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
-        cunlian: {
+        [fallbackServerName]: {
           command: fallbackCommand,
           args: ['--stdio'],
         },
@@ -631,13 +709,16 @@ export function buildLocalAgentConfigSnippet(info: M1LocalAgentInstallInfo | nul
     null,
     2,
   )
-  const connectPrompt = `连接寸链：请使用本机 MCP 桥接程序 ${fallbackCommand}（默认安装位置：${DEFAULT_MACOS_INSTALL_PATH}）注册服务 "cunlian"，握手后读取当前能力。`
+  const connectPrompt = agentMeta
+    ? `连接寸链（${agentMeta.label}）：请将本机 MCP 桥接程序 ${fallbackCommand}（默认安装位置：${DEFAULT_MACOS_INSTALL_PATH}）注册为服务 "${fallbackServerName}" 并写入 ${agentMeta.defaultConfigPath}，握手后读取当前能力。`
+    : `连接寸链：请使用本机 MCP 桥接程序 ${fallbackCommand}（默认安装位置：${DEFAULT_MACOS_INSTALL_PATH}）注册服务 "${fallbackServerName}"，握手后读取当前能力。`
 
   return {
     installPath: DEFAULT_MACOS_INSTALL_PATH,
     mcpConfigJson,
     connectPrompt,
     fromBackend: false,
+    ...agentMetaFields,
   }
 }
 
