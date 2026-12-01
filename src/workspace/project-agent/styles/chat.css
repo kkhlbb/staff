@@ -1,0 +1,411 @@
+/* ============================================================================
+   @layer components — Chat thread, composer, tool steps, diff approval & AI draft cards
+   ============================================================================ */
+
+.pa-chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.pa-chat-bubble {
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+.pa-chat-user {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.pa-chat-assistant {
+  background: var(--bg-subtle);
+}
+
+.pa-agent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pa-agent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.pa-agent-item-muted {
+  opacity: 0.78;
+  background: transparent;
+}
+
+.pa-agent-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pa-agent-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pa-agent-item-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.pa-chat-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pa-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pa-starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pa-starter-chip {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-hairline);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.pa-starter-chip:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.pa-starter-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pa-composer {
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  padding: 8px 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pa-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--bg-surface);
+}
+
+.pa-composer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pa-composer-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-hairline);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.pa-composer-tag-obj {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.pa-composer-input {
+  width: 100%;
+  min-height: 54px;
+  max-height: 140px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--pa-font-sans);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.pa-attach-popover {
+  top: auto;
+  bottom: calc(100% + 8px);
+  right: auto;
+  left: 0;
+  min-width: 260px;
+  padding: 10px;
+  gap: 8px;
+}
+
+.pa-ai-mate-drafts-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pa-chat-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.pa-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pa-chat-bubble {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.pa-chat-user {
+  padding-left: 11px;
+  border-left: 2px solid var(--line-2);
+  background: transparent;
+  color: var(--text);
+}
+
+.pa-chat-assistant {
+  background: transparent;
+  color: var(--text);
+}
+
+.pa-tool-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pa-tool-step {
+  font-size: 12px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.pa-tool-step summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+}
+
+.pa-tool-step summary::-webkit-details-marker {
+  display: none;
+}
+
+.pa-tool-step summary:hover {
+  color: var(--text);
+}
+
+.pa-tool-step[open] .pa-t-dot {
+  background: var(--ok);
+}
+
+.pa-tool-detail {
+  margin: 5px 0 2px 13px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  font-family: var(--pa-font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.55;
+}
+
+.pa-approval {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.pa-approval-head {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.pa-approval-diff {
+  padding: 8px 12px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  list-style: none;
+  margin: 0;
+}
+
+.pa-d-add {
+  color: var(--ok);
+}
+
+.pa-approval-foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pa-ap-allow {
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pa-ap-allow:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.pa-ap-allow:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pa-composer {
+  flex-shrink: 0;
+  padding: 10px 16px 14px;
+  background: var(--panel);
+  border-top: none;
+}
+
+.pa-composer-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 7px 10px;
+  transition: border-color 0.12s;
+}
+
+.pa-composer-box:focus-within {
+  border-color: var(--accent);
+}
+
+.pa-composer-caret {
+  font-family: var(--pa-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  user-select: none;
+}
+
+.pa-composer-box .pa-composer-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  resize: none;
+  min-height: 22px;
+  padding: 0;
+}
+
+.pa-composer-attach-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+
+.pa-composer-attach-btn:hover {
+  color: var(--text);
+}
+
+.pa-send-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-family: var(--pa-font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 5px;
+}
+
+.pa-send-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.pa-send-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

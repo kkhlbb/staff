@@ -1,0 +1,268 @@
+/* ============================================================================
+   @layer components — Top bar, project title/switcher, window drag & native titlebar safe areas
+   ============================================================================ */
+
+.pa-workbench-topbar {
+  min-height: 48px;
+  padding: 6px 14px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 30;
+}
+
+.pa-topbar-left,
+.pa-topbar-center,
+.pa-topbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa-conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pass);
+  flex-shrink: 0;
+}
+
+.pa-conn-dot-offline {
+  background: var(--fail);
+}
+
+.pa-conn-dot-idle {
+  background: var(--text-muted);
+}
+
+.pa-workbench-topbar {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.pa-topbar-left {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+
+.pa-topbar-center {
+  justify-content: center;
+}
+
+.pa-topbar-right {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.pa-conn-popover {
+  min-width: 290px;
+  padding: 12px;
+  gap: 10px;
+}
+
+.pa-workbench-topbar {
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  position: relative;
+  overflow: visible;
+  z-index: 60;
+  -webkit-app-region: drag;
+}
+
+.pa-topbar-left {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+  gap: 6px;
+  min-width: 0;
+  overflow: visible;
+}
+
+.pa-proj-trigger {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pa-proj-trigger:hover {
+  background: var(--cap-hover);
+}
+
+.pa-proj-trigger .pa-project-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.pa-proj-caret {
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.pa-proj-rev {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.pa-topbar-center {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.pa-tb-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+}
+
+.pa-tb-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0 2px;
+  border-bottom: 1.5px solid transparent;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pa-tb-tab:hover:not(:disabled) {
+  color: var(--text-2);
+}
+
+.pa-tb-tab.pa-btn-active {
+  color: var(--text);
+  border-bottom-color: var(--text);
+  background: transparent;
+}
+
+.pa-tb-tab:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pa-topbar-right {
+  display: flex;
+  align-items: stretch;
+  overflow: visible;
+}
+
+.pa-tb-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  margin: 4px 0;
+}
+
+.pa-tb-tools-divided {
+  border-right: 1px solid var(--line);
+}
+
+.pa-tb-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pa-tb-icon-btn:hover {
+  background: var(--cap-hover);
+  color: var(--text);
+}
+
+.pa-tb-icon-btn-accent {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.pa-tb-icon-btn-accent:hover {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.pa-titlebar-right-inset {
+  flex-shrink: 0;
+  height: 36px;
+}
+
+.pa-thin-slider {
+  width: 62px;
+  accent-color: var(--text-2);
+  cursor: pointer;
+  height: 2px;
+}
+
+.pa-tb-bar-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-tb-bar-btn:hover {
+  background: var(--cap-hover);
+  border-color: var(--line-2);
+}
+
+.pa-tb-export-btn {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.pa-tb-export-btn:hover {
+  opacity: 0.92;
+  background: var(--accent);
+  color: #ffffff;
+}

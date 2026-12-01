@@ -269,7 +269,10 @@ describe('UI110-FE-01: v1.1.0 应用级 UI 焕新（v4 原型像素级对齐专�
   })
 
   it('6. 回归：项目菜单不被顶栏裁切或被画布遮挡（overflow: visible & 层级高于主工作区），且浅色主题完整覆盖 .pa-panel / 画布 / 底栏 / 侧栏', () => {
-    const css = readFileSync(path.resolve(__dirname, 'ProjectAgentPanel.css'), 'utf8')
+    const entryCss = readFileSync(path.resolve(__dirname, 'ProjectAgentPanel.css'), 'utf8')
+    const css = entryCss.replace(/@import\s+['"]([^'"]+)['"][^;]*;/g, (_, relPath: string) =>
+      readFileSync(path.resolve(__dirname, relPath), 'utf8'),
+    )
 
     // P1: .pa-topbar-left 不得设置 overflow: hidden（否则会裁切 36px 顶栏下方弹出的 .pa-proj-menu）
     const topbarLeftBlocks = [...css.matchAll(/\.pa-topbar-left\s*\{([^}]*)\}/g)].map((m) => m[1])

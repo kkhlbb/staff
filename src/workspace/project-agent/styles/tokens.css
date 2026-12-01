@@ -1,0 +1,171 @@
+/* ============================================================================
+   @layer tokens — Theme tokens: Warm Charcoal (dark default) & Warm Parchment (light)
+   ============================================================================ */
+
+:root,
+.pa-workbench,
+.pa-workbench[data-theme="dark"] {
+  /* Core v4 Warm Charcoal Tokens (Dark Default) */
+  --bg: #161615;
+  --panel: #1B1B19;
+  --elev: #232320;
+  --canvas: #141413;
+  --line: #282825;
+  --line-2: #363632;
+  --text: #E6E4DE;
+  --text-2: #9D9A92;
+  --text-3: #68655E;
+  --accent: #CC785C;
+  --accent-bg: rgba(204, 120, 92, 0.10);
+  --ok: #78A581;
+  --warn: #CFA15C;
+  --bad: #C9685F;
+  --cap-hover: rgba(255, 255, 255, 0.06);
+
+  /* Semantic Aliases mapped 1:1 to Warm Charcoal */
+  --bg-app: var(--bg);
+  --bg-canvas: var(--canvas);
+  --bg-surface: var(--panel);
+  --bg-subtle: var(--bg);
+  --bg-hover: var(--elev);
+  --bg-elevated: var(--elev);
+  --border-hairline: var(--line);
+  --border-strong: var(--line-2);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-2);
+  --text-muted: var(--text-3);
+  --accent-hover: #D6866B;
+  --accent-soft: var(--accent-bg);
+  --accent-border: rgba(204, 120, 92, 0.36);
+
+  /* 工程检查状态色板（暖中性克制映射） */
+  --pass: var(--ok);
+  --pass-bg: rgba(120, 165, 129, 0.12);
+  --pass-border: rgba(120, 165, 129, 0.32);
+
+  --fail: var(--bad);
+  --fail-bg: rgba(201, 104, 95, 0.12);
+  --fail-border: rgba(201, 104, 95, 0.34);
+
+  --warn-bg: rgba(207, 161, 92, 0.12);
+  --warn-border: rgba(207, 161, 92, 0.32);
+
+  --uncovered: var(--text-2);
+  --uncovered-bg: rgba(157, 154, 146, 0.10);
+  --uncovered-border: var(--line-2);
+
+  --execfail: var(--bad);
+  --execfail-bg: rgba(201, 104, 95, 0.14);
+  --execfail-border: rgba(201, 104, 95, 0.36);
+
+  --checking: var(--accent);
+  --checking-bg: var(--accent-bg);
+  --checking-border: var(--accent-border);
+
+  --shadow-sm: none;
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.36);
+
+  /* 3D / 2D 精密画布色板 */
+  --canvas-grid: rgba(230, 228, 222, 0.04);
+  --cad-paper: #1B1B19;
+  --cad-ink: #E6E4DE;
+  --cad-dim: #CC785C;
+  --cad-center: #C9685F;
+  --cad-hidden: #9D9A92;
+  --cad-frame: #363632;
+  --cad-mesh-fill: #4A4945;
+  --cad-mesh-stroke: #9D9A92;
+  --cad-mesh-highlight-fill: rgba(207, 161, 92, 0.28);
+  --cad-mesh-highlight-stroke: #CFA15C;
+  --cad-mesh-selected-fill: rgba(204, 120, 92, 0.32);
+  --cad-mesh-selected-stroke: #CC785C;
+  --code-bg: #161615;
+  --code-text: #E6E4DE;
+
+  --pa-font-sans: "Segoe UI Variable Text", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+  --pa-font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace;
+
+  color-scheme: dark;
+}
+
+.pa-workbench[data-theme="light"],
+.pa-workbench.pa-workbench--light {
+  /* Core v4 Warm Parchment Tokens (Light) */
+  --bg: #F6F4EF;
+  --panel: #FAF9F6;
+  --elev: #EFEDE6;
+  --canvas: #F2F0EA;
+  --line: #E4E1D8;
+  --line-2: #CFCBC0;
+  --text: #1F1E1B;
+  --text-2: #625F57;
+  --text-3: #969287;
+  --accent: #B85D3E;
+  --accent-bg: rgba(184, 93, 62, 0.08);
+  --ok: #33754A;
+  --warn: #9B6C1F;
+  --bad: #B5453C;
+  --cap-hover: rgba(0, 0, 0, 0.055);
+
+  /* Semantic Aliases mapped 1:1 to Warm Parchment */
+  --bg-app: var(--bg);
+  --bg-canvas: var(--canvas);
+  --bg-surface: var(--panel);
+  --bg-subtle: var(--bg);
+  --bg-hover: var(--elev);
+  --bg-elevated: var(--elev);
+  --border-hairline: var(--line);
+  --border-strong: var(--line-2);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-2);
+  --text-muted: var(--text-3);
+  --accent-hover: #A24F32;
+  --accent-soft: var(--accent-bg);
+  --accent-border: rgba(184, 93, 62, 0.30);
+
+  --pass: var(--ok);
+  --pass-bg: rgba(51, 117, 74, 0.09);
+  --pass-border: rgba(51, 117, 74, 0.28);
+
+  --fail: var(--bad);
+  --fail-bg: rgba(181, 69, 60, 0.09);
+  --fail-border: rgba(181, 69, 60, 0.28);
+
+  --warn-bg: rgba(155, 108, 31, 0.09);
+  --warn-border: rgba(155, 108, 31, 0.28);
+
+  --uncovered: var(--text-2);
+  --uncovered-bg: var(--elev);
+  --uncovered-border: var(--line-2);
+
+  --execfail: var(--bad);
+  --execfail-bg: rgba(181, 69, 60, 0.10);
+  --execfail-border: rgba(181, 69, 60, 0.30);
+
+  --checking: var(--accent);
+  --checking-bg: var(--accent-bg);
+  --checking-border: var(--accent-border);
+
+  --shadow-sm: none;
+  --shadow-md: 0 8px 20px rgba(31, 30, 27, 0.10);
+  --shadow-lg: 0 12px 28px rgba(31, 30, 27, 0.14);
+
+  --canvas-grid: rgba(31, 30, 27, 0.045);
+  --cad-paper: #FAF9F6;
+  --cad-ink: #1F1E1B;
+  --cad-dim: #B85D3E;
+  --cad-center: #B5453C;
+  --cad-hidden: #625F57;
+  --cad-frame: #CFCBC0;
+  --cad-mesh-fill: #C4C0B6;
+  --cad-mesh-stroke: #625F57;
+  --cad-mesh-highlight-fill: rgba(155, 108, 31, 0.22);
+  --cad-mesh-highlight-stroke: #9B6C1F;
+  --cad-mesh-selected-fill: rgba(184, 93, 62, 0.26);
+  --cad-mesh-selected-stroke: #B85D3E;
+  --code-bg: #EFEDE6;
+  --code-text: #1F1E1B;
+
+  color-scheme: light;
+}

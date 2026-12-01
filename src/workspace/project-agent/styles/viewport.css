@@ -1,0 +1,363 @@
+/* ============================================================================
+   @layer components — 3D viewport chrome, bottom control bar, selection strip & context pill
+   ============================================================================ */
+
+.pa-viewport-card {
+  border: none;
+  border-radius: 0;
+  padding: 12px 14px;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pa-three-stage {
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(var(--canvas-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  overflow: hidden;
+  min-height: 260px;
+  display: flex;
+  align-items: stretch;
+  box-shadow: var(--shadow-sm);
+}
+
+.pa-three-canvas,
+.pa-three-fallback-svg {
+  width: 100%;
+  height: 280px;
+  display: block;
+  cursor: grab;
+  user-select: none;
+}
+
+.pa-three-canvas:active,
+.pa-three-fallback-svg:active {
+  cursor: grabbing;
+}
+
+.pa-three-tri {
+  fill: var(--cad-mesh-fill);
+  fill-opacity: 0.78;
+  stroke: var(--cad-mesh-stroke);
+  stroke-width: 0.9;
+  cursor: pointer;
+  transition: fill 0.14s ease, stroke 0.14s ease;
+}
+
+.pa-three-tri:hover {
+  stroke: var(--accent);
+}
+
+.pa-three-tri-highlighted {
+  fill: var(--cad-mesh-highlight-fill);
+  stroke: var(--cad-mesh-highlight-stroke);
+  stroke-width: 1.4;
+}
+
+.pa-three-tri-selected {
+  fill: var(--cad-mesh-selected-fill);
+  stroke: var(--cad-mesh-selected-stroke);
+  stroke-width: 1.7;
+}
+
+.pa-canvas-chip {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.pa-canvas-chip:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-hover);
+}
+
+.pa-canvas-chip-highlighted {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.pa-canvas-chip-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pa-canvas-stage-wrap .pa-viewport-clean {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+}
+
+.pa-canvas-overlay-tl {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.pa-canvas-overlay-tl > * {
+  pointer-events: auto;
+}
+
+.pa-viewport-clean {
+  position: relative;
+  padding: 46px 14px 36px;
+  flex: 1;
+  min-height: 360px;
+  justify-content: center;
+}
+
+.pa-viewport-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.pa-viewport-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+.pa-context-ref {
+  font-size: 11px;
+}
+
+.pa-three-edge {
+  stroke: #38bdf8;
+  cursor: pointer;
+}
+
+.pa-three-edge-highlighted {
+  stroke: #f59e0b;
+}
+
+.pa-three-edge-selected {
+  stroke: var(--accent);
+}
+
+.pa-context-pill-assembly {
+  flex-wrap: wrap;
+  border-radius: 14px;
+  max-width: 100%;
+}
+
+.pa-context-labels {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.pa-viewport-card.pa-viewport-clean {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  background: var(--canvas);
+  box-shadow: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pa-canvas-overlay-tl {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pa-sel-bar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.pa-sel-bar {
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  gap: 10px;
+}
+
+.pa-sel-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.pa-sel-count {
+  color: var(--text-3);
+}
+
+.pa-sel-prefix {
+  color: var(--text-3);
+}
+
+.pa-sel-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.pa-sel-bar-toast-row {
+  padding: 3px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.pa-vp-bar {
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-3);
+  gap: 10px;
+}
+
+.pa-vp-grp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.pa-vp-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-vp-slider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+
+.pa-vp-opt {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 1px 2px;
+}
+
+.pa-vp-opt:hover {
+  color: var(--text-2);
+}
+
+.pa-vp-opt-active {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.pa-viewport-card.pa-viewport-clean {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.pa-viewport-card.pa-viewport-clean .pa-viewport-body {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+}
+
+.pa-three-stage,
+.pa-three-canvas,
+.pa-three-fallback-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pa-canvas-overlay-tr {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-popout-compare-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.pa-popout-compare-btn:hover,
+.pa-popout-compare-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}

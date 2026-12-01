@@ -1,0 +1,180 @@
+/* ============================================================================
+   @layer components — 2D vector drawing viewport & SVG CAD styles
+   ============================================================================ */
+
+.pa-drawing-svg-stage {
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--cad-paper);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.pa-drawing-svg {
+  width: 100%;
+  height: 280px;
+  display: block;
+  cursor: grab;
+  user-select: none;
+  background: var(--cad-paper);
+}
+
+.pa-drawing-svg:active {
+  cursor: grabbing;
+}
+
+.pa-svg-frame {
+  stroke: var(--cad-frame);
+  stroke-width: 0.55;
+  fill: none;
+  opacity: 0.35;
+}
+
+.pa-svg-header-text {
+  font-size: 5px;
+  font-weight: 600;
+  fill: var(--cad-ink);
+}
+
+.pa-svg-fallback-text {
+  font-size: 4.5px;
+  font-weight: 600;
+  fill: var(--warn);
+}
+
+.pa-svg-view-title {
+  font-size: 4.5px;
+  font-weight: 600;
+  fill: var(--text-secondary);
+}
+
+.pa-svg-meta-text {
+  font-size: 10px;
+  fill: var(--text-secondary);
+}
+
+.pa-svg-outline {
+  stroke: var(--cad-ink);
+  stroke-width: 0.95;
+  fill: none;
+}
+
+.pa-svg-circle {
+  stroke: var(--cad-ink);
+  stroke-width: 0.95;
+  fill: none;
+}
+
+.pa-svg-hidden {
+  stroke: var(--cad-hidden);
+  stroke-width: 0.7;
+  fill: none;
+}
+
+.pa-svg-annotation {
+  cursor: pointer;
+}
+
+.pa-svg-annotation:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pa-svg-dim-witness {
+  stroke: var(--cad-hidden);
+  stroke-width: 0.45;
+}
+
+.pa-svg-dim-line {
+  stroke: var(--cad-dim);
+  stroke-width: 0.65;
+}
+
+.pa-svg-dim-text {
+  font-size: 4.4px;
+  fill: var(--cad-ink);
+  font-family: var(--pa-font-mono);
+}
+
+.pa-svg-annotation-highlighted .pa-svg-dim-line,
+.pa-svg-annotation-highlighted .pa-svg-dim-witness {
+  stroke: var(--warn);
+  stroke-width: 1.15;
+}
+
+.pa-svg-annotation-highlighted .pa-svg-dim-text {
+  fill: var(--warn);
+  font-weight: 700;
+}
+
+.pa-svg-annotation-selected .pa-svg-dim-line,
+.pa-svg-annotation-selected .pa-svg-dim-witness {
+  stroke: var(--accent);
+  stroke-width: 1.3;
+}
+
+.pa-svg-annotation-selected .pa-svg-dim-text {
+  fill: var(--accent);
+  font-weight: 700;
+}
+
+.pa-drawing-pane {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.pa-drawing-pane {
+  border-left: none;
+}
+
+.pa-drawing-svg-stage {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.pa-drawing-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pa-svg-dim-bg {
+  fill: var(--panel);
+  fill-opacity: 0.94;
+  stroke: var(--line);
+  stroke-width: 0.45;
+}
+
+.pa-svg-annotation-selected .pa-svg-dim-bg,
+.pa-svg-annotation-highlighted .pa-svg-dim-bg {
+  stroke: var(--accent);
+  stroke-width: 0.8;
+}
+
+.pa-svg-legend-box {
+  fill: var(--panel);
+  fill-opacity: 0.94;
+  stroke: var(--line-2);
+  stroke-width: 0.6;
+}
+
+.pa-svg-legend-title {
+  font-size: 3.4px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.pa-svg-legend-meta {
+  font-size: 2.9px;
+  fill: var(--text-3);
+  font-family: var(--pa-font-mono);
+}
