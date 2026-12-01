@@ -65,15 +65,15 @@ describe('UI110-FE-01: v1.1.0 应用级 UI 焕新（v4 原型像素级对齐专�
     expect(setTitleBarTheme).toHaveBeenCalledWith('light')
     expect(screen.getByRole('main')).toHaveAttribute('data-theme', 'light')
 
-    // 打开左侧一体化项目菜单，验证收编项完整可见
+    // 打开左侧一体化项目菜单，验证精简收编项完整可见且已移除旧工作台与只读视图
     await user.click(screen.getByTestId('more-menu-btn'))
     const menu = screen.getByTestId('project-dropdown-menu')
     expect(within(menu).getByTestId('menu-import-step')).toHaveTextContent('导入 STEP 装配…')
-    expect(within(menu).getByTestId('menu-new-block')).toHaveTextContent('新建轻量 3D 积木')
+    expect(within(menu).getByTestId('menu-new-block')).toHaveTextContent('新建 .cunlian 项目')
     expect(within(menu).getByTestId('menu-open-project')).toHaveTextContent('打开 .cunlian 项目…')
     expect(within(menu).getByTestId('menu-ai-config')).toHaveTextContent('AI 连接与模型配置…')
-    expect(within(menu).getByRole('menuitem', { name: '只读授权视图' })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: '返回旧工作台' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '只读授权视图' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '返回旧工作台' })).not.toBeInTheDocument()
     unmount()
 
     // macOS 平台左侧 72px 交通灯安全区
@@ -259,9 +259,7 @@ describe('UI110-FE-01: v1.1.0 应用级 UI 焕新（v4 原型像素级对齐专�
     expect(screen.getByTestId('simulation-readout-drawer')).toBeInTheDocument()
     expect(screen.getByTestId('simulation-histogram-svg')).toBeInTheDocument()
 
-    // 切换到内置对话检查左竖线用户消息与 <details> 可折叠工具步骤条
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换到内置模型对话/ }))
+    // 已连接 model-api 时默认进入内置对话，检查左竖线用户消息与 <details> 可折叠工具步骤条
     const toolStep = screen.getByTestId('tool-step-a1-0')
     expect(toolStep.tagName).toBe('DETAILS')
     expect(screen.getByLabelText('内置对话输入框')).toBeInTheDocument()

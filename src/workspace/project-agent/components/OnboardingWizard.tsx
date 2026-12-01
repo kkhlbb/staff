@@ -138,6 +138,8 @@ export interface OnboardingWizardProps {
   readonly onboardingChoice: OnboardingChoice
   readonly onSelectChoice: (choice: OnboardingChoice) => void
   readonly onClose: () => void
+  readonly canDismissOnboarding?: boolean
+  readonly hasSelectedProject?: boolean
 
   // Active project summary & Step 1 project-first actions
   readonly projectId: string
@@ -181,6 +183,10 @@ export interface OnboardingWizardProps {
   readonly takeoverPending: boolean
   readonly localAgentCopyFeedback: string | null
   readonly localAgentNotice: string | null
+  readonly readonlyAuthNotice?: string | null
+  readonly readonlyAuthError?: string | null
+  readonly takeoverNotice?: string | null
+  readonly takeoverError?: string | null
   readonly onDetectLocalAgents: () => void
   readonly onRegisterLocalAgent: (agent: M1DetectedLocalAgent) => void
   readonly onCopyLocalAgent: (text: string, label: string) => void
@@ -238,6 +244,8 @@ export function OnboardingWizard({
   onboardingChoice,
   onSelectChoice,
   onClose,
+  canDismissOnboarding = false,
+  hasSelectedProject = false,
   projectId,
   projectName,
   baseRevision,
@@ -268,6 +276,10 @@ export function OnboardingWizard({
   takeoverPending,
   localAgentCopyFeedback,
   localAgentNotice,
+  readonlyAuthNotice = null,
+  readonlyAuthError = null,
+  takeoverNotice = null,
+  takeoverError = null,
   onDetectLocalAgents,
   onRegisterLocalAgent,
   onCopyLocalAgent,
@@ -308,6 +320,7 @@ export function OnboardingWizard({
   onToggleFeature3dAssemblyM1,
 }: OnboardingWizardProps) {
   useEffect(() => {
+    if (!canDismissOnboarding) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose()
@@ -317,7 +330,7 @@ export function OnboardingWizard({
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [onClose])
+  }, [canDismissOnboarding, onClose])
 
   const effectiveConnectChoice = onboardingChoice === 'model-api' ? 'model-api' : 'local-agent'
 
@@ -326,7 +339,7 @@ export function OnboardingWizard({
       className="pa-onboarding-shell pa-onboarding-focused"
       data-testid="onboarding-wizard-backdrop"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (canDismissOnboarding && event.target === event.currentTarget) {
           onClose()
         }
       }}
@@ -341,20 +354,22 @@ export function OnboardingWizard({
             </h2>
             <p className="pa-muted">
               {onboardingStep === 'project'
-                ? '先确定您的 .cunlian 项目、导入 STEP 装配体或内置示例，再按需连接 AI。'
+                ? '先新建或打开 .cunlian 项目、导入 STEP 装配体，或从下方选择内置示例模板。'
                 : '项目已就绪。您可接入本地 Agent、配置模型 API，或暂不连接直接进入工作台。'}
             </p>
           </div>
-          <button
-            type="button"
-            data-testid="close-onboarding-wizard-btn"
-            className="pa-icon-btn"
-            aria-label="收起向导"
-            title="关闭并返回工作台"
-            onClick={onClose}
-          >
-            ×
-          </button>
+          {canDismissOnboarding ? (
+            <button
+              type="button"
+              data-testid="close-onboarding-wizard-btn"
+              className="pa-icon-btn"
+              aria-label="收起向导"
+              title="关闭并返回工作台"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          ) : null}
         </div>
 
         {/* 2-Step Quiet Progress Indicator */}
@@ -377,7 +392,13 @@ export function OnboardingWizard({
             data-testid="onboarding-stepper-connect"
             className={`pa-onboarding-step-pill ${onboardingStep === 'connect' ? 'pa-onboarding-step-pill-active' : ''}`}
             aria-current={onboardingStep === 'connect' ? 'step' : undefined}
-            onClick={() => onChangeStep('connect')}
+            disabled={!hasSelectedProject}
+            title={!hasSelectedProject ? '请先在第 1 步选择或新建项目' : undefined}
+            onClick={() => {
+              if (hasSelectedProject) {
+                onChangeStep('connect')
+              }
+            }}
           >
             <span className="pa-onboarding-step-num pa-mono">02</span>
             <span>连接 Agent 或模型 API</span>
@@ -386,8 +407,8 @@ export function OnboardingWizard({
 
         {onboardingStep === 'project' ? (
           <div className="pa-onboarding-step-body" data-testid="onboarding-step-project">
-            {/* Step 1 Primary Project Actions */}
-            <div className="pa-onboarding-options-two" role="group" aria-label="项目入口选项">
+            {/* Step 1 Primary Project Actions (3 actions only) */}
+            <div className="pa-onboarding-options-three" role="group" aria-label="项目入口选项">
               <button
                 type="button"
                 data-testid="onboarding-new-project-btn"
@@ -401,7 +422,7 @@ export function OnboardingWizard({
                   </strong>
                 </div>
                 <span className="pa-muted">
-                  创建并保存新的 <span className="pa-mono">.cunlian</span> 装配项目，支持空白装配体、STEP 导入或尺寸链起点。
+                  创建新的 <span className="pa-mono">.cunlian</span> 装配项目。
                 </span>
               </button>
 
@@ -414,11 +435,11 @@ export function OnboardingWizard({
               >
                 <div className="pa-row">
                   <strong>
-                    {projectActionPending === 'open' ? '正在打开项目…' : '↗ 打开已有 .cunlian 项目'}
+                    {projectActionPending === 'open' ? '正在打开项目…' : '↗ 打开 .cunlian 项目'}
                   </strong>
                 </div>
                 <span className="pa-muted">
-                  从本机选择已有 <span className="pa-mono">.cunlian</span> 文件，自动恢复 3D 模型、公差与修订历史。
+                  从本机打开已有 <span className="pa-mono">.cunlian</span> 文件。
                 </span>
               </button>
 
@@ -431,27 +452,11 @@ export function OnboardingWizard({
               >
                 <div className="pa-row">
                   <strong>
-                    {projectActionPending === 'import' ? '正在导入模型…' : '⤓ 导入 STEP 装配体'}
+                    {projectActionPending === 'import' ? '正在导入模型…' : '⤓ 导入 STEP'}
                   </strong>
                 </div>
                 <span className="pa-muted">
-                  导入 <span className="pa-mono">.step / .stp / .stl</span> 零件或装配体，快速创建项目并生成 3D 预览。
-                </span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="onboarding-continue-current-project-btn"
-                className="pa-option-card"
-                disabled={projectActionPending !== null}
-                onClick={() => onChangeStep('connect')}
-              >
-                <div className="pa-row">
-                  <strong>→ 使用当前项目，前往第 2 步</strong>
-                  <span className="pa-mono pa-muted">{projectName}</span>
-                </div>
-                <span className="pa-muted">
-                  保留当前活动项目（<span className="pa-mono">{projectId}</span>），直接配置本地 Agent 或模型 API。
+                  导入 <span className="pa-mono">.step / .stp / .stl</span> 模型并创建项目。
                 </span>
               </button>
             </div>
@@ -515,55 +520,35 @@ export function OnboardingWizard({
               </section>
             ) : null}
 
-            {/* Built-in Templates & Local Projects */}
+            {/* Built-in Templates (Compact single-click list) */}
             <section className="pa-card pa-onboarding-step-card" aria-label="本地项目与示例">
               <div className="pa-header">
-                <h3 className="pa-title">内置示例模板快速体验</h3>
-                <button
-                  type="button"
-                  className="pa-btn pa-btn-sm"
-                  onClick={onSkipDirectlyToWorkbench}
-                >
-                  直接进入当前工作台
-                </button>
+                <h3 className="pa-title">内置示例模板</h3>
+                <span className="pa-muted pa-mono">{localProjects.length} 项</span>
               </div>
               {localProjects.length === 0 ? (
                 <p className="pa-muted">暂无本地项目与示例</p>
               ) : (
-                <ul className="pa-list">
+                <ul className="pa-list" aria-label="内置示例模板列表">
                   {localProjects.map((item) => (
-                    <li key={item.projectId} className="pa-check">
-                      <div>
-                        <div className="pa-row">
+                    <li key={item.projectId}>
+                      <button
+                        type="button"
+                        data-testid={`onboarding-template-item-${item.projectId}`}
+                        className="pa-pm-item"
+                        aria-label={`打开模板 ${item.projectName}`}
+                        onClick={() => onSelectTemplate(item)}
+                      >
+                        <span className="pa-row">
                           <strong>{item.projectName}</strong>
-                          <span className="pa-mono pa-muted">{item.projectId}</span>
                           {item.isSample ? (
                             <span className="pa-pill pa-tone-action">示例</span>
                           ) : null}
-                          <span className="pa-muted pa-mono">
-                            正式版 {item.baseRevision ?? '无'} · 草稿 {item.draftRevision ?? '无'}
-                          </span>
-                        </div>
-                        {item.summary ? <p className="pa-muted">{item.summary}</p> : null}
-                      </div>
-                      <div className="pa-controls">
-                        <button
-                          type="button"
-                          className="pa-btn pa-btn-primary pa-btn-sm"
-                          aria-label={`选择模板 ${item.projectName}`}
-                          onClick={() => onSelectTemplate(item)}
-                        >
-                          选择并继续
-                        </button>
-                        <button
-                          type="button"
-                          className="pa-btn pa-btn-sm"
-                          aria-label={`打开项目 ${item.projectName}`}
-                          onClick={() => onOpenLocalProject(item)}
-                        >
-                          打开项目
-                        </button>
-                      </div>
+                        </span>
+                        <span className="pa-pm-k pa-mono">
+                          {item.summary ?? item.projectId}
+                        </span>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -866,6 +851,26 @@ export function OnboardingWizard({
                 {localAgentNotice}
               </div>
             ) : null}
+            {readonlyAuthNotice ? (
+              <div className="pa-pass-box" role="status">
+                <span>{readonlyAuthNotice}</span>
+              </div>
+            ) : null}
+            {readonlyAuthError ? (
+              <div className="pa-danger-box" role="alert">
+                <span>{readonlyAuthError}</span>
+              </div>
+            ) : null}
+            {takeoverNotice ? (
+              <div className="pa-pass-box" role="status">
+                <span>{takeoverNotice}</span>
+              </div>
+            ) : null}
+            {takeoverError ? (
+              <div className="pa-danger-box" role="alert">
+                <span>{takeoverError}</span>
+              </div>
+            ) : null}
 
             <div className="pa-onboarding-cta-row">
               <button
@@ -1121,21 +1126,19 @@ export function OnboardingWizard({
         {onToggleFeature3dAssemblyM1 ? (
           <section
             className="pa-disclosure-box"
-            aria-label="三维装配与 GD&T/柔性公差功能开关"
+            aria-label="三维装配与 GD&T / 柔性公差分析功能开关"
             data-testid="onboarding-feature-3d-section"
           >
             <label className="pa-row" style={{ cursor: 'pointer', alignItems: 'center' }}>
               <input
                 type="checkbox"
                 data-testid="onboarding-feature-3d-toggle"
-                aria-label="启用三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）"
+                aria-label="启用三维装配与 GD&T / 柔性公差分析"
                 checked={feature3dAssemblyM1}
                 disabled={feature3dPending}
                 onChange={(event) => onToggleFeature3dAssemblyM1(event.target.checked)}
               />
-              <strong>
-                三维装配与 GD&amp;T/柔性公差全链路（<span className="pa-mono">FEATURE_3D_ASSEMBLY_M1</span>）
-              </strong>
+              <strong>三维装配与 GD&amp;T / 柔性公差分析</strong>
             </label>
             <p className="pa-muted">
               开启后立即可用 3D 装配、GD&amp;T 基准与公差标注、柔性变形仿真及报告导出，配置会自动持久保存。
@@ -1143,34 +1146,30 @@ export function OnboardingWizard({
           </section>
         ) : null}
 
-        {/* Bottom Skip & Exit Row */}
-        <div className="pa-onboarding-skip-row">
-          {onboardingStep === 'connect' ? (
-            <button
-              type="button"
-              data-testid="onboarding-skip-connect-btn"
-              className="pa-btn pa-btn-sm"
-              onClick={onSkipDirectlyToWorkbench}
-            >
-              暂不连接，直接进入工作台
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="pa-link-subtle"
-              onClick={onSkipDirectlyToWorkbench}
-            >
-              先跳过，直接体验工作台
-            </button>
-          )}
-          <button
-            type="button"
-            className="pa-btn pa-btn-ghost pa-btn-sm"
-            onClick={onClose}
-          >
-            取消 / 退出
-          </button>
-        </div>
+        {/* Bottom Actions: Step 2 enter-workbench or dismiss when opened from active workbench */}
+        {(onboardingStep === 'connect' && hasSelectedProject) || canDismissOnboarding ? (
+          <div className="pa-onboarding-skip-row">
+            {onboardingStep === 'connect' && hasSelectedProject ? (
+              <button
+                type="button"
+                data-testid="onboarding-skip-connect-btn"
+                className="pa-btn pa-btn-sm"
+                onClick={onSkipDirectlyToWorkbench}
+              >
+                暂不连接，进入工作台
+              </button>
+            ) : null}
+            {canDismissOnboarding ? (
+              <button
+                type="button"
+                className="pa-btn pa-btn-ghost pa-btn-sm"
+                onClick={onClose}
+              >
+                取消 / 退出
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </section>
     </div>
   )

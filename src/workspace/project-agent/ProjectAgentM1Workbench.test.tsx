@@ -59,33 +59,32 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} />)
 
-    // 第 1 步：项目优先
+    // 第 1 步：项目优先（3 项主入口 + 紧凑示例列表；未选项目前禁用步骤 02）
     expect(screen.getByTestId('onboarding-step-project')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /新建 \.cunlian 项目/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /打开已有 \.cunlian 项目/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /导入 STEP 装配体/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /打开 \.cunlian 项目/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /导入 STEP/ })).toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-stepper-connect')).toBeDisabled()
     expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
 
-    // 点击“使用当前项目，前往第 2 步”查看第 2 步连接路径
-    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
+    // 选择内置示例模板进入第 2 步连接路径
+    await user.click(screen.getByTestId('onboarding-template-item-sample-spacer-01'))
     expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /连接本地 Agent/ })).toBeInTheDocument()
     expect(screen.getByText('推荐')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /使用模型 API/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '暂不连接，直接进入工作台' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '暂不连接，进入工作台' })).toBeInTheDocument()
 
-    // 返回第 1 步并打开一个内置示例项目直接进入工作台
-    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
-    expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
+    // 点击「暂不连接，进入工作台」进入活动工作台
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
 
     // 向导收起，顶部栏更新项目名与版本
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '隔套兼容示例' })).toBeInTheDocument()
 
-    // 顶部连接胶囊 -> “切换连接”可随时重开向导并直达第 2 步连接页
+    // 顶部连接胶囊 -> “切换 / 配置连接”可随时重开向导并直达第 2 步连接页
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换连接' }))
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
     expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeInTheDocument()
     expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
   })
@@ -340,14 +339,13 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(copied[0]).toBe('安装板 › 右孔 › 圆柱面 [plate/right-hole/cylinder]')
     expect(screen.getAllByText(/已复制到外部会话/).length).toBeGreaterThan(0)
 
-    // 通过「更多 ⋯」菜单切换到内置对话：未通过测试前锁定
+    // 通过顶部项目菜单「AI 连接与模型配置…」前往配置模型 API：未通过测试前「开始建模」锁定
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换到内置模型对话/ }))
-    expect(screen.getByText(/内置对话尚未解锁/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '发送' })).toBeDisabled()
+    await user.click(screen.getByTestId('menu-ai-config'))
+    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
+    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
 
-    // 前往配置并通过真实工具往返
-    await user.click(screen.getByRole('button', { name: '前往配置模型 API' }))
+    // 通过真实工具往返后解锁并进入内置对话
     await user.type(screen.getByLabelText('密钥'), 'sk-valid')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     await screen.findByText('连接与真实工具往返通过')
@@ -551,8 +549,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
-        initialShowOnboarding={true}
-        initialOnboardingStep="connect"
+        initialShowOnboarding={false}
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'model-api',
@@ -566,6 +563,8 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     const disconnectBanner = screen.getByRole('alert', { name: '断线与接管状态' })
     await user.click(within(disconnectBanner).getByRole('button', { name: '重连' }))
     expect(reconnectMock).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByTestId('connection-capsule-btn'))
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
 
@@ -591,6 +590,8 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     })
     expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
     expect(screen.queryByText('连接与真实工具往返通过')).not.toBeInTheDocument()
+    // 回到工作台确认丢弃计数已记录
+    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
     expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()
   })
 
@@ -758,8 +759,10 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     await user.click(screen.getByRole('button', { name: '测试连接' }))
     expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
 
-    // 2. 期间执行“接管当前草稿” -> 立即释放 apiTesting，按钮恢复可点击
-    await user.click(screen.getByRole('button', { name: '接管当前草稿' }))
+    // 2. 期间在本地 Agent 面板执行接管草稿 -> 立即释放 apiTesting，切回模型 API 后按钮恢复可点击
+    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
+    await user.click(screen.getByRole('button', { name: /申请原生写入 \/ 接管草稿/ }))
+    await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     expect(await screen.findByRole('button', { name: '测试连接' })).toBeEnabled()
 
     // 3. 紧接着发起第 2 次新测试（在途挂起），然后让第 1 次旧测试迟到返回 -> 不得误清第 2 次的 apiTesting
@@ -782,9 +785,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
     // 4. 切换到其他本地项目 -> 立即重置 apiTesting，按钮不再卡死
     await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换连接' }))
+    await user.click(screen.getByTestId('onboarding-template-item-sample-spacer-01'))
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     expect(screen.getByRole('button', { name: '测试连接' })).toBeEnabled()
   })
@@ -872,8 +873,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     // 2. 在项目 A 发起重试图纸（在途挂起），随后切到项目 B 再让项目 A 的重试结果迟到返回 -> 不得污染项目 B
     await user.click(screen.getByRole('button', { name: '重试图纸' }))
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/ }))
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
+    await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
 
     await act(async () => {
       retryDeferred.resolve({
@@ -891,8 +891,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
     // 3. 切回项目 A -> strictEpochGuard 仍持久生效，无 epoch 的 M2 事件必须继续 fail-closed 拒绝
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/ }))
-    await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
+    await user.click(screen.getByTestId('menu-template-proj-plate-01'))
 
     await act(async () => {
       pushM2Event?.({
@@ -907,7 +906,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
     // 4. 解锁内置对话并发送消息，后端返回缺失 epoch 的应答（在 strictEpochGuard 下被丢弃）-> chatPending 必须正确释放不卡死
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换连接' }))
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-s2')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
@@ -1117,13 +1116,11 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
     // 2. 切到项目 B -> takeoverPending 立即释放
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/ }))
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
+    await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
 
     // 3. 切回项目 A -> 先完成原生只读授权，再确认按钮可用（未卡死）并发起第二次接管
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/ }))
-    await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
+    await user.click(screen.getByTestId('menu-template-proj-plate-01'))
     await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
     expect(await screen.findByRole('button', { name: '接管当前草稿' })).toBeEnabled()
 

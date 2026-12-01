@@ -16,6 +16,7 @@ export interface UseWorkbenchShellOptions {
   readonly initialShowOnboarding: boolean
   readonly initialOnboardingStep?: OnboardingStep
   readonly initialSidebarSection: M2SidebarSection
+  readonly initialSidebarTab?: SidebarTab
 }
 
 export interface UseWorkbenchShellFocusRecoveryParams {
@@ -38,6 +39,7 @@ export function useWorkbenchShell({
   initialShowOnboarding,
   initialOnboardingStep = 'project',
   initialSidebarSection,
+  initialSidebarTab = 'external',
 }: UseWorkbenchShellOptions) {
   const [theme, setTheme] = useState<WorkbenchTheme>(() => readStoredWorkbenchTheme('dark'))
 
@@ -58,7 +60,7 @@ export function useWorkbenchShell({
   const [onboardingChoice, setOnboardingChoice] = useState<OnboardingChoice>('local-agent')
   const [skippedConnection, setSkippedConnection] = useState(false)
   const [sidebarSection, setSidebarSection] = useState<M2SidebarSection>(initialSidebarSection)
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('external')
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>(initialSidebarTab)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [connectionPopoverOpen, setConnectionPopoverOpen] = useState(false)
   const [attachPopoverOpen, setAttachPopoverOpen] = useState(false)

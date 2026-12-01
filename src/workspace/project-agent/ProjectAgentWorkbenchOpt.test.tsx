@@ -252,8 +252,7 @@ describe('寸链前端 UI 全面优化 5 项专项验收', () => {
     }
   })
 
-  it('3. macOS 顶栏整合「本地浏览」与「导出」入口并保留交通灯安全边距', async () => {
-    const user = userEvent.setup()
+  it('3. macOS 顶栏整合「导出」入口、移除冗余「本地浏览」并保留交通灯安全边距', () => {
     ;(window as MockDesktopWindow).cunlianDesktop = {
       windowChrome: {
         platform: 'darwin',
@@ -270,14 +269,9 @@ describe('寸链前端 UI 全面优化 5 项专项验收', () => {
     expect(topbar).toHaveAttribute('data-platform', 'darwin')
     expect(within(topbar).getByTestId('titlebar-left-inset')).toBeInTheDocument()
 
-    const localBrowseBtn = within(topbar).getByTestId('topbar-local-browse-btn')
+    expect(within(topbar).queryByTestId('topbar-local-browse-btn')).not.toBeInTheDocument()
     const exportBtn = within(topbar).getByTestId('topbar-export-btn')
-    expect(localBrowseBtn).toHaveTextContent('本地浏览')
     expect(exportBtn).toHaveTextContent('导出')
-
-    // 点击顶栏「本地浏览」进入本地项目选择界面
-    await user.click(localBrowseBtn)
-    expect(screen.queryByLabelText('中央画布')).not.toBeInTheDocument()
   })
 
   it('4. 右侧移除「历史」并收进极简「导出历史版本」弹窗（Date Picker + 右侧版本号滚动区 + 导出内嵌 Dropdown Menu）', async () => {

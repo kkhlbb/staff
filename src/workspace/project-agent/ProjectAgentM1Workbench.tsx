@@ -46,7 +46,7 @@ import {
   type DesktopProjectOpenForAuthResult,
   type OnboardingStep,
 } from './hooks/useWorkbenchSession'
-import { WorkbenchTopBar } from './components/WorkbenchTopBar'
+import { StartupTopBar, WorkbenchTopBar } from './components/WorkbenchTopBar'
 import { WorkbenchStatusBanners } from './components/WorkbenchStatusBanners'
 import {
   OnboardingWizard,
@@ -107,6 +107,7 @@ export interface ProjectAgentM1WorkbenchProps {
   readonly initialMessages?: readonly WorkbenchChatMessage[]
   readonly initialShowOnboarding?: boolean
   readonly initialOnboardingStep?: OnboardingStep
+  readonly initialHasActiveProject?: boolean
   readonly initialPreviewSnapshot?: Partial<M2PreviewSnapshot>
   readonly initialViewMode?: M2ViewMode
   readonly initialSidebarSection?: WorkbenchSidebarSection
@@ -158,6 +159,7 @@ export function ProjectAgentM1Workbench({
   initialMessages = [],
   initialShowOnboarding = true,
   initialOnboardingStep = 'project',
+  initialHasActiveProject,
   initialPreviewSnapshot,
   initialViewMode,
   initialSidebarSection = 'conversation',
@@ -190,6 +192,15 @@ export function ProjectAgentM1Workbench({
   >(null)
   const [onboardingProjectFeedback, setOnboardingProjectFeedback] =
     useState<OnboardingProjectActionFeedback | null>(null)
+  const [hasSelectedProject, setHasSelectedProject] = useState<boolean>(
+    () =>
+      Boolean(initialHasActiveProject) ||
+      !initialShowOnboarding ||
+      initialOnboardingStep === 'connect',
+  )
+  const [canDismissOnboarding, setCanDismissOnboarding] = useState<boolean>(
+    () => !initialShowOnboarding,
+  )
   const [recentProjects, setRecentProjects] = useState<readonly RecentProjectRecord[]>(() =>
     initialRecentProjects ? [...initialRecentProjects] : readRecentProjects(),
   )
@@ -334,8 +345,8 @@ export function ProjectAgentM1Workbench({
           setFeature3dUserOverride(res.value.FEATURE_3D_ASSEMBLY_M1)
           session.setPreviewMessage(
             res.value.FEATURE_3D_ASSEMBLY_M1
-              ? '已启用并持久化三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）。'
-              : '已关闭三维装配与 GD&T/柔性公差全链路，恢复单件基线模式。',
+              ? '已启用并持久化三维装配与 GD&T / 柔性公差分析。'
+              : '已关闭三维装配与 GD&T / 柔性公差分析，恢复单件基线模式。',
           )
         } else {
           setFeature3dUserOverride(previous)
@@ -344,8 +355,8 @@ export function ProjectAgentM1Workbench({
       } else {
         session.setPreviewMessage(
           nextEnabled
-            ? '已启用三维装配与 GD&T/柔性公差全链路（FEATURE_3D_ASSEMBLY_M1）。'
-            : '已关闭三维装配与 GD&T/柔性公差全链路，恢复单件基线模式。',
+            ? '已启用三维装配与 GD&T / 柔性公差分析。'
+            : '已关闭三维装配与 GD&T / 柔性公差分析，恢复单件基线模式。',
         )
       }
     } catch (err) {
@@ -478,6 +489,7 @@ export function ProjectAgentM1Workbench({
           }
           session.setPreviewMessage(res.message)
           setOnboardingProjectFeedback({ ok: true, message: res.message })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
@@ -505,6 +517,7 @@ export function ProjectAgentM1Workbench({
           const msg = `已新建项目「${res.value.snapshot.project.name}」。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.error.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
@@ -527,6 +540,7 @@ export function ProjectAgentM1Workbench({
       ok: true,
       message: '已初始化空白装配项目「新建装配项目」，可继续连接 AI 或直接进入工作台。',
     })
+    setHasSelectedProject(true)
     session.setOnboardingStep('connect')
   }
 
@@ -546,6 +560,7 @@ export function ProjectAgentM1Workbench({
           const msg = `已打开本地 .cunlian 项目（${res.projectId}）。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
@@ -576,6 +591,7 @@ export function ProjectAgentM1Workbench({
           const msg = `已打开本地 .cunlian 项目「${res.value.snapshot.project.name}」。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.error.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
@@ -612,6 +628,7 @@ export function ProjectAgentM1Workbench({
           }
           session.setPreviewMessage(res.message)
           setOnboardingProjectFeedback({ ok: true, message: res.message })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.cancelled) {
           setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
@@ -633,6 +650,7 @@ export function ProjectAgentM1Workbench({
           const msg = `已选择模型文件「${res.value.fileName}」。`
           session.setPreviewMessage(msg)
           setOnboardingProjectFeedback({ ok: true, message: msg })
+          setHasSelectedProject(true)
           session.setOnboardingStep('connect')
         } else if (res.error.code === 'CANCELLED') {
           setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
@@ -662,6 +680,7 @@ export function ProjectAgentM1Workbench({
       templateId: item.templateId,
     })
     session.handleOpenLocalProject(item, { keepOnboardingOpen: true })
+    setHasSelectedProject(true)
     session.setOnboardingStep('connect')
   }
 
@@ -677,6 +696,8 @@ export function ProjectAgentM1Workbench({
       templateId: item.templateId,
     })
     persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+    setHasSelectedProject(true)
+    setCanDismissOnboarding(true)
     session.handleOpenLocalProject({
       projectId: item.projectId,
       projectName: item.projectName,
@@ -696,6 +717,8 @@ export function ProjectAgentM1Workbench({
       isSample: item.isSample,
       templateId: item.templateId,
     })
+    setHasSelectedProject(true)
+    setCanDismissOnboarding(true)
     session.handleOpenLocalProject(item)
   }
 
@@ -740,6 +763,7 @@ export function ProjectAgentM1Workbench({
     onShortcutOpenProject: handleOpenCunlianProject,
     onShortcutSave: handleSaveProject,
     onShortcutOpenSettings: () => {
+      if (session.showOnboarding && !canDismissOnboarding) return
       session.setOnboardingStep('connect')
       session.setOnboardingChoice('model-api')
       session.setShowOnboarding((prev) => !prev)
@@ -755,271 +779,281 @@ export function ProjectAgentM1Workbench({
       aria-label="寸链 M1 双入口工作台"
       onKeyDown={session.handleWorkbenchKeyDown}
     >
-      <WorkbenchTopBar
-        projectId={session.projectId}
-        projectName={session.projectName}
-        baseRevision={session.baseRevision}
-        draftRevision={session.draftRevision}
-        workflowStep={session.workflowStep}
-        showOnboarding={session.showOnboarding}
-        effectiveViewMode={viewport.effectiveViewMode}
-        isNarrow={viewport.isNarrow}
-        modelStatusMeta={viewport.modelStatusMeta}
-        drawingStatusMeta={viewport.drawingStatusMeta}
-        onChangeViewMode={viewport.handleChangeViewMode}
-        connectionState={session.connectionState}
-        connectionSource={session.connectionSource}
-        clientName={session.clientName}
-        apiModel={session.apiModel}
-        skippedConnection={session.skippedConnection}
-        compactConnectionLabel={session.compactConnectionLabel}
-        authorizationState={session.authorizationState}
-        connectionPopoverOpen={session.connectionPopoverOpen}
-        readonlyAuthPending={session.readonlyAuthPending}
-        takeoverPending={session.takeoverPending}
-        selectedTakeoverTarget={session.selectedTakeoverTarget}
-        onToggleConnectionPopover={() => { session.setMoreMenuOpen(false); session.setConnectionPopoverOpen((prev) => !prev) }}
-        onCloseConnectionPopover={() => session.setConnectionPopoverOpen(false)}
-        onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
-        onChangeSelectedTakeoverTarget={session.setSelectedTakeoverTarget}
-        onTakeoverDraft={() => { void session.handleTakeoverDraft() }}
-        onToggleOnboardingFromPopover={() => {
-          session.setConnectionPopoverOpen(false)
-          session.setOnboardingStep('connect')
-          session.setShowOnboarding((prev) => !prev)
-        }}
-        hasSaveableResult={session.hasSaveableResult}
-        showCompletionView={session.showCompletionView}
-        onToggleCompletionView={() => { session.setCommitFeedback(null); session.setShowCompletionView((prev) => !prev) }}
-        moreMenuOpen={session.moreMenuOpen}
-        sidebarTab={session.sidebarTab}
-        theme={session.theme}
-        hasMigrationReport={session.migrationReport !== null}
-        onToggleMoreMenu={() => { session.setConnectionPopoverOpen(false); session.setMoreMenuOpen((prev) => !prev) }}
-        onCloseMoreMenu={() => session.setMoreMenuOpen(false)}
-        onSwitchSidebarMode={() => {
-          session.setSidebarSection('conversation')
-          session.setSidebarTab((prev) => (prev === 'builtin' ? 'external' : 'builtin'))
-          session.setMoreMenuOpen(false)
-        }}
-        onToggleTheme={() => { session.handleToggleTheme(); session.setMoreMenuOpen(false) }}
-        onOpenLocalProjectSelector={() => {
-          session.setOnboardingStep('project')
-          session.setShowOnboarding(true)
-          session.setMoreMenuOpen(false)
-        }}
-        onOpenProjectFile={handleOpenCunlianProject}
-        localProjects={localProjects}
-        onOpenLocalProject={handleOpenLocalProjectWithHistory}
-        onImportStep={handleImportStep}
-        onCreateNewBlock={handleNewProject}
-        onOpenMigrationReport={() => {
-          session.setMoreMenuOpen(false)
-          if (session.migrationReport) session.setMigrationDrawerOpen(true)
-          else { void session.handleLoadMigrationReport(); session.setMigrationDrawerOpen(true) }
-        }}
-        reportExport={reportExportProps}
-        formalVersions={session.formalVersions}
-        uncommittedDrafts={session.uncommittedDrafts}
-        history={viewport.canvasState.history}
-      />
-
-      <WorkbenchStatusBanners
-        externalNotifications={session.externalNotifications}
-        externalOpenPendingId={session.externalOpenPendingId}
-        externalOpenFeedback={session.externalOpenFeedback}
-        onOpenExternalProjectResult={(item) => {
-          void session.handleOpenExternalProjectResult(item)
-        }}
-        onDismissExternalNotification={session.handleDismissExternalNotification}
-        migrationReport={session.migrationReport}
-        migrationDrawerOpen={session.migrationDrawerOpen}
-        onToggleMigrationDrawer={() => session.setMigrationDrawerOpen((prev) => !prev)}
-        showCompletionView={session.showCompletionView}
-        partName={session.partName}
-        projectName={session.projectName}
-        baseRevision={session.baseRevision}
-        draftRevision={session.draftRevision}
-        modelSlot={viewport.canvasState.model}
-        drawingSlot={viewport.canvasState.drawing}
-        checkSetFingerprint={session.checkSetFingerprint}
-        completionReadiness={session.completionReadiness}
-        activePendingConfirmation={session.activePendingConfirmation}
-        effectiveInvalidatedConfirmationNotice={session.effectiveInvalidatedConfirmationNotice}
-        commitPending={session.commitPending}
-        commitFeedback={session.commitFeedback}
-        canUndoInCompletionView={session.canUndoInCompletionView}
-        undoPending={session.undoPending}
-        undoFeedback={session.undoFeedback}
-        onCloseCompletionView={() => session.setShowCompletionView(false)}
-        onKeepDraft={() => {
-          session.setPendingConfirmation(null)
-          session.setShowCompletionView(false)
-          session.setPreviewMessage(
-            `已保留当前工作草稿（${formatRevisionDisplay(session.draftRevision)}），正式版保持 ${session.baseRevision ?? '无'}。`,
-          )
-        }}
-        onUndoBlockedDraft={() => {
-          void session.handleUndoBlockedDraft()
-        }}
-        onLocateCheckSource={(check) => {
-          session.setSidebarSection('checks')
-          viewport.handleSelectCheck(check)
-        }}
-        onStartOneTimeConfirm={session.handleStartOneTimeConfirm}
-        onCancelOneTimeConfirm={session.handleCancelOneTimeConfirm}
-        onConfirmCommitFormal={() => { void session.handleConfirmCommitFormal() }}
-        reportExport={reportExportProps}
-        showDisconnectBanner={session.showDisconnectBanner}
-        scopeEpoch={session.scopeEpoch}
-        writerEpoch={session.writerEpoch}
-        reconnectButtonRef={session.reconnectButtonRef}
-        takeoverPending={session.takeoverPending}
-        authorizationState={session.authorizationState}
-        readonlyAuthPending={session.readonlyAuthPending}
-        connectionSource={session.connectionSource}
-        selectedTakeoverTarget={session.selectedTakeoverTarget}
-        onReconnect={() => {
-          void session.handleReconnect()
-        }}
-        onRequestReadonlyAuthorization={() => {
-          void session.handleRequestReadonlyAuthorization()
-        }}
-        onChangeSelectedTakeoverTarget={session.setSelectedTakeoverTarget}
-        onTakeoverDraft={() => {
-          void session.handleTakeoverDraft()
-        }}
-        onOpenOnboarding={() => {
-          session.setOnboardingStep('connect')
-          session.setShowOnboarding(true)
-        }}
-        readonlyAuthNotice={session.readonlyAuthNotice}
-        readonlyAuthError={session.readonlyAuthError}
-        takeoverNotice={session.takeoverNotice}
-        takeoverError={session.takeoverError}
-        discardedStaleCount={session.discardedStaleCount}
-        showFeature3dDisabledBanner={!assembly3d.feature3dAssemblyM1 && !session.showOnboarding}
-        feature3dEnablePending={feature3dPending}
-        onEnableFeature3dAssemblyM1={() => {
-          void handleToggleFeature3dAssemblyM1(true)
-        }}
-      />
-
       {session.showOnboarding ? (
-        <OnboardingWizard
-          onboardingStep={session.onboardingStep}
-          onChangeStep={session.setOnboardingStep}
-          onboardingChoice={session.onboardingChoice}
-          onSelectChoice={session.setOnboardingChoice}
-          onClose={() => {
-            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-            session.setShowOnboarding(false)
-          }}
-          projectId={session.projectId}
-          projectName={session.projectName}
-          baseRevision={session.baseRevision}
-          draftRevision={session.draftRevision}
-          projectActionPending={onboardingProjectPending}
-          projectActionFeedback={onboardingProjectFeedback}
-          onNewProject={handleOnboardingNewProject}
-          onOpenProjectFile={handleOnboardingOpenProjectFile}
-          onImportStep={handleOnboardingImportStep}
-          onSelectTemplate={handleOnboardingSelectTemplate}
-          hasLocalAgentInstallInfo={session.probe.capabilities.localAgentInstallInfo}
-          hasConnectionStatus={session.probe.capabilities.connectionStatus}
-          hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
-          hasModelApiTest={session.probe.capabilities.modelApiTest}
-          detectingLocalAgents={session.detectingLocalAgents}
-          localAgentDetectCompleted={session.localAgentDetectCompleted}
-          localAgentDetectError={session.localAgentDetectError}
-          sortedDetectedLocalAgents={session.sortedDetectedLocalAgents}
-          registeringAgentId={session.registeringAgentId}
-          registerFeedback={session.registerFeedback}
-          localAgentConfig={session.localAgentConfig}
-          statusChecking={session.statusChecking}
-          connectionState={session.connectionState}
-          clientName={session.clientName}
-          authorizationState={session.authorizationState}
-          writerOwner={session.writerOwner}
-          readonlyAuthPending={session.readonlyAuthPending}
-          takeoverPending={session.takeoverPending}
-          localAgentCopyFeedback={session.localAgentCopyFeedback}
-          localAgentNotice={session.localAgentNotice}
-        onDetectLocalAgents={() => { void session.handleDetectLocalAgents() }}
-        onRegisterLocalAgent={(agent) => { void session.handleRegisterLocalAgent(agent) }}
-        onCopyLocalAgent={(text, label) => { void session.handleCopy(text, label, 'local-agent') }}
-        onRefreshConnectionStatus={() => { void session.handleRefreshConnectionStatus() }}
-        onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
-        onTakeoverForLocalAgent={() => { void session.handleTakeoverDraft('local-agent') }}
-        onEnterWorkbenchExternal={() => {
-          persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-          session.setSidebarSection('conversation'); session.setSidebarTab('external'); session.setShowOnboarding(false)
-        }}
-          apiProviderId={session.apiProviderId}
-          currentProviderPreset={session.currentProviderPreset}
-          apiBaseUrl={session.apiBaseUrl}
-          apiKey={session.apiKey}
-          apiModel={session.apiModel}
-          availableApiModels={session.availableApiModels}
-          manualModelInputMode={session.manualModelInputMode}
-          modelListLoading={session.modelListLoading}
-          effectiveModelListNotice={session.effectiveModelListNotice}
-          outgoingContextSummary={session.outgoingContextSummary}
-          modelApiFailure={session.modelApiFailure}
-          modelApiTestResult={session.modelApiTestResult}
-          builtinUnlocked={session.builtinUnlocked}
-          apiTesting={session.apiTesting}
-          testModelApiButtonRef={session.testModelApiButtonRef}
-          onProviderChange={session.handleProviderChange}
-          onChangeApiBaseUrl={(value) => {
-            session.setApiBaseUrl(value)
-            session.setAvailableApiModels([])
-            session.setModelListNotice(null)
-            session.resetModelApiUnlock()
-          }}
-          onChangeApiKey={(value) => {
-            session.setApiKey(value)
-            session.resetModelApiUnlock()
-          }}
-          onChangeApiModel={(value) => {
-            session.setApiModel(value)
-            session.resetModelApiUnlock()
-          }}
-          onToggleManualModelInputMode={() => session.setManualModelInputMode((prev) => !prev)}
-          onRefreshModelList={() => {
-            void session.fetchModelApiModels({
-              baseUrl: session.apiBaseUrl,
-              apiKey: session.apiKey,
-              providerId: session.apiProviderId,
-              explicit: true,
-            })
-          }}
-          onTestModelApi={() => {
-            void session.handleTestModelApi()
-          }}
-          onStartBuiltinModeling={() => {
-            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-            session.setSidebarSection('conversation')
-            session.setSidebarTab('builtin')
-            session.setShowOnboarding(false)
-          }}
-          localProjects={localProjects}
-          recentProjects={recentProjects}
-          onSkipDirectlyToWorkbench={() => {
-            persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-            session.setSkippedConnection(true)
-            session.setShowOnboarding(false)
-          }}
-          onOpenLocalProject={handleOpenLocalProjectWithHistory}
-          onOpenRecentProject={handleOpenRecentProject}
-          feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}
-          feature3dPending={feature3dPending}
-          onToggleFeature3dAssemblyM1={(enabled) => {
-            void handleToggleFeature3dAssemblyM1(enabled)
-          }}
-        />
+        <>
+          <StartupTopBar
+            theme={session.theme}
+            onToggleTheme={session.handleToggleTheme}
+          />
+          <OnboardingWizard
+            onboardingStep={session.onboardingStep}
+            onChangeStep={session.setOnboardingStep}
+            onboardingChoice={session.onboardingChoice}
+            onSelectChoice={session.setOnboardingChoice}
+            canDismissOnboarding={canDismissOnboarding}
+            hasSelectedProject={hasSelectedProject}
+            onClose={() => {
+              if (!canDismissOnboarding) return
+              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+              session.setShowOnboarding(false)
+            }}
+            projectId={session.projectId}
+            projectName={session.projectName}
+            baseRevision={session.baseRevision}
+            draftRevision={session.draftRevision}
+            projectActionPending={onboardingProjectPending}
+            projectActionFeedback={onboardingProjectFeedback}
+            onNewProject={handleOnboardingNewProject}
+            onOpenProjectFile={handleOnboardingOpenProjectFile}
+            onImportStep={handleOnboardingImportStep}
+            onSelectTemplate={handleOnboardingSelectTemplate}
+            hasLocalAgentInstallInfo={session.probe.capabilities.localAgentInstallInfo}
+            hasConnectionStatus={session.probe.capabilities.connectionStatus}
+            hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
+            hasModelApiTest={session.probe.capabilities.modelApiTest}
+            detectingLocalAgents={session.detectingLocalAgents}
+            localAgentDetectCompleted={session.localAgentDetectCompleted}
+            localAgentDetectError={session.localAgentDetectError}
+            sortedDetectedLocalAgents={session.sortedDetectedLocalAgents}
+            registeringAgentId={session.registeringAgentId}
+            registerFeedback={session.registerFeedback}
+            localAgentConfig={session.localAgentConfig}
+            statusChecking={session.statusChecking}
+            connectionState={session.connectionState}
+            clientName={session.clientName}
+            authorizationState={session.authorizationState}
+            writerOwner={session.writerOwner}
+            readonlyAuthPending={session.readonlyAuthPending}
+            takeoverPending={session.takeoverPending}
+            localAgentCopyFeedback={session.localAgentCopyFeedback}
+            localAgentNotice={session.localAgentNotice}
+            readonlyAuthNotice={session.readonlyAuthNotice}
+            readonlyAuthError={session.readonlyAuthError}
+            takeoverNotice={session.takeoverNotice}
+            takeoverError={session.takeoverError}
+            onDetectLocalAgents={() => { void session.handleDetectLocalAgents() }}
+            onRegisterLocalAgent={(agent) => { void session.handleRegisterLocalAgent(agent) }}
+            onCopyLocalAgent={(text, label) => { void session.handleCopy(text, label, 'local-agent') }}
+            onRefreshConnectionStatus={() => { void session.handleRefreshConnectionStatus() }}
+            onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
+            onTakeoverForLocalAgent={() => { void session.handleTakeoverDraft('local-agent') }}
+            onEnterWorkbenchExternal={() => {
+              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+              setHasSelectedProject(true)
+              setCanDismissOnboarding(true)
+              session.setSidebarSection('conversation')
+              session.setSidebarTab('external')
+              session.setShowOnboarding(false)
+            }}
+            apiProviderId={session.apiProviderId}
+            currentProviderPreset={session.currentProviderPreset}
+            apiBaseUrl={session.apiBaseUrl}
+            apiKey={session.apiKey}
+            apiModel={session.apiModel}
+            availableApiModels={session.availableApiModels}
+            manualModelInputMode={session.manualModelInputMode}
+            modelListLoading={session.modelListLoading}
+            effectiveModelListNotice={session.effectiveModelListNotice}
+            outgoingContextSummary={session.outgoingContextSummary}
+            modelApiFailure={session.modelApiFailure}
+            modelApiTestResult={session.modelApiTestResult}
+            builtinUnlocked={session.builtinUnlocked}
+            apiTesting={session.apiTesting}
+            testModelApiButtonRef={session.testModelApiButtonRef}
+            onProviderChange={session.handleProviderChange}
+            onChangeApiBaseUrl={(value) => {
+              session.setApiBaseUrl(value)
+              session.setAvailableApiModels([])
+              session.setModelListNotice(null)
+              session.resetModelApiUnlock()
+            }}
+            onChangeApiKey={(value) => {
+              session.setApiKey(value)
+              session.resetModelApiUnlock()
+            }}
+            onChangeApiModel={(value) => {
+              session.setApiModel(value)
+              session.resetModelApiUnlock()
+            }}
+            onToggleManualModelInputMode={() => session.setManualModelInputMode((prev) => !prev)}
+            onRefreshModelList={() => {
+              void session.fetchModelApiModels({
+                baseUrl: session.apiBaseUrl,
+                apiKey: session.apiKey,
+                providerId: session.apiProviderId,
+                explicit: true,
+              })
+            }}
+            onTestModelApi={() => {
+              void session.handleTestModelApi()
+            }}
+            onStartBuiltinModeling={() => {
+              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+              setHasSelectedProject(true)
+              setCanDismissOnboarding(true)
+              session.setSidebarSection('conversation')
+              session.setSidebarTab('builtin')
+              session.setShowOnboarding(false)
+            }}
+            localProjects={localProjects}
+            recentProjects={recentProjects}
+            onSkipDirectlyToWorkbench={() => {
+              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+              setHasSelectedProject(true)
+              setCanDismissOnboarding(true)
+              session.setSkippedConnection(true)
+              session.setShowOnboarding(false)
+            }}
+            onOpenLocalProject={handleOpenLocalProjectWithHistory}
+            onOpenRecentProject={handleOpenRecentProject}
+            feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}
+            feature3dPending={feature3dPending}
+            onToggleFeature3dAssemblyM1={(enabled) => {
+              void handleToggleFeature3dAssemblyM1(enabled)
+            }}
+          />
+        </>
       ) : (
-        <div ref={bodyRef} className="pa-workbench-body">
+        <>
+          <WorkbenchTopBar
+            projectId={session.projectId}
+            projectName={session.projectName}
+            baseRevision={session.baseRevision}
+            draftRevision={session.draftRevision}
+            workflowStep={session.workflowStep}
+            showOnboarding={session.showOnboarding}
+            effectiveViewMode={viewport.effectiveViewMode}
+            isNarrow={viewport.isNarrow}
+            modelStatusMeta={viewport.modelStatusMeta}
+            drawingStatusMeta={viewport.drawingStatusMeta}
+            onChangeViewMode={viewport.handleChangeViewMode}
+            connectionState={session.connectionState}
+            connectionSource={session.connectionSource}
+            clientName={session.clientName}
+            apiModel={session.apiModel}
+            skippedConnection={session.skippedConnection}
+            compactConnectionLabel={session.compactConnectionLabel}
+            authorizationState={session.authorizationState}
+            connectionPopoverOpen={session.connectionPopoverOpen}
+            onToggleConnectionPopover={() => { session.setMoreMenuOpen(false); session.setConnectionPopoverOpen((prev) => !prev) }}
+            onCloseConnectionPopover={() => session.setConnectionPopoverOpen(false)}
+            onToggleOnboardingFromPopover={() => {
+              session.setConnectionPopoverOpen(false)
+              session.setOnboardingStep('connect')
+              session.setShowOnboarding((prev) => !prev)
+            }}
+            hasSaveableResult={session.hasSaveableResult}
+            showCompletionView={session.showCompletionView}
+            onToggleCompletionView={() => { session.setCommitFeedback(null); session.setShowCompletionView((prev) => !prev) }}
+            moreMenuOpen={session.moreMenuOpen}
+            theme={session.theme}
+            hasMigrationReport={session.migrationReport !== null}
+            onToggleMoreMenu={() => { session.setConnectionPopoverOpen(false); session.setMoreMenuOpen((prev) => !prev) }}
+            onCloseMoreMenu={() => session.setMoreMenuOpen(false)}
+            onToggleTheme={() => { session.handleToggleTheme(); session.setMoreMenuOpen(false) }}
+            onOpenLocalProjectSelector={() => {
+              session.setOnboardingStep('project')
+              session.setShowOnboarding(true)
+              session.setMoreMenuOpen(false)
+            }}
+            onOpenProjectFile={handleOpenCunlianProject}
+            localProjects={localProjects}
+            onOpenLocalProject={handleOpenLocalProjectWithHistory}
+            onImportStep={handleImportStep}
+            onCreateNewBlock={handleNewProject}
+            onOpenMigrationReport={() => {
+              session.setMoreMenuOpen(false)
+              if (session.migrationReport) session.setMigrationDrawerOpen(true)
+              else { void session.handleLoadMigrationReport(); session.setMigrationDrawerOpen(true) }
+            }}
+            reportExport={reportExportProps}
+            formalVersions={session.formalVersions}
+            uncommittedDrafts={session.uncommittedDrafts}
+            history={viewport.canvasState.history}
+          />
+
+          <WorkbenchStatusBanners
+            externalNotifications={session.externalNotifications}
+            externalOpenPendingId={session.externalOpenPendingId}
+            externalOpenFeedback={session.externalOpenFeedback}
+            onOpenExternalProjectResult={(item) => {
+              void session.handleOpenExternalProjectResult(item)
+            }}
+            onDismissExternalNotification={session.handleDismissExternalNotification}
+            migrationReport={session.migrationReport}
+            migrationDrawerOpen={session.migrationDrawerOpen}
+            onToggleMigrationDrawer={() => session.setMigrationDrawerOpen((prev) => !prev)}
+            showCompletionView={session.showCompletionView}
+            partName={session.partName}
+            projectName={session.projectName}
+            baseRevision={session.baseRevision}
+            draftRevision={session.draftRevision}
+            modelSlot={viewport.canvasState.model}
+            drawingSlot={viewport.canvasState.drawing}
+            checkSetFingerprint={session.checkSetFingerprint}
+            completionReadiness={session.completionReadiness}
+            activePendingConfirmation={session.activePendingConfirmation}
+            effectiveInvalidatedConfirmationNotice={session.effectiveInvalidatedConfirmationNotice}
+            commitPending={session.commitPending}
+            commitFeedback={session.commitFeedback}
+            canUndoInCompletionView={session.canUndoInCompletionView}
+            undoPending={session.undoPending}
+            undoFeedback={session.undoFeedback}
+            onCloseCompletionView={() => session.setShowCompletionView(false)}
+            onKeepDraft={() => {
+              session.setPendingConfirmation(null)
+              session.setShowCompletionView(false)
+              session.setPreviewMessage(
+                `已保留当前工作草稿（${formatRevisionDisplay(session.draftRevision)}），正式版保持 ${session.baseRevision ?? '无'}。`,
+              )
+            }}
+            onUndoBlockedDraft={() => {
+              void session.handleUndoBlockedDraft()
+            }}
+            onLocateCheckSource={(check) => {
+              session.setSidebarSection('checks')
+              viewport.handleSelectCheck(check)
+            }}
+            onStartOneTimeConfirm={session.handleStartOneTimeConfirm}
+            onCancelOneTimeConfirm={session.handleCancelOneTimeConfirm}
+            onConfirmCommitFormal={() => { void session.handleConfirmCommitFormal() }}
+            reportExport={reportExportProps}
+            showDisconnectBanner={session.showDisconnectBanner}
+            scopeEpoch={session.scopeEpoch}
+            writerEpoch={session.writerEpoch}
+            reconnectButtonRef={session.reconnectButtonRef}
+            takeoverPending={session.takeoverPending}
+            authorizationState={session.authorizationState}
+            readonlyAuthPending={session.readonlyAuthPending}
+            connectionSource={session.connectionSource}
+            selectedTakeoverTarget={session.selectedTakeoverTarget}
+            onReconnect={() => {
+              void session.handleReconnect()
+            }}
+            onRequestReadonlyAuthorization={() => {
+              void session.handleRequestReadonlyAuthorization()
+            }}
+            onChangeSelectedTakeoverTarget={session.setSelectedTakeoverTarget}
+            onTakeoverDraft={() => {
+              void session.handleTakeoverDraft()
+            }}
+            onOpenOnboarding={() => {
+              session.setOnboardingStep('connect')
+              session.setShowOnboarding(true)
+            }}
+            readonlyAuthNotice={session.readonlyAuthNotice}
+            readonlyAuthError={session.readonlyAuthError}
+            takeoverNotice={session.takeoverNotice}
+            takeoverError={session.takeoverError}
+            discardedStaleCount={session.discardedStaleCount}
+            showFeature3dDisabledBanner={!assembly3d.feature3dAssemblyM1 && !session.showOnboarding}
+            feature3dEnablePending={feature3dPending}
+            onEnableFeature3dAssemblyM1={() => {
+              void handleToggleFeature3dAssemblyM1(true)
+            }}
+          />
+
+          <div ref={bodyRef} className="pa-workbench-body">
           <M2CenterCanvas
             viewMode={viewport.canvasState.viewMode}
             lastSingleTab={viewport.canvasState.lastSingleTab}
@@ -1292,6 +1326,7 @@ export function ProjectAgentM1Workbench({
             onChangeIncludeSelectedInChat={session.setIncludeSelectedInChat}
           />
         </div>
+        </>
       )}
     </main>
   )

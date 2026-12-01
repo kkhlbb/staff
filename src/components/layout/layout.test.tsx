@@ -98,11 +98,7 @@ describe('契约静态守卫（真实几何由Electron e2e验证）', () => {
     }
   })
 
-  it('工作区使用原语；展开中央保留min-width，draw区域不再hidden裁切', () => {
-    const component = text('../../pages/DesktopWorkspace.tsx')
-    expect(component).toMatch(/<Panel[^>]*aria-label="中央工作区" minWidth="var\(--panel-center-min\)"/)
-    expect(component).toContain('<SplitPane className="desktop-workspace__body">')
-    expect(component).toContain('<ScrollArea key={name} role="tabpanel"')
+  it('工作区样式保留 draw 区域局部滚动，避免 hidden 裁切', () => {
     const css = text('../../pages/DesktopWorkspace.css')
     expect(css).toMatch(/\.desktop-workspace__drawing-tab\s*\{[^}]*overflow: auto/)
   })

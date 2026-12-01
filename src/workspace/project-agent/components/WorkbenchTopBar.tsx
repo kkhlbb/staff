@@ -9,16 +9,101 @@ import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3Workbench
 import type { M2ArtifactStatusMeta } from '../M2CenterCanvas'
 import { readWindowChromeInfo, type WorkbenchTheme } from '../workbenchTheme'
 import {
-  formatAuthorizationLabel,
   formatClientConnectionLabel,
   formatSourceLabel,
-  getAuthorizationTone,
   getClientConnectionTone,
-  type SidebarTab,
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
 import { ExportHistoryModal } from './ExportHistoryModal'
 import type { ReportExportMenuProps } from './ReportExportMenu'
+
+export interface StartupTopBarProps {
+  readonly theme: WorkbenchTheme
+  readonly onToggleTheme: () => void
+}
+
+/**
+ * Minimal 40px startup drag header rendered while OnboardingWizard is active:
+ * preserves macOS/Windows safe-area insets, brand mark, and theme toggle without
+ * leaking fake project names, revisions, connection badges, or export/save controls.
+ */
+export function StartupTopBar({ theme, onToggleTheme }: StartupTopBarProps) {
+  const windowChrome = useMemo(() => readWindowChromeInfo(), [])
+  const leftInsetPx =
+    windowChrome?.hasCustomTitlebar && windowChrome.leftInsetPx > 0 ? windowChrome.leftInsetPx : 0
+  const rightInsetPx =
+    windowChrome?.hasCustomTitlebar && windowChrome.rightInsetPx > 0
+      ? windowChrome.rightInsetPx
+      : 0
+
+  return (
+    <header
+      className="pa-workbench-topbar pa-startup-topbar"
+      aria-label="启动顶栏"
+      data-testid="startup-topbar"
+      data-platform={windowChrome?.platform ?? 'web'}
+    >
+      <div
+        className="pa-topbar-left"
+        style={leftInsetPx > 0 ? { paddingLeft: `${leftInsetPx}px` } : undefined}
+        data-left-inset-px={String(leftInsetPx)}
+      >
+        {leftInsetPx > 0 ? (
+          <span
+            className="pa-titlebar-inset-marker"
+            data-testid="titlebar-left-inset"
+            aria-hidden="true"
+          />
+        ) : null}
+
+        <span className="pa-app-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <rect
+              x="2"
+              y="2"
+              width="12"
+              height="12"
+              rx="2"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <line x1="5" y1="8" x2="11" y2="8" stroke="currentColor" strokeWidth="1.5" />
+            <circle cx="5.5" cy="8" r="1.2" fill="currentColor" />
+            <circle cx="10.5" cy="8" r="1.2" fill="currentColor" />
+          </svg>
+        </span>
+        <span className="pa-startup-brand">寸链</span>
+      </div>
+
+      <div className="pa-topbar-center" />
+
+      <div className="pa-topbar-right">
+        <div className={rightInsetPx > 0 ? 'pa-tb-tools pa-tb-tools-divided' : 'pa-tb-tools'}>
+          <button
+            type="button"
+            data-testid="theme-toggle-btn"
+            className="pa-tb-icon-btn"
+            aria-label="切换浅色/深色主题"
+            aria-pressed={theme === 'dark'}
+            title="切换深浅色"
+            onClick={onToggleTheme}
+          >
+            {theme === 'dark' ? '◐ 浅色' : '◑ 深色'}
+          </button>
+        </div>
+
+        {rightInsetPx > 0 ? (
+          <div
+            className="pa-titlebar-right-inset"
+            data-testid="titlebar-right-inset"
+            style={{ width: `${rightInsetPx}px` }}
+            aria-hidden="true"
+          />
+        ) : null}
+      </div>
+    </header>
+  )
+}
 
 export interface WorkbenchTopBarProps {
   readonly projectId: string
@@ -42,14 +127,8 @@ export interface WorkbenchTopBarProps {
   readonly compactConnectionLabel: string
   readonly authorizationState: M1ProjectAuthorizationState
   readonly connectionPopoverOpen: boolean
-  readonly readonlyAuthPending: boolean
-  readonly takeoverPending: boolean
-  readonly selectedTakeoverTarget: 'local-agent' | 'model-api' | ''
   readonly onToggleConnectionPopover: () => void
   readonly onCloseConnectionPopover: () => void
-  readonly onRequestReadonlyAuthorization: () => void
-  readonly onChangeSelectedTakeoverTarget: (value: 'local-agent' | 'model-api' | '') => void
-  readonly onTakeoverDraft: () => void
   readonly onToggleOnboardingFromPopover: () => void
 
   // Completion CTA
@@ -59,13 +138,11 @@ export interface WorkbenchTopBarProps {
 
   // Integrated Project Menu
   readonly moreMenuOpen: boolean
-  readonly sidebarTab: SidebarTab
   readonly theme: WorkbenchTheme
   readonly hasMigrationReport: boolean
   readonly localProjects?: readonly WorkbenchLocalProject[]
   readonly onToggleMoreMenu: () => void
   readonly onCloseMoreMenu: () => void
-  readonly onSwitchSidebarMode: () => void
   readonly onToggleTheme: () => void
   readonly onOpenLocalProjectSelector: () => void
   readonly onOpenProjectFile?: () => void
@@ -86,7 +163,7 @@ export interface WorkbenchTopBarProps {
  *   (macOS left traffic lights / Windows right 138px titleBarOverlay with 1px divider)
  * - Left: quiet geometric brand mark + integrated `项目名 ▾` dropdown menu + monospace revision tag
  * - Center: minimal underline view tabs (`模型` / `工程图`) with terracotta active underline
- * - Right: uniform quiet 26px controls (connection dot trigger, `本地浏览`, `浅色/深色`, `导出`)
+ * - Right: uniform quiet 26px controls (connection dot trigger, `浅色/深色`, `导出`)
  *   and sole terracotta `--accent` `保存` CTA
  */
 export function WorkbenchTopBar({
@@ -106,27 +183,19 @@ export function WorkbenchTopBar({
   apiModel,
   skippedConnection,
   compactConnectionLabel,
-  authorizationState,
   connectionPopoverOpen,
-  readonlyAuthPending,
-  takeoverPending,
-  selectedTakeoverTarget,
   onToggleConnectionPopover,
   onCloseConnectionPopover,
-  onRequestReadonlyAuthorization,
-  onChangeSelectedTakeoverTarget,
-  onTakeoverDraft,
   onToggleOnboardingFromPopover,
   hasSaveableResult,
   showCompletionView,
   onToggleCompletionView,
   moreMenuOpen,
-  sidebarTab,
   theme,
+  hasMigrationReport,
   localProjects = [],
   onToggleMoreMenu,
   onCloseMoreMenu,
-  onSwitchSidebarMode,
   onToggleTheme,
   onOpenLocalProjectSelector,
   onOpenProjectFile,
@@ -277,7 +346,7 @@ export function WorkbenchTopBar({
                   else onOpenLocalProjectSelector()
                 }}
               >
-                <span>新建轻量 3D 积木</span>
+                <span>新建 .cunlian 项目</span>
                 <span className="pa-pm-k">Ctrl+N</span>
               </button>
               <button
@@ -336,52 +405,16 @@ export function WorkbenchTopBar({
                 <span>AI 连接与模型配置…</span>
                 <span className="pa-pm-k">Ctrl+,</span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="pa-pm-item"
-                onClick={onSwitchSidebarMode}
-              >
-                <span>
-                  {sidebarTab === 'builtin' ? '切换到外置 Agent 活动' : '切换到内置模型对话'}
-                </span>
-                <span className="pa-pm-k">{sidebarTab === 'builtin' ? '内置' : '外置'}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="pa-pm-item"
-                onClick={onOpenLocalProjectSelector}
-              >
-                <span>切换本地项目</span>
-                <span className="pa-pm-k">{projectId}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="pa-pm-item"
-                onClick={onOpenMigrationReport}
-              >
-                <span>查看旧项目迁移差异报告</span>
-              </button>
-
-              <div className="pa-pm-sep" role="separator" />
-              <a
-                href="#/desktop-m1-readonly"
-                role="menuitem"
-                className="pa-pm-item pa-menu-link"
-                onClick={onCloseMoreMenu}
-              >
-                <span>只读授权视图</span>
-              </a>
-              <a
-                href="#/desktop-legacy"
-                role="menuitem"
-                className="pa-pm-item pa-menu-link"
-                onClick={onCloseMoreMenu}
-              >
-                <span>返回旧工作台</span>
-              </a>
+              {hasMigrationReport ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pa-pm-item"
+                  onClick={onOpenMigrationReport}
+                >
+                  <span>查看旧项目迁移差异报告</span>
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -460,14 +493,14 @@ export function WorkbenchTopBar({
             </button>
 
             {connectionPopoverOpen ? (
-              <div className="pa-popover pa-conn-popover" role="dialog" aria-label="连接与授权详情">
+              <div className="pa-popover pa-conn-popover" role="dialog" aria-label="AI 连接状态">
                 <div className="pa-header">
-                  <strong className="pa-title">连接与授权</strong>
+                  <strong className="pa-title">AI 连接状态</strong>
                   <button
                     type="button"
                     data-testid="close-connection-popover-btn"
                     className="pa-icon-btn"
-                    aria-label="关闭连接与授权详情"
+                    aria-label="关闭 AI 连接状态"
                     title="关闭"
                     onClick={onCloseConnectionPopover}
                   >
@@ -476,64 +509,17 @@ export function WorkbenchTopBar({
                 </div>
                 <div className="pa-popover-meta">
                   <span className="pa-muted">
-                    来源：{formatSourceLabel(connectionSource, clientName, apiModel, skippedConnection)}
+                    当前来源：{formatSourceLabel(connectionSource, clientName, apiModel, skippedConnection)}
                   </span>
                   <div className="pa-row">
                     <span
                       className={`pa-pill ${getClientConnectionTone(connectionState)}`}
                       aria-label="顶部客户端连接状态"
                     >
-                      客户端：{formatClientConnectionLabel(connectionState, clientName)}
-                    </span>
-                    <span
-                      className={`pa-pill ${getAuthorizationTone(authorizationState)}`}
-                      aria-label="顶部项目授权状态"
-                    >
-                      项目授权：{formatAuthorizationLabel(authorizationState)}
+                      {formatClientConnectionLabel(connectionState, clientName)}
                     </span>
                   </div>
                 </div>
-
-                {authorizationState === 'unauthorized' ? (
-                  <button
-                    type="button"
-                    className="pa-btn pa-btn-primary pa-btn-sm"
-                    disabled={readonlyAuthPending}
-                    onClick={onRequestReadonlyAuthorization}
-                  >
-                    {readonlyAuthPending ? '申请只读授权中…' : '申请原生只读授权'}
-                  </button>
-                ) : authorizationState !== 'authorized-writable' && draftRevision === null ? (
-                  <div className="pa-list">
-                    {connectionSource === 'none' ? (
-                      <select
-                        aria-label="写入目标入口"
-                        className="pa-select"
-                        value={selectedTakeoverTarget}
-                        onChange={(event) =>
-                          onChangeSelectedTakeoverTarget(
-                            event.target.value as 'local-agent' | 'model-api' | '',
-                          )
-                        }
-                      >
-                        <option value="">请选择写入目标入口</option>
-                        <option value="local-agent">本地 Agent</option>
-                        <option value="model-api">模型 API</option>
-                      </select>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="pa-btn pa-btn-primary pa-btn-sm"
-                      disabled={
-                        takeoverPending ||
-                        (connectionSource === 'none' && !selectedTakeoverTarget)
-                      }
-                      onClick={onTakeoverDraft}
-                    >
-                      {takeoverPending ? '申请写入中…' : '申请原生写入'}
-                    </button>
-                  </div>
-                ) : null}
 
                 <div className="pa-popover-footer">
                   <button
@@ -541,46 +527,19 @@ export function WorkbenchTopBar({
                     className="pa-btn pa-btn-ghost pa-btn-sm"
                     onClick={onCloseConnectionPopover}
                   >
-                    取消 / 退出
+                    关闭
                   </button>
                   <button
                     type="button"
-                    className="pa-btn pa-btn-sm"
+                    className="pa-btn pa-btn-primary pa-btn-sm"
                     onClick={onToggleOnboardingFromPopover}
                   >
-                    切换连接
+                    切换 / 配置连接
                   </button>
                 </div>
               </div>
             ) : null}
           </div>
-
-          <button
-            type="button"
-            data-testid="topbar-local-browse-btn"
-            className="pa-tb-icon-btn"
-            aria-label="本地浏览"
-            title="浏览并切换本地项目"
-            onClick={() => {
-              onCloseMoreMenu()
-              onCloseConnectionPopover()
-              setExportModalOpen(false)
-              onOpenLocalProjectSelector()
-            }}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-            </svg>
-            <span>本地浏览</span>
-          </button>
 
           <button
             type="button"

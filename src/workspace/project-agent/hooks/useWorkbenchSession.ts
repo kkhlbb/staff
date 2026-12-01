@@ -177,6 +177,10 @@ export function useWorkbenchSession({
     initialShowOnboarding,
     initialOnboardingStep,
     initialSidebarSection,
+    initialSidebarTab:
+      initialConnectionSnapshot?.source === 'model-api' && initialActivities.length === 0
+        ? 'builtin'
+        : 'external',
   })
 
   const getApiModelRef = useRef<() => string>(() => '')

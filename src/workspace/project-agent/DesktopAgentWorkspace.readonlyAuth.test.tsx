@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectOpenValue, SnapshotDto } from '../../../desktop/shared/contracts'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
-import { ProjectAgentM1ReadonlyEntry } from './ProjectAgentM1ReadonlyEntry'
 import { clearWorkbenchSessionPrefs } from './workbenchTheme'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
@@ -111,13 +110,13 @@ afterEach(() => {
 })
 
 describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测试', () => {
-  it('首次启动未绑定 .cunlian 文件时，点击「申请原生只读授权」直接拉起文件选择器并在打开后自动触发原生只读授权', async () => {
+  it('首次启动未绑定 .cunlian 文件时，选择模板进入第 2 步后点击「申请原生只读授权」直接拉起文件选择器并在打开后自动触发原生只读授权', async () => {
     const user = userEvent.setup()
     const { openProject, requestM1ProjectAuthorization } = installDesktopCunlianMock({})
 
     render(<DesktopAgentWorkspace />)
 
-    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -147,7 +146,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
 
     render(<DesktopAgentWorkspace />)
 
-    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -159,7 +158,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
     expect(within(authCard).getByText('未授权')).toBeInTheDocument()
   })
 
-  it('窗口已通过 reattachSession 绑定本地 .cunlian 文件时，点击「申请原生只读授权」直接拉起原生授权框而不重复弹文件选择', async () => {
+  it('窗口已通过 reattachSession 绑定本地 .cunlian 文件时，点击步骤 02 进入连接页并直接拉起原生授权框而不重复弹文件选择', async () => {
     const user = userEvent.setup()
     const { openProject, requestM1ProjectAuthorization } = installDesktopCunlianMock({
       reattachSession: async () => ({
@@ -177,8 +176,10 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
 
     render(<DesktopAgentWorkspace />)
 
-    await screen.findByRole('heading', { name: '已绑定装配项目' })
-    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-stepper-connect')).toBeEnabled()
+    })
+    await user.click(screen.getByTestId('onboarding-stepper-connect'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -194,7 +195,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
     ).toBeInTheDocument()
   })
 
-  it('在已绑定项目上切换到内置模板后，点击顶部连接胶囊内的「申请原生只读授权」会先拉起文件选择并自动完成新项目授权', async () => {
+  it('在已绑定项目上切换到内置模板后，在连接向导中点击「申请原生只读授权」会先拉起文件选择并自动完成新项目授权', async () => {
     const user = userEvent.setup()
     const { openProject, requestM1ProjectAuthorization } = installDesktopCunlianMock({
       reattachSession: async () => ({
@@ -220,13 +221,12 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
 
     render(<DesktopAgentWorkspace />)
 
-    await screen.findByRole('heading', { name: '初始项目' })
-    await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
-
-    // Now on built-in template proj-plate-01 (!== project-initial): trigger from TopBar popover
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    const popover = screen.getByRole('dialog', { name: '连接与授权详情' })
-    await user.click(within(popover).getByRole('button', { name: '申请原生只读授权' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-stepper-connect')).toBeEnabled()
+    })
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
+    const authCard = screen.getByRole('region', { name: '项目授权状态' })
+    await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
     await waitFor(() => {
       expect(openProject).toHaveBeenCalledTimes(1)
@@ -243,57 +243,78 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
   })
 })
 
-describe('授予项目只读权限界面：关闭 / 退出按钮与 Esc / 外部点击退出', () => {
-  it('WorkbenchTopBar 连接与授权弹层具备右上角 ×、底部「取消 / 退出」、Esc 与点击外部关闭', async () => {
+describe('启动向导与顶部连接弹层：关闭 / 退出按钮与 Esc / 外部点击退出', () => {
+  it('冷启动未打开项目时禁止通过 ×、Esc 或遮罩跳过向导，且不渲染工作台顶栏', async () => {
     const user = userEvent.setup()
     installDesktopCunlianMock({})
     render(<DesktopAgentWorkspace />)
 
-    // Close onboarding first to inspect workbench topbar popover
-    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
+    expect(screen.getByTestId('startup-topbar')).toBeInTheDocument()
+    expect(screen.queryByTestId('workbench-topbar')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('close-onboarding-wizard-btn')).not.toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-stepper-connect')).toBeDisabled()
+
+    await user.keyboard('{Escape}')
+    fireEvent.click(screen.getByTestId('onboarding-wizard-backdrop'))
+    expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeVisible()
+  })
+
+  it('WorkbenchTopBar AI 连接状态弹层具备右上角 ×、底部「关闭」、Esc 与点击外部关闭', async () => {
+    const user = userEvent.setup()
+    installDesktopCunlianMock({})
+    render(<DesktopAgentWorkspace />)
+
+    // Enter workbench by choosing a template and entering
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
 
     // 1. Top-right × button
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    const dialog1 = screen.getByRole('dialog', { name: '连接与授权详情' })
-    const closeX = within(dialog1).getByRole('button', { name: '关闭连接与授权详情' })
+    const dialog1 = screen.getByRole('dialog', { name: 'AI 连接状态' })
+    const closeX = within(dialog1).getByRole('button', { name: '关闭 AI 连接状态' })
     expect(closeX).toBeVisible()
     await user.click(closeX)
-    expect(screen.queryByRole('dialog', { name: '连接与授权详情' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'AI 连接状态' })).not.toBeInTheDocument()
 
-    // 2. Bottom「取消 / 退出」button
+    // 2. Bottom「关闭」button
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    const dialog2 = screen.getByRole('dialog', { name: '连接与授权详情' })
-    const exitBtn = within(dialog2).getByRole('button', { name: '取消 / 退出' })
+    const dialog2 = screen.getByRole('dialog', { name: 'AI 连接状态' })
+    const exitBtn = within(dialog2).getByRole('button', { name: '关闭' })
     expect(exitBtn).toBeVisible()
     await user.click(exitBtn)
-    expect(screen.queryByRole('dialog', { name: '连接与授权详情' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'AI 连接状态' })).not.toBeInTheDocument()
 
     // 3. Esc key
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    expect(screen.getByRole('dialog', { name: '连接与授权详情' })).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'AI 连接状态' })).toBeVisible()
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('dialog', { name: '连接与授权详情' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'AI 连接状态' })).not.toBeInTheDocument()
 
     // 4. Outside click
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    expect(screen.getByRole('dialog', { name: '连接与授权详情' })).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'AI 连接状态' })).toBeVisible()
     fireEvent.mouseDown(document.body)
-    expect(screen.queryByRole('dialog', { name: '连接与授权详情' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'AI 连接状态' })).not.toBeInTheDocument()
   })
 
-  it('OnboardingWizard 具备右上角 ×、底部「取消 / 退出」、Esc 与点击外层遮罩关闭', async () => {
+  it('从活动工作台重新打开的 OnboardingWizard 具备右上角 ×、底部「取消 / 退出」、Esc 与点击外层遮罩关闭', async () => {
     const user = userEvent.setup()
     installDesktopCunlianMock({})
     render(<DesktopAgentWorkspace />)
 
+    // First enter workbench
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
+
     const reopenWizard = async () => {
       await user.click(screen.getByTestId('connection-capsule-btn'))
-      await user.click(screen.getByRole('button', { name: '切换连接' }))
+      await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
       expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeVisible()
     }
 
     // 1. Top-right × button
+    await reopenWizard()
     const closeX = screen.getByRole('button', { name: '收起向导' })
     expect(closeX).toBeVisible()
     await user.click(closeX)
@@ -316,29 +337,9 @@ describe('授予项目只读权限界面：关闭 / 退出按钮与 Esc / 外部
     fireEvent.click(screen.getByTestId('onboarding-wizard-backdrop'))
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
   })
-
-  it('ProjectAgentM1ReadonlyEntry 具备右上角 ×、底部「取消 / 退出」与 Esc 返回工作台', async () => {
-    const user = userEvent.setup()
-    const onExit = vi.fn()
-    render(<ProjectAgentM1ReadonlyEntry onExit={onExit} />)
-
-    const closeX = screen.getByRole('button', { name: '关闭只读授权视图' })
-    const exitBtn = screen.getByRole('button', { name: '取消 / 退出' })
-    expect(closeX).toBeVisible()
-    expect(exitBtn).toBeVisible()
-
-    await user.click(closeX)
-    expect(onExit).toHaveBeenCalledTimes(1)
-
-    await user.click(exitBtn)
-    expect(onExit).toHaveBeenCalledTimes(2)
-
-    await user.keyboard('{Escape}')
-    expect(onExit).toHaveBeenCalledTimes(3)
-  })
 })
 
-describe('v1.1.1 实包验收回归：原生打开 .cunlian 与只读返回保留模板状态', () => {
+describe('v1.1.1 实包验收回归：原生打开 .cunlian 与重新挂载保留模板状态', () => {
   it('P1: 项目菜单「打开 .cunlian 项目…」与 Ctrl+O 触发原生文件选择器，取消不弹向导，选中后加载项目', async () => {
     const user = userEvent.setup()
     let callCount = 0
@@ -363,8 +364,9 @@ describe('v1.1.1 实包验收回归：原生打开 .cunlian 与只读返回保�
     })
 
     render(<DesktopAgentWorkspace />)
-    // Dismiss initial onboarding first
-    await user.click(screen.getByRole('button', { name: '收起向导' }))
+    // Enter workbench first via built-in template
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
 
     // 1. Click menu-open-project -> cancelled -> stays on workbench without popping onboarding
@@ -384,7 +386,7 @@ describe('v1.1.1 实包验收回归：原生打开 .cunlian 与只读返回保�
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
   })
 
-  it('P2-A: 切换内置模板后离开并重新挂载 M1（如从只读授权视图点 × 返回），恢复模板上下文且不重弹冷启向导', async () => {
+  it('P2-A: 切换内置模板后离开并重新挂载 M1，恢复模板上下文且不重弹冷启向导', async () => {
     const user = userEvent.setup()
     installDesktopCunlianMock({})
 
@@ -392,13 +394,13 @@ describe('v1.1.1 实包验收回归：原生打开 .cunlian 与只读返回保�
     // Cold start shows onboarding
     expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeVisible()
 
-    // Switch to 薄铝盖板 template via topbar project menu
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByTestId('menu-template-sample-cover-warpage-01'))
+    // Select 薄铝盖板 template from Step 1 and enter workbench
+    await user.click(screen.getByTestId('onboarding-template-item-sample-cover-warpage-01'))
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /薄铝盖板/ })).toBeInTheDocument()
 
-    // Unmount and remount DesktopAgentWorkspace (simulating route switch to readonly entry and back)
+    // Unmount and remount DesktopAgentWorkspace
     first.unmount()
     render(<DesktopAgentWorkspace />)
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
@@ -101,18 +101,21 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
     })
     await user.click(screen.getByRole('button', { name: '开始建模' }))
 
-    // 3. Open connection capsule popover, complete native readonly auth, then takeover (backend returns writerEpoch: 1)
+    // 3. Open connection wizard via topbar popover, complete native readonly auth & takeover (writerEpoch: 1), then return to workbench
     await user.click(screen.getByTestId('connection-capsule-btn'))
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
+    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
     await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
     await waitFor(() => {
-      expect(screen.getByLabelText('顶部项目授权状态')).toHaveTextContent('已授权（只读）')
+      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
     })
 
-    await user.click(screen.getByRole('button', { name: /接管当前草稿|申请原生写入/ }))
+    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
     await waitFor(() => {
       expect(takeoverSpy).toHaveBeenCalledTimes(1)
       expect(screen.getByText(/写入代际 #1/)).toBeInTheDocument()
     })
+    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
 
     // 4. Stale pre-takeover event (writerEpoch: 0) must be dropped after takeover
     act(() => {
@@ -143,7 +146,6 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
     })
 
     // 6. Post-takeover chat must send writerEpoch: 1 (matching backend, not 2!)
-    await user.click(screen.getByTestId('close-connection-popover-btn'))
     const chatInput = screen.getByRole('textbox', { name: '内置对话输入框' })
     await user.type(chatInput, '检查隔套尺寸')
     await user.click(screen.getByRole('button', { name: /发送/ }))

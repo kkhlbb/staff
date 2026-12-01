@@ -532,6 +532,7 @@ export function DesktopAgentWorkspace() {
         initialBaseRevision={session?.fingerprint ?? startupTemplate?.projectDefaults.baseRevision ?? null}
         initialShowOnboarding={initialShowOnboarding}
         initialOnboardingStep={initialOnboardingStep}
+        initialHasActiveProject={session?.status === 'open'}
         initialPreviewSnapshot={startupTemplate?.previewSnapshot}
         initialAssembly3d={project?.assembly3d ?? startupTemplate?.assembly3d}
         initialPartMeshes={startupTemplate?.partMeshes}

@@ -185,6 +185,13 @@
   min-width: 0;
 }
 
+.pa-onboarding-options-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
 .pa-onboarding-stepper {
   display: flex;
   align-items: center;
@@ -207,6 +214,11 @@
   cursor: pointer;
   min-width: 0;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.pa-onboarding-step-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .pa-onboarding-step-pill-active {
@@ -274,7 +286,8 @@
 }
 
 @media (max-width: 1460px) {
-  .pa-onboarding-options-two {
+  .pa-onboarding-options-two,
+  .pa-onboarding-options-three {
     grid-template-columns: 1fr;
   }
 }

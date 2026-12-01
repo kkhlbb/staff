@@ -243,8 +243,8 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
 
     render(<DesktopAgentWorkspace />)
 
-    // Step 1 -> Step 2: Select Model API onboarding path
-    await user.click(await screen.findByTestId('onboarding-continue-current-project-btn'))
+    // Step 1 -> Step 2: Pick a template then select Model API onboarding path
+    await user.click(await screen.findByTestId('onboarding-template-item-proj-plate-01'))
     await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-onboard-no-project')
 
@@ -503,7 +503,10 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     })
 
     // Advance to Step 2 and configure Model API in onboarding
-    await user.click(await screen.findByTestId('onboarding-continue-current-project-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-stepper-connect')).toBeEnabled()
+    })
+    await user.click(screen.getByTestId('onboarding-stepper-connect'))
     await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-opened-e2e')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
@@ -512,19 +515,22 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     })
     await user.click(screen.getByRole('button', { name: '开始建模' }))
 
-    // Readonly auth -> writer takeover (writerEpoch: 0 -> 1)
+    // Readonly auth -> writer takeover (writerEpoch: 0 -> 1) via connection wizard
     await user.click(screen.getByTestId('connection-capsule-btn'))
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
+    await user.click(screen.getByRole('button', { name: /连接本地 Agent/ }))
     await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
     await waitFor(() => {
       expect(requestM1ProjectAuthorization).toHaveBeenCalledTimes(1)
-      expect(screen.getByLabelText('顶部项目授权状态')).toHaveTextContent('已授权（只读）')
+      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
     })
 
-    await user.click(screen.getByRole('button', { name: /接管当前草稿|申请原生写入/ }))
+    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
     await waitFor(() => {
       expect(takeoverM1Draft).toHaveBeenCalledTimes(1)
       expect(screen.getByText(/写入代际 #1/)).toBeInTheDocument()
     })
+    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
 
     // Post-takeover stale writerEpoch 0 event is dropped
     act(() => {
@@ -640,7 +646,6 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       />,
     )
 
-    const banner = screen.getByRole('banner')
     const svg = screen.getByTestId('m2-three-fallback-svg')
     const baseTopFace = svg.querySelector('[data-range-object-id="feat-base-top-face"]') as Element
     const bracketFace = svg.querySelector('[data-range-object-id="feat-bracket-bottom-face"]') as Element
@@ -656,36 +661,36 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     await user.click(screen.getByTestId('physics-config-save-btn'))
     expect(await screen.findByText(/WRITER_REVOKED/)).toBeInTheDocument()
 
-    // Phase B: Complete readonly auth + writer takeover -> lease active
+    // Phase B: Complete readonly auth + writer takeover via connection wizard -> lease active
     await user.click(screen.getByTestId('connection-capsule-btn'))
-    const authButtons = screen.getAllByRole('button', { name: '申请原生只读授权' })
-    await user.click(authButtons[0])
+    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
+    await user.click(screen.getByRole('button', { name: '申请原生只读授权' }))
     await waitFor(() => {
-      expect(screen.getByLabelText('顶部项目授权状态')).toHaveTextContent('已授权（只读）')
+      expect(within(screen.getByRole('region', { name: '项目授权状态' })).getByText('已授权（只读）')).toBeInTheDocument()
     })
-    const takeoverButtons = screen.getAllByRole('button', { name: /接管当前草稿|申请原生写入/ })
-    await user.click(takeoverButtons[0])
+    await user.click(screen.getByRole('button', { name: /申请原生写入/ }))
     await waitFor(() => {
       expect(leased).toBe(true)
     })
-    const closePopoverBtn = screen.queryByTestId('close-connection-popover-btn')
-    if (closePopoverBtn) {
-      await user.click(closePopoverBtn)
-    }
+    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
 
     // Phase C: Retry staging GD&T & Physics -> succeeds and advances draftRevision
-    fireEvent.click(baseTopFace)
+    const refreshedBanner = screen.getByRole('banner')
+    const refreshedSvg = screen.getByTestId('m2-three-fallback-svg')
+    const refreshedBaseTopFace = refreshedSvg.querySelector('[data-range-object-id="feat-base-top-face"]') as Element
+    const refreshedBracketFace = refreshedSvg.querySelector('[data-range-object-id="feat-bracket-bottom-face"]') as Element
+    fireEvent.click(refreshedBaseTopFace)
     await user.click(screen.getByTestId('ctx-action-set-datum'))
     await user.click(screen.getByTestId('assign-datum-C'))
     await waitFor(() => {
-      expect(within(banner).getByText(/草稿 draft-8|草稿 8/)).toBeInTheDocument()
+      expect(within(refreshedBanner).getByText(/草稿 draft-8|草稿 8/)).toBeInTheDocument()
     })
 
-    fireEvent.click(bracketFace)
+    fireEvent.click(refreshedBracketFace)
     await user.click(screen.getByTestId('ctx-action-configure-physics'))
     await user.click(screen.getByTestId('physics-config-save-btn'))
     await waitFor(() => {
-      expect(within(banner).getByText(/草稿 draft-9|草稿 9/)).toBeInTheDocument()
+      expect(within(refreshedBanner).getByText(/草稿 draft-9|草稿 9/)).toBeInTheDocument()
     })
   })
 

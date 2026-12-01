@@ -164,26 +164,26 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
     }
 
     render(
-      <ProjectAgentM1Workbench
-        bridge={bridge}
-        initialShowOnboarding={true}
-        initialOnboardingStep="connect"
-        initialDraftRevision="draft-2"
-        initialConnectionSnapshot={{
-          connectionState: 'connected',
-          source: 'model-api',
-          clientName: 'gpt-4.1',
-          authorizationState: 'authorized-writable',
-        }}
-      />,
+      <>
+        <input aria-label="用户正在输入的控件" />
+        <ProjectAgentM1Workbench
+          bridge={bridge}
+          initialShowOnboarding={false}
+          initialDraftRevision="draft-2"
+          initialConnectionSnapshot={{
+            connectionState: 'connected',
+            source: 'model-api',
+            clientName: 'gpt-4.1',
+            authorizationState: 'authorized-writable',
+          }}
+        />
+      </>,
     )
 
-    // 切到模型 API 面板、选择自定义地址并聚焦到服务地址输入框
-    fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
-    fireEvent.change(screen.getByLabelText('服务商'), { target: { value: 'custom' } })
-    const baseUrlInput = screen.getByLabelText('服务地址')
-    baseUrlInput.focus()
-    expect(document.activeElement).toBe(baseUrlInput)
+    // 聚焦到输入控件
+    const activeInput = screen.getByLabelText('用户正在输入的控件')
+    activeInput.focus()
+    expect(document.activeElement).toBe(activeInput)
 
     act(() => {
       pushM1Event?.({
@@ -197,7 +197,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
     })
 
     expect(screen.getByRole('button', { name: '重连' })).toBeInTheDocument()
-    expect(document.activeElement).toBe(baseUrlInput)
+    expect(document.activeElement).toBe(activeInput)
   })
 
   it('2) 图纸生成失败后焦点自动落到「重试图纸」按钮，重试再次失败仍落回该按钮', async () => {

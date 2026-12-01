@@ -389,9 +389,8 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
     )
 
     // 1) 打开内置模板 1：安装板项目（2 个零件：安装板 + 参考盖板 + 拉出独立对比窗口查看非空 2D 工程图）
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
-    await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
+    await user.click(screen.getByTestId('onboarding-template-item-proj-plate-01'))
+    await user.click(screen.getByTestId('onboarding-skip-connect-btn'))
     await user.click(screen.getByTestId('popout-compare-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
@@ -403,9 +402,10 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
 
     // 2) 切换到内置模板 2：隔套兼容示例（2 个零件：隔套 + 阶梯轴/端盖 + 非空 2D 工程图）
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
-    await user.click(screen.getByTestId('popout-compare-btn'))
+    await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
+    if (!screen.queryByTestId('m2-drawing-svg')) {
+      await user.click(screen.getByTestId('popout-compare-btn'))
+    }
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     })
@@ -414,9 +414,10 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
 
     // 3) 切换到内置模板 3：薄铝盖板翘曲锁紧（3 个零件：双定位孔安装板 + 弹性隔套 + 薄铝盖板 + 非空 2D 工程图）
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
-    await user.click(screen.getByRole('button', { name: '打开项目 薄铝盖板翘曲锁紧' }))
-    await user.click(screen.getByTestId('popout-compare-btn'))
+    await user.click(screen.getByTestId('menu-template-sample-cover-warpage-01'))
+    if (!screen.queryByTestId('m2-drawing-svg')) {
+      await user.click(screen.getByTestId('popout-compare-btn'))
+    }
     await waitFor(() => {
       expect(screen.getByTestId('m2-drawing-svg')).toBeInTheDocument()
     })
@@ -533,8 +534,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
 
     // 切换到薄铝盖板翘曲锁紧模板
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/i }))
-    await user.click(screen.getByRole('button', { name: '打开项目 薄铝盖板翘曲锁紧' }))
+    await user.click(screen.getByTestId('menu-template-sample-cover-warpage-01'))
 
     const viewport = await screen.findByTestId('m2-three-viewport')
     const maxDispMm = Number(viewport.getAttribute('data-max-displacement-mm'))

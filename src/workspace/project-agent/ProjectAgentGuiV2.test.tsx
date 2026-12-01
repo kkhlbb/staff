@@ -78,7 +78,7 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     )
   })
 
-  it('36px 一体化顶栏集成项目菜单完整触达导入、模板、模式切换、只读视图与旧工作台', async () => {
+  it('40px 一体化顶栏集成精简项目菜单，移除旧工作台、只读视图与重复项', async () => {
     const user = userEvent.setup()
 
     render(
@@ -94,35 +94,24 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     const topbar = screen.getByLabelText('顶部连接状态栏')
     expect(topbar).toHaveTextContent('草稿 draft-8')
 
-    // 常态顶栏不再平铺展示低频链接或授权下拉框
+    // 常态顶栏不再展示低频链接、本地浏览按钮或授权下拉框
     expect(within(topbar).queryByRole('link', { name: '只读授权视图' })).not.toBeInTheDocument()
     expect(within(topbar).queryByRole('link', { name: '返回旧工作台' })).not.toBeInTheDocument()
+    expect(within(topbar).queryByTestId('topbar-local-browse-btn')).not.toBeInTheDocument()
     expect(within(topbar).queryByLabelText('写入目标入口')).not.toBeInTheDocument()
 
-    // 打开左侧「项目名 ▾」集成项目菜单验证全部入口可达
+    // 打开左侧「项目名 ▾」精简项目菜单验证核心入口与移除项
     await user.click(screen.getByTestId('more-menu-btn'))
     const menu = screen.getByRole('menu', { name: '项目与工作台菜单' })
-    expect(within(menu).getByRole('menuitem', { name: /切换本地项目/ })).toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: '只读授权视图' })).toHaveAttribute(
-      'href',
-      '#/desktop-m1-readonly',
-    )
-    expect(within(menu).getByRole('menuitem', { name: '返回旧工作台' })).toHaveAttribute(
-      'href',
-      '#/desktop-legacy',
-    )
-
-    // 菜单内切换工作模式同步驱动右侧栏
-    await user.click(within(menu).getByRole('menuitem', { name: /切换到内置模型对话/ }))
-    expect(screen.getByLabelText('内置模式多轮对话侧栏')).toBeInTheDocument()
-
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(
-      within(screen.getByRole('menu', { name: '项目与工作台菜单' })).getByRole('menuitem', {
-        name: /切换到外置 Agent 活动/,
-      }),
-    )
-    expect(screen.getByLabelText('外置模式任务活动侧栏')).toBeInTheDocument()
+    expect(within(menu).getByTestId('menu-new-block')).toHaveTextContent('新建 .cunlian 项目')
+    expect(within(menu).getByTestId('menu-open-project')).toHaveTextContent('打开 .cunlian 项目…')
+    expect(within(menu).getByTestId('menu-import-step')).toHaveTextContent('导入 STEP 装配…')
+    expect(within(menu).getByTestId('menu-ai-config')).toHaveTextContent('AI 连接与模型配置…')
+    expect(within(menu).queryByRole('menuitem', { name: '只读授权视图' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '返回旧工作台' })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: /切换本地项目/ })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: /切换到内置模型对话/ })).not.toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: '查看旧项目迁移差异报告' })).not.toBeInTheDocument()
   })
 
   it('悬浮对象引用条按需浮现（未选中时 100% 隐藏），选中后支持路径展示、带入对话、复制引用与取消选择', async () => {
@@ -246,6 +235,7 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision="v1"
         initialDraftRevision="draft-2"
         initialPreviewSnapshot={{
@@ -275,9 +265,8 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
       />,
     )
 
-    // Step 1: 向导独占聚焦 -> 选定项目进入第 2 步 -> 选模型 API -> 测试连接 -> 开始建模
+    // Step 1: 向导独占聚焦 -> 选模型 API -> 测试连接 -> 开始建模
     expect(screen.queryByLabelText('中央画布')).not.toBeInTheDocument()
-    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-workflow-demo')
     await user.click(screen.getByRole('button', { name: '测试连接' }))

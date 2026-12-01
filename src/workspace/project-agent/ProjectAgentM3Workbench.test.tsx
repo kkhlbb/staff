@@ -721,15 +721,17 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
         initialProjectName="隔套兼容示例"
         initialBaseRevision="v3"
         initialDraftRevision={null}
+        initialMigrationReport={SAMPLE_MIGRATION_REPORT}
       />,
     )
 
-    // 从顶栏「更多 ⋯」菜单触发加载旧项目迁移报告
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: '查看旧项目迁移差异报告' }))
+    // 存在迁移报告时，顶部项目菜单展示「查看旧项目迁移差异报告」，历史面板也可刷新
+    await user.click(screen.getByRole('button', { name: '刷新迁移报告' }))
     expect(getMigrationReport).toHaveBeenCalledWith({ projectId: 'sample-spacer-01' })
 
     const banner = await screen.findByTestId('migration-banner')
+    await user.click(screen.getByTestId('more-menu-btn'))
+    await user.click(screen.getByRole('menuitem', { name: '查看旧项目迁移差异报告' }))
     expect(within(banner).getByText(/\.cunlian v1 隔套项目/)).toBeInTheDocument()
     expect(within(banner).getByText('✓ 原件已保留')).toBeInTheDocument()
     expect(within(banner).getByText('✓ 既有尺寸链兼容')).toBeInTheDocument()
@@ -776,6 +778,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
           requirements: ALL_CONFIRMED_REQUIREMENTS,
           checksInProgress: false,
         }}
+        initialMigrationReport={SAMPLE_MIGRATION_REPORT}
         initialUncommittedDrafts={[
           {
             draftRevision: 'draft-3',
@@ -809,9 +812,8 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
       screen.getByText(/后端尚未接线\/不可用（缺失方法：undoDraftChange）/),
     ).toBeInTheDocument()
 
-    // getMigrationReport 缺失 -> 从「更多 ⋯」菜单触发并诚实提示
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: '查看旧项目迁移差异报告' }))
+    // getMigrationReport 缺失 -> 从历史面板触发并诚实提示
+    await user.click(screen.getByRole('button', { name: '刷新迁移报告' }))
     expect(
       screen.getByText(/后端尚未接线\/不可用（缺失方法：getMigrationReport）/),
     ).toBeInTheDocument()
@@ -1043,8 +1045,6 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
 
     const topBar = screen.getByRole('banner', { name: '顶部连接状态栏' })
     expect(within(topBar).getByText('项目 C')).toBeInTheDocument()
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    expect(screen.getByLabelText('顶部项目授权状态')).toHaveTextContent('未授权')
     // 上一项目 A 的迁移报告、完成视图、活动流均已彻底清空
     expect(screen.queryByTestId('migration-banner')).not.toBeInTheDocument()
     expect(screen.queryByTestId('completion-view')).not.toBeInTheDocument()
@@ -1287,6 +1287,12 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
         initialProjectName="安装板项目"
         initialBaseRevision="v1"
         initialDraftRevision="draft-5"
+        initialConnectionSnapshot={{
+          connectionState: 'connected',
+          source: 'model-api',
+          authorizationState: 'authorized-writable',
+        }}
+        initialMigrationReport={SAMPLE_MIGRATION_REPORT}
         initialUncommittedDrafts={[
           {
             draftRevision: 'draft-5',
@@ -1300,19 +1306,16 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
       />,
     )
 
-    // 1. 同时发起项目 A 的 getMigrationReport（通过「更多 ⋯」菜单）与 undoDraftChange（均在途挂起）
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: '查看旧项目迁移差异报告' }))
+    // 1. 同时发起项目 A 的 getMigrationReport（通过历史面板）与 undoDraftChange（均在途挂起）
+    await user.click(screen.getByRole('button', { name: '刷新迁移报告' }))
     await user.click(screen.getByRole('button', { name: '撤销被阻塞修改' }))
 
     // 2. 切换到项目 B（隔套兼容示例）
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换本地项目/ }))
-    await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
+    await user.click(screen.getByTestId('menu-template-sample-spacer-01'))
 
-    // 验证切项目后已选任务书附件已彻底清空（切换到内置对话并打开「+ 引用」浮层查看）
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByRole('menuitem', { name: /切换到内置模型对话/ }))
+    // 验证切项目后已选任务书附件已彻底清空（打开「+ 引用」浮层查看）
+    await user.click(screen.getByRole('tab', { name: '对话' }))
     await user.click(screen.getByTestId('attach-ref-btn'))
     const taskbookBtn = screen.getByRole('button', { name: /隔套轴向尺寸链基准\.pdf · P1/ })
     expect(taskbookBtn).toHaveAttribute('aria-pressed', 'false')
