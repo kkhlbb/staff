@@ -158,7 +158,10 @@ export function useProjectSwitching({
     setScopeEpoch(tracker.scopeEpoch)
   }
 
-  const handleOpenLocalProject = (item: WorkbenchLocalProject) => {
+  const handleOpenLocalProject = (
+    item: WorkbenchLocalProject,
+    options?: { readonly keepOnboardingOpen?: boolean },
+  ) => {
     const matchedTemplate = findBuiltinTemplateForProject(item.projectId, item.templateId)
     const clonedTemplate = matchedTemplate
       ? cloneTemplateToDraft(matchedTemplate.templateId, {
@@ -194,11 +197,17 @@ export function useProjectSwitching({
       Boolean(trackerRef.current.strictEpochGuardByProject[item.projectId]),
     )
     setSkippedConnection(connectionSource === 'none')
-    setShowOnboarding(false)
-    persistWorkbenchSessionPrefs({
-      skippedOnboarding: true,
-      ...(matchedTemplate ? { templateId: matchedTemplate.templateId } : {}),
-    })
+    if (!options?.keepOnboardingOpen) {
+      setShowOnboarding(false)
+      persistWorkbenchSessionPrefs({
+        skippedOnboarding: true,
+        ...(matchedTemplate ? { templateId: matchedTemplate.templateId } : {}),
+      })
+    } else if (matchedTemplate) {
+      persistWorkbenchSessionPrefs({
+        templateId: matchedTemplate.templateId,
+      })
+    }
     setActiveTemplateContext(
       clonedTemplate
         ? {

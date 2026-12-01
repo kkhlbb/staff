@@ -14,6 +14,7 @@ export function DesktopAgentWorkspace() {
   const [pendingReadonlyAuthSessionId, setPendingReadonlyAuthSessionId] = useState<string | null>(
     null,
   )
+  const [postProjectOnboardingStep, setPostProjectOnboardingStep] = useState<'connect' | null>(null)
   const adapterRef = useRef<DesktopSessionAdapter | null>(null)
   const sessionRef = useRef<DesktopSessionState | null>(null)
   const queueRef = useRef<Promise<unknown>>(Promise.resolve())
@@ -28,6 +29,7 @@ export function DesktopAgentWorkspace() {
     async (
       adapter: DesktopSessionAdapter,
       projectName?: string,
+      options?: { readonly skipPersistOnboarding?: boolean },
     ): Promise<
       | { ok: true; projectId: string; path: string | null }
       | { ok: false; error: { code: string; message: string } }
@@ -47,7 +49,9 @@ export function DesktopAgentWorkspace() {
       if (!result.ok) {
         return result
       }
-      persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+      if (!options?.skipPersistOnboarding) {
+        persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+      }
       return {
         ok: true,
         projectId: result.value.snapshot.project.id,
@@ -248,50 +252,19 @@ export function DesktopAgentWorkspace() {
       return task
     }, [])
 
-  const handleOpenDesktopProject = useCallback(async (): Promise<DesktopProjectOpenForAuthResult> => {
-    const adapter = adapterRef.current
-    if (!adapter) {
-      return { ok: false, message: '桌面项目会话尚未初始化，请稍后重试。' }
-    }
-    const task = queueRef.current.then(async (): Promise<DesktopProjectOpenForAuthResult> => {
-      if (!mountedRef.current) {
-        return { ok: false, cancelled: true }
-      }
-      const result = await adapter.openProject()
-      if (!mountedRef.current) {
-        return { ok: false, cancelled: true }
-      }
-      if (!result.ok) {
-        if (result.error.code === 'CANCELLED') {
-          return { ok: false, cancelled: true }
-        }
-        setError(result.error.message)
-        return { ok: false, message: result.error.message }
-      }
-      setError('')
-      persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-      const opened = result.value
-      return {
-        ok: true,
-        projectId: opened.snapshot.project.id,
-        sessionId: opened.sessionId,
-      }
-    })
-    queueRef.current = task.catch(() => {})
-    return task
-  }, [])
-
-  const handleCreateDesktopProject = useCallback(
-    async (projectName?: string): Promise<DesktopFileActionResult> => {
+  const handleOpenDesktopProject = useCallback(
+    async (options?: {
+      readonly fromOnboarding?: boolean
+    }): Promise<DesktopProjectOpenForAuthResult> => {
       const adapter = adapterRef.current
       if (!adapter) {
         return { ok: false, message: '桌面项目会话尚未初始化，请稍后重试。' }
       }
-      const task = queueRef.current.then(async (): Promise<DesktopFileActionResult> => {
+      const task = queueRef.current.then(async (): Promise<DesktopProjectOpenForAuthResult> => {
         if (!mountedRef.current) {
           return { ok: false, cancelled: true }
         }
-        const result = await createDesktopProjectOp(adapter, projectName)
+        const result = await adapter.openProject()
         if (!mountedRef.current) {
           return { ok: false, cancelled: true }
         }
@@ -303,6 +276,57 @@ export function DesktopAgentWorkspace() {
           return { ok: false, message: result.error.message }
         }
         setError('')
+        if (options?.fromOnboarding) {
+          setPostProjectOnboardingStep('connect')
+        } else {
+          setPostProjectOnboardingStep(null)
+          persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+        }
+        const opened = result.value
+        return {
+          ok: true,
+          projectId: opened.snapshot.project.id,
+          sessionId: opened.sessionId,
+        }
+      })
+      queueRef.current = task.catch(() => {})
+      return task
+    },
+    [],
+  )
+
+  const handleCreateDesktopProject = useCallback(
+    async (
+      projectName?: string,
+      options?: { readonly fromOnboarding?: boolean },
+    ): Promise<DesktopFileActionResult> => {
+      const adapter = adapterRef.current
+      if (!adapter) {
+        return { ok: false, message: '桌面项目会话尚未初始化，请稍后重试。' }
+      }
+      const task = queueRef.current.then(async (): Promise<DesktopFileActionResult> => {
+        if (!mountedRef.current) {
+          return { ok: false, cancelled: true }
+        }
+        const result = await createDesktopProjectOp(adapter, projectName, {
+          skipPersistOnboarding: options?.fromOnboarding,
+        })
+        if (!mountedRef.current) {
+          return { ok: false, cancelled: true }
+        }
+        if (!result.ok) {
+          if (result.error.code === 'CANCELLED') {
+            return { ok: false, cancelled: true }
+          }
+          setError(result.error.message)
+          return { ok: false, message: result.error.message }
+        }
+        setError('')
+        if (options?.fromOnboarding) {
+          setPostProjectOnboardingStep('connect')
+        } else {
+          setPostProjectOnboardingStep(null)
+        }
         return {
           ok: true,
           projectId: result.projectId,
@@ -354,98 +378,113 @@ export function DesktopAgentWorkspace() {
     [saveDesktopProjectOp],
   )
 
-  const handleImportDesktopStep = useCallback(async (): Promise<DesktopFileActionResult> => {
-    const adapter = adapterRef.current
-    const api = typeof window !== 'undefined' ? window.cunlian : undefined
-    if (!adapter || typeof api?.pickModel !== 'function') {
-      return {
-        ok: false,
-        message: '当前环境未提供桌面模型导入接口（pickModel），请在桌面端中使用 STEP/STL 导入。',
-      }
-    }
-    const task = queueRef.current.then(async (): Promise<DesktopFileActionResult> => {
-      if (!mountedRef.current) {
-        return { ok: false, cancelled: true }
-      }
-      let current = sessionRef.current
-      if (current?.status !== 'open' || !current.sessionId) {
-        if (typeof api.newProject !== 'function') {
-          return {
-            ok: false,
-            message: '请先打开或新建本地 .cunlian 项目后再导入模型。',
-          }
+  const handleImportDesktopStep = useCallback(
+    async (options?: { readonly fromOnboarding?: boolean }): Promise<DesktopFileActionResult> => {
+      const adapter = adapterRef.current
+      const api = typeof window !== 'undefined' ? window.cunlian : undefined
+      if (!adapter || typeof api?.pickModel !== 'function') {
+        return {
+          ok: false,
+          message: '当前环境未提供桌面模型导入接口（pickModel），请在桌面端中使用 STEP/STL 导入。',
         }
-        const created = await createDesktopProjectOp(adapter, '新建装配项目')
+      }
+      const task = queueRef.current.then(async (): Promise<DesktopFileActionResult> => {
         if (!mountedRef.current) {
           return { ok: false, cancelled: true }
         }
-        if (!created.ok) {
-          if (created.error.code === 'CANCELLED') {
+        let current = sessionRef.current
+        if (current?.status !== 'open' || !current.sessionId) {
+          if (typeof api.newProject !== 'function') {
+            return {
+              ok: false,
+              message: '请先打开或新建本地 .cunlian 项目后再导入模型。',
+            }
+          }
+          const created = await createDesktopProjectOp(adapter, '新建装配项目', {
+            skipPersistOnboarding: options?.fromOnboarding,
+          })
+          if (!mountedRef.current) {
             return { ok: false, cancelled: true }
           }
-          setError(created.error.message)
-          return { ok: false, message: created.error.message }
+          if (!created.ok) {
+            if (created.error.code === 'CANCELLED') {
+              return { ok: false, cancelled: true }
+            }
+            setError(created.error.message)
+            return { ok: false, message: created.error.message }
+          }
+          current = sessionRef.current
         }
-        current = sessionRef.current
-      }
-      if (!current?.sessionId) {
-        return { ok: false, message: '无法获取活动桌面会话，请先打开或新建 .cunlian 项目。' }
-      }
-      const picked = await api.pickModel({
-        sessionId: current.sessionId,
-        baseEditSeq: current.acceptedSeq,
-      })
-      if (!mountedRef.current) {
-        return { ok: false, cancelled: true }
-      }
-      if (!picked.ok) {
-        if (picked.error.code === 'CANCELLED') {
-          return { ok: false, cancelled: true }
+        if (!current?.sessionId) {
+          return { ok: false, message: '无法获取活动桌面会话，请先打开或新建 .cunlian 项目。' }
         }
-        setError(picked.error.message)
-        return { ok: false, message: picked.error.message }
-      }
-      if (typeof api.commitModel === 'function') {
-        const partName = picked.value.fileName.replace(/\.[^.]+$/, '') || picked.value.fileName
-        const committed = await api.commitModel({
+        const picked = await api.pickModel({
           sessionId: current.sessionId,
           baseEditSeq: current.acceptedSeq,
-          candidateToken: picked.value.candidateToken,
-          expectedCurrentModelRevisionId: null,
-          partName,
-          unitNote: 'mm',
         })
         if (!mountedRef.current) {
           return { ok: false, cancelled: true }
         }
-        if (!committed.ok) {
-          if (typeof api.releaseModel === 'function') {
-            void api.releaseModel({
-              sessionId: current.sessionId,
-              candidateToken: picked.value.candidateToken,
-            })
+        if (!picked.ok) {
+          if (picked.error.code === 'CANCELLED') {
+            return { ok: false, cancelled: true }
           }
-          setError(committed.error.message)
-          return { ok: false, message: committed.error.message }
+          setError(picked.error.message)
+          return { ok: false, message: picked.error.message }
         }
-        await adapter.applyModelMutation(committed.value)
+        if (typeof api.commitModel === 'function') {
+          const partName = picked.value.fileName.replace(/\.[^.]+$/, '') || picked.value.fileName
+          const committed = await api.commitModel({
+            sessionId: current.sessionId,
+            baseEditSeq: current.acceptedSeq,
+            candidateToken: picked.value.candidateToken,
+            expectedCurrentModelRevisionId: null,
+            partName,
+            unitNote: 'mm',
+          })
+          if (!mountedRef.current) {
+            return { ok: false, cancelled: true }
+          }
+          if (!committed.ok) {
+            if (typeof api.releaseModel === 'function') {
+              void api.releaseModel({
+                sessionId: current.sessionId,
+                candidateToken: picked.value.candidateToken,
+              })
+            }
+            setError(committed.error.message)
+            return { ok: false, message: committed.error.message }
+          }
+          await adapter.applyModelMutation(committed.value)
+          setError('')
+          if (options?.fromOnboarding) {
+            setPostProjectOnboardingStep('connect')
+          } else {
+            setPostProjectOnboardingStep(null)
+          }
+          return {
+            ok: true,
+            fileName: picked.value.fileName,
+            message: `已导入并提交模型「${picked.value.fileName}」。`,
+          }
+        }
         setError('')
+        if (options?.fromOnboarding) {
+          setPostProjectOnboardingStep('connect')
+        } else {
+          setPostProjectOnboardingStep(null)
+        }
         return {
           ok: true,
           fileName: picked.value.fileName,
-          message: `已导入并提交模型「${picked.value.fileName}」。`,
+          message: `已选择模型「${picked.value.fileName}」。`,
         }
-      }
-      setError('')
-      return {
-        ok: true,
-        fileName: picked.value.fileName,
-        message: `已选择模型「${picked.value.fileName}」。`,
-      }
-    })
-    queueRef.current = task.catch(() => {})
-    return task
-  }, [createDesktopProjectOp])
+      })
+      queueRef.current = task.catch(() => {})
+      return task
+    },
+    [createDesktopProjectOp],
+  )
 
   const handleAutoReadonlyAuthConsumed = useCallback(() => {
     setPendingReadonlyAuthSessionId(null)
@@ -472,7 +511,7 @@ export function DesktopAgentWorkspace() {
   const startupTemplate = !project
     ? (getBuiltinTemplate(startupTemplateId) ?? getBuiltinTemplate('builtin-mounting-plate'))
     : undefined
-  const initialShowOnboarding = !sessionPrefs?.skippedOnboarding
+  const initialShowOnboarding = postProjectOnboardingStep !== null ? true : !sessionPrefs?.skippedOnboarding
   const boundProjectId =
     session?.status === 'open' && session.path && session.fingerprint
       ? (project?.id ?? null)
@@ -480,6 +519,8 @@ export function DesktopAgentWorkspace() {
   const autoRequestReadonlyAuth = Boolean(
     session?.sessionId && session.sessionId === pendingReadonlyAuthSessionId,
   )
+  const initialOnboardingStep =
+    autoRequestReadonlyAuth || postProjectOnboardingStep === 'connect' ? 'connect' : 'project'
 
   return (
     <>
@@ -490,6 +531,7 @@ export function DesktopAgentWorkspace() {
         initialProjectName={project?.name ?? startupTemplate?.projectDefaults.projectName}
         initialBaseRevision={session?.fingerprint ?? startupTemplate?.projectDefaults.baseRevision ?? null}
         initialShowOnboarding={initialShowOnboarding}
+        initialOnboardingStep={initialOnboardingStep}
         initialPreviewSnapshot={startupTemplate?.previewSnapshot}
         initialAssembly3d={project?.assembly3d ?? startupTemplate?.assembly3d}
         initialPartMeshes={startupTemplate?.partMeshes}

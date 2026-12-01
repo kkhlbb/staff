@@ -344,6 +344,10 @@ export function M2CenterCanvas({
   const drawingStatusMeta = getArtifactStatusMeta(drawing, '图纸', drawingFailure)
   const activeDeformationMode: DeformationViewMode = physicsM4?.deformationMode ?? 'nominal'
   const activeExaggerationScale = physicsM4?.exaggerationScale ?? 25
+  const maxDisplacementMm =
+    physicsM4?.displacementFields && physicsM4.displacementFields.length > 0
+      ? Math.max(...physicsM4.displacementFields.map((field) => field.maxDisplacementMm))
+      : null
 
   const handlePickMeshRange = (range: M2MeshTriangleRange) => {
     const matched =
@@ -656,8 +660,35 @@ export function M2CenterCanvas({
           </span>
         </div>
 
-        {/* Top-Right Pop-Out Independent Comparison Window Button */}
+        {/* Top-Right Slim Deformation Legend & Pop-Out Comparison Window Button */}
         <div className="pa-canvas-overlay-tr">
+          {feature3dAssemblyM1 && maxDisplacementMm !== null && activeDeformationMode !== 'nominal' ? (
+            <div
+              className="pa-canvas-legend pa-mono"
+              data-testid="canvas-deformation-legend"
+              aria-label="变形云图图例"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '11px',
+                color: 'var(--text-3)',
+                userSelect: 'none',
+              }}
+            >
+              <span>变形云图</span>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: '72px',
+                  height: '4px',
+                  borderRadius: '2px',
+                  background: 'linear-gradient(90deg, var(--line-2), var(--warn), var(--accent))',
+                }}
+              />
+              <span>{maxDisplacementMm.toFixed(3)} mm</span>
+            </div>
+          ) : null}
           <button
             type="button"
             data-testid="popout-compare-btn"
@@ -970,6 +1001,9 @@ export function M2CenterCanvas({
               复位
             </button>
           )}
+          <span className="pa-mono pa-muted" aria-hidden="true">
+            1:1 · mm
+          </span>
         </div>
       </div>
     </section>

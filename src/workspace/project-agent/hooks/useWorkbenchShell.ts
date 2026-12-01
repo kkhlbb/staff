@@ -10,8 +10,11 @@ import {
 } from '../workbenchTheme'
 import type { OnboardingChoice, SidebarTab } from '../workbenchHelpers'
 
+export type OnboardingStep = 'project' | 'connect'
+
 export interface UseWorkbenchShellOptions {
   readonly initialShowOnboarding: boolean
+  readonly initialOnboardingStep?: OnboardingStep
   readonly initialSidebarSection: M2SidebarSection
 }
 
@@ -33,6 +36,7 @@ export interface UseWorkbenchShellFocusRecoveryParams {
  */
 export function useWorkbenchShell({
   initialShowOnboarding,
+  initialOnboardingStep = 'project',
   initialSidebarSection,
 }: UseWorkbenchShellOptions) {
   const [theme, setTheme] = useState<WorkbenchTheme>(() => readStoredWorkbenchTheme('dark'))
@@ -50,6 +54,7 @@ export function useWorkbenchShell({
   }, [])
 
   const [showOnboarding, setShowOnboarding] = useState(initialShowOnboarding)
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(initialOnboardingStep)
   const [onboardingChoice, setOnboardingChoice] = useState<OnboardingChoice>('local-agent')
   const [skippedConnection, setSkippedConnection] = useState(false)
   const [sidebarSection, setSidebarSection] = useState<M2SidebarSection>(initialSidebarSection)
@@ -147,6 +152,8 @@ export function useWorkbenchShell({
     handleToggleTheme,
     showOnboarding,
     setShowOnboarding,
+    onboardingStep,
+    setOnboardingStep,
     onboardingChoice,
     setOnboardingChoice,
     skippedConnection,

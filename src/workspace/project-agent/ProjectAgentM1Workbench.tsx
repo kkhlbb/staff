@@ -44,10 +44,17 @@ import { useWorkbenchLayout } from './hooks/useWorkbenchLayout'
 import {
   useWorkbenchSession,
   type DesktopProjectOpenForAuthResult,
+  type OnboardingStep,
 } from './hooks/useWorkbenchSession'
 import { WorkbenchTopBar } from './components/WorkbenchTopBar'
 import { WorkbenchStatusBanners } from './components/WorkbenchStatusBanners'
-import { OnboardingWizard } from './components/OnboardingWizard'
+import {
+  OnboardingWizard,
+  readRecentProjects,
+  recordRecentProject,
+  type OnboardingProjectActionFeedback,
+  type RecentProjectRecord,
+} from './components/OnboardingWizard'
 import { CollaborationSidebar } from './components/CollaborationSidebar'
 import { persistWorkbenchSessionPrefs } from './workbenchTheme'
 
@@ -72,25 +79,34 @@ export interface ProjectAgentM1WorkbenchProps {
   readonly initialDraftRevision?: string | null
   /** Desktop host binding metadata for launching native file selection before readonly auth when unbound. */
   readonly desktopBoundProjectId?: string | null
-  readonly onOpenDesktopProject?: () => Promise<DesktopProjectOpenForAuthResult>
-  readonly onCreateDesktopProject?: (projectName?: string) => Promise<DesktopFileActionResult>
+  readonly onOpenDesktopProject?: (options?: {
+    readonly fromOnboarding?: boolean
+  }) => Promise<DesktopProjectOpenForAuthResult>
+  readonly onCreateDesktopProject?: (
+    projectName?: string,
+    options?: { readonly fromOnboarding?: boolean },
+  ) => Promise<DesktopFileActionResult>
   readonly onSaveDesktopProject?: (options?: {
     readonly saveAs?: boolean
     readonly projectName?: string
   }) => Promise<DesktopFileActionResult>
-  readonly onImportDesktopStep?: () => Promise<DesktopFileActionResult>
+  readonly onImportDesktopStep?: (options?: {
+    readonly fromOnboarding?: boolean
+  }) => Promise<DesktopFileActionResult>
   readonly onRequestDesktopProjectForReadonlyAuth?: (
     requestedProjectId: string,
   ) => Promise<DesktopProjectOpenForAuthResult>
   readonly autoRequestReadonlyAuth?: boolean
   readonly onAutoReadonlyAuthConsumed?: () => void
   readonly localProjects?: readonly WorkbenchLocalProject[]
+  readonly initialRecentProjects?: readonly RecentProjectRecord[]
   readonly availableObjects?: readonly M1SelectedObjectRef[]
   readonly availableTaskbooks?: readonly M1TaskbookReference[]
   readonly initialConnectionSnapshot?: Partial<M1ConnectionStatusSnapshot>
   readonly initialActivities?: readonly M1ExternalActivityItem[]
   readonly initialMessages?: readonly WorkbenchChatMessage[]
   readonly initialShowOnboarding?: boolean
+  readonly initialOnboardingStep?: OnboardingStep
   readonly initialPreviewSnapshot?: Partial<M2PreviewSnapshot>
   readonly initialViewMode?: M2ViewMode
   readonly initialSidebarSection?: WorkbenchSidebarSection
@@ -134,12 +150,14 @@ export function ProjectAgentM1Workbench({
   autoRequestReadonlyAuth = false,
   onAutoReadonlyAuthConsumed,
   localProjects = DEFAULT_LOCAL_PROJECTS,
+  initialRecentProjects,
   availableObjects: availableObjectsProp,
   availableTaskbooks: availableTaskbooksProp,
   initialConnectionSnapshot,
   initialActivities = [],
   initialMessages = [],
   initialShowOnboarding = true,
+  initialOnboardingStep = 'project',
   initialPreviewSnapshot,
   initialViewMode,
   initialSidebarSection = 'conversation',
@@ -167,7 +185,21 @@ export function ProjectAgentM1Workbench({
   )
   const [feature3dUserOverride, setFeature3dUserOverride] = useState<boolean | undefined>(undefined)
   const [feature3dPending, setFeature3dPending] = useState(false)
+  const [onboardingProjectPending, setOnboardingProjectPending] = useState<
+    'new' | 'open' | 'import' | null
+  >(null)
+  const [onboardingProjectFeedback, setOnboardingProjectFeedback] =
+    useState<OnboardingProjectActionFeedback | null>(null)
+  const [recentProjects, setRecentProjects] = useState<readonly RecentProjectRecord[]>(() =>
+    initialRecentProjects ? [...initialRecentProjects] : readRecentProjects(),
+  )
   const snapshotHandleRef = useRef<ViewportSnapshotHandle | null>(null)
+
+  const rememberRecentProject = (
+    entry: Omit<RecentProjectRecord, 'lastOpenedAt'>,
+  ) => {
+    setRecentProjects(recordRecentProject(entry))
+  }
   const transport = useMemo(
     () =>
       resolveWorkbenchTransport({
@@ -185,6 +217,7 @@ export function ProjectAgentM1Workbench({
     desktopBoundProjectId, onRequestDesktopProjectForReadonlyAuth, autoRequestReadonlyAuth,
     onAutoReadonlyAuthConsumed, availableObjectsProp, availableTaskbooksProp,
     initialConnectionSnapshot, initialActivities, initialMessages, initialShowOnboarding,
+    initialOnboardingStep,
     initialPreviewSnapshot, initialViewMode,
     initialSidebarSection: initialSidebarSection === 'simulation' ? 'conversation' : initialSidebarSection,
     initialShowCompletionView, initialFormalVersions, initialUncommittedDrafts,
@@ -356,7 +389,7 @@ export function ProjectAgentM1Workbench({
       })
       return
     }
-    session.setOnboardingChoice('skip-local')
+    session.setOnboardingStep('project')
     session.setShowOnboarding(true)
   }
 
@@ -423,8 +456,247 @@ export function ProjectAgentM1Workbench({
       })
       return
     }
-    session.setOnboardingChoice('skip-local')
+    session.setOnboardingStep('project')
     session.setShowOnboarding(true)
+  }
+
+  const handleOnboardingNewProject = () => {
+    setOnboardingProjectFeedback(null)
+    if (onCreateDesktopProject) {
+      setOnboardingProjectPending('new')
+      void onCreateDesktopProject(undefined, { fromOnboarding: true }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          if (res.projectId) {
+            rememberRecentProject({
+              projectId: res.projectId,
+              projectName: res.fileName ?? res.projectId,
+              filePath: res.fileName ?? null,
+              baseRevision: 'v1',
+              draftRevision: null,
+            })
+          }
+          session.setPreviewMessage(res.message)
+          setOnboardingProjectFeedback({ ok: true, message: res.message })
+          session.setOnboardingStep('connect')
+        } else if (res.cancelled) {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
+        } else {
+          setOnboardingProjectFeedback({ ok: false, message: `新建项目失败：${res.message}` })
+        }
+      })
+      return
+    }
+    const nativeNewProject = typeof window !== 'undefined' ? window.cunlian?.newProject : undefined
+    if (typeof nativeNewProject === 'function') {
+      setOnboardingProjectPending('new')
+      void nativeNewProject({ name: '新建装配项目', template: 'empty' }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          session.handleOpenLocalProject(
+            {
+              projectId: res.value.snapshot.project.id,
+              projectName: res.value.snapshot.project.name,
+              baseRevision: res.value.fingerprint ?? 'v1',
+              draftRevision: null,
+            },
+            { keepOnboardingOpen: true },
+          )
+          const msg = `已新建项目「${res.value.snapshot.project.name}」。`
+          session.setPreviewMessage(msg)
+          setOnboardingProjectFeedback({ ok: true, message: msg })
+          session.setOnboardingStep('connect')
+        } else if (res.error.code === 'CANCELLED') {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消新建项目。' })
+        } else {
+          setOnboardingProjectFeedback({ ok: false, message: `新建项目失败：${res.error.message}` })
+        }
+      })
+      return
+    }
+    session.handleOpenLocalProject(
+      {
+        projectId: 'proj-new-01',
+        projectName: '新建装配项目',
+        baseRevision: null,
+        draftRevision: 'draft-1',
+      },
+      { keepOnboardingOpen: true },
+    )
+    setOnboardingProjectFeedback({
+      ok: true,
+      message: '已初始化空白装配项目「新建装配项目」，可继续连接 AI 或直接进入工作台。',
+    })
+    session.setOnboardingStep('connect')
+  }
+
+  const handleOnboardingOpenProjectFile = () => {
+    setOnboardingProjectFeedback(null)
+    if (onOpenDesktopProject) {
+      setOnboardingProjectPending('open')
+      void onOpenDesktopProject({ fromOnboarding: true }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          rememberRecentProject({
+            projectId: res.projectId,
+            projectName: res.projectId,
+            baseRevision: 'v1',
+            draftRevision: null,
+          })
+          const msg = `已打开本地 .cunlian 项目（${res.projectId}）。`
+          session.setPreviewMessage(msg)
+          setOnboardingProjectFeedback({ ok: true, message: msg })
+          session.setOnboardingStep('connect')
+        } else if (res.cancelled) {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `打开 .cunlian 项目失败：${res.message}`,
+          })
+        }
+      })
+      return
+    }
+    const nativeOpenProject = typeof window !== 'undefined' ? window.cunlian?.openProject : undefined
+    if (typeof nativeOpenProject === 'function') {
+      setOnboardingProjectPending('open')
+      void nativeOpenProject({}).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          session.handleOpenLocalProject(
+            {
+              projectId: res.value.snapshot.project.id,
+              projectName: res.value.snapshot.project.name,
+              baseRevision: res.value.fingerprint ?? 'v1',
+              draftRevision: null,
+            },
+            { keepOnboardingOpen: true },
+          )
+          const msg = `已打开本地 .cunlian 项目「${res.value.snapshot.project.name}」。`
+          session.setPreviewMessage(msg)
+          setOnboardingProjectFeedback({ ok: true, message: msg })
+          session.setOnboardingStep('connect')
+        } else if (res.error.code === 'CANCELLED') {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `打开 .cunlian 项目失败：${res.error.message}`,
+          })
+        }
+      })
+      return
+    }
+    setOnboardingProjectFeedback({
+      ok: false,
+      message: '当前处于浏览器预览模式，无法调用本机选择器打开 .cunlian 文件；请选择下方内置示例模板继续。',
+    })
+  }
+
+  const handleOnboardingImportStep = () => {
+    setOnboardingProjectFeedback(null)
+    if (onImportDesktopStep) {
+      setOnboardingProjectPending('import')
+      void onImportDesktopStep({ fromOnboarding: true }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          if (res.projectId) {
+            rememberRecentProject({
+              projectId: res.projectId,
+              projectName: res.fileName ?? res.projectId,
+              filePath: res.fileName ?? null,
+              baseRevision: 'v1',
+              draftRevision: null,
+            })
+          }
+          session.setPreviewMessage(res.message)
+          setOnboardingProjectFeedback({ ok: true, message: res.message })
+          session.setOnboardingStep('connect')
+        } else if (res.cancelled) {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `导入 STEP/STL 模型失败：${res.message}`,
+          })
+        }
+      })
+      return
+    }
+    const nativePickModel = typeof window !== 'undefined' ? window.cunlian?.pickModel : undefined
+    if (typeof nativePickModel === 'function') {
+      setOnboardingProjectPending('import')
+      void nativePickModel({ sessionId: session.projectId, baseEditSeq: 0 }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          const msg = `已选择模型文件「${res.value.fileName}」。`
+          session.setPreviewMessage(msg)
+          setOnboardingProjectFeedback({ ok: true, message: msg })
+          session.setOnboardingStep('connect')
+        } else if (res.error.code === 'CANCELLED') {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消导入 STEP/STL 模型。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `导入 STEP/STL 模型失败：${res.error.message}`,
+          })
+        }
+      })
+      return
+    }
+    setOnboardingProjectFeedback({
+      ok: false,
+      message: '当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能或选择下方内置示例模板。',
+    })
+  }
+
+  const handleOnboardingSelectTemplate = (item: WorkbenchLocalProject) => {
+    setOnboardingProjectFeedback(null)
+    rememberRecentProject({
+      projectId: item.projectId,
+      projectName: item.projectName,
+      baseRevision: item.baseRevision,
+      draftRevision: item.draftRevision,
+      isSample: item.isSample,
+      templateId: item.templateId,
+    })
+    session.handleOpenLocalProject(item, { keepOnboardingOpen: true })
+    session.setOnboardingStep('connect')
+  }
+
+  const handleOpenRecentProject = (item: RecentProjectRecord) => {
+    setOnboardingProjectFeedback(null)
+    rememberRecentProject({
+      projectId: item.projectId,
+      projectName: item.projectName,
+      filePath: item.filePath ?? null,
+      baseRevision: item.baseRevision,
+      draftRevision: item.draftRevision,
+      isSample: item.isSample,
+      templateId: item.templateId,
+    })
+    persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+    session.handleOpenLocalProject({
+      projectId: item.projectId,
+      projectName: item.projectName,
+      baseRevision: item.baseRevision,
+      draftRevision: item.draftRevision,
+      isSample: item.isSample,
+      templateId: item.templateId,
+    })
+  }
+
+  const handleOpenLocalProjectWithHistory = (item: WorkbenchLocalProject) => {
+    rememberRecentProject({
+      projectId: item.projectId,
+      projectName: item.projectName,
+      baseRevision: item.baseRevision,
+      draftRevision: item.draftRevision,
+      isSample: item.isSample,
+      templateId: item.templateId,
+    })
+    session.handleOpenLocalProject(item)
   }
 
   const handleSaveProject = () => {
@@ -467,7 +739,11 @@ export function ProjectAgentM1Workbench({
     onShortcutNewBlock: handleNewProject,
     onShortcutOpenProject: handleOpenCunlianProject,
     onShortcutSave: handleSaveProject,
-    onShortcutOpenSettings: () => { session.setOnboardingChoice('model-api'); session.setShowOnboarding((prev) => !prev) },
+    onShortcutOpenSettings: () => {
+      session.setOnboardingStep('connect')
+      session.setOnboardingChoice('model-api')
+      session.setShowOnboarding((prev) => !prev)
+    },
   })
 
   const rootClassName = className ? `pa-workbench ${className}` : 'pa-workbench'
@@ -507,7 +783,11 @@ export function ProjectAgentM1Workbench({
         onRequestReadonlyAuthorization={() => { void session.handleRequestReadonlyAuthorization() }}
         onChangeSelectedTakeoverTarget={session.setSelectedTakeoverTarget}
         onTakeoverDraft={() => { void session.handleTakeoverDraft() }}
-        onToggleOnboardingFromPopover={() => { session.setConnectionPopoverOpen(false); session.setShowOnboarding((prev) => !prev) }}
+        onToggleOnboardingFromPopover={() => {
+          session.setConnectionPopoverOpen(false)
+          session.setOnboardingStep('connect')
+          session.setShowOnboarding((prev) => !prev)
+        }}
         hasSaveableResult={session.hasSaveableResult}
         showCompletionView={session.showCompletionView}
         onToggleCompletionView={() => { session.setCommitFeedback(null); session.setShowCompletionView((prev) => !prev) }}
@@ -523,10 +803,14 @@ export function ProjectAgentM1Workbench({
           session.setMoreMenuOpen(false)
         }}
         onToggleTheme={() => { session.handleToggleTheme(); session.setMoreMenuOpen(false) }}
-        onOpenLocalProjectSelector={() => { session.setOnboardingChoice('skip-local'); session.setShowOnboarding(true); session.setMoreMenuOpen(false) }}
+        onOpenLocalProjectSelector={() => {
+          session.setOnboardingStep('project')
+          session.setShowOnboarding(true)
+          session.setMoreMenuOpen(false)
+        }}
         onOpenProjectFile={handleOpenCunlianProject}
         localProjects={localProjects}
-        onOpenLocalProject={session.handleOpenLocalProject}
+        onOpenLocalProject={handleOpenLocalProjectWithHistory}
         onImportStep={handleImportStep}
         onCreateNewBlock={handleNewProject}
         onOpenMigrationReport={() => {
@@ -605,7 +889,10 @@ export function ProjectAgentM1Workbench({
         onTakeoverDraft={() => {
           void session.handleTakeoverDraft()
         }}
-        onOpenOnboarding={() => session.setShowOnboarding(true)}
+        onOpenOnboarding={() => {
+          session.setOnboardingStep('connect')
+          session.setShowOnboarding(true)
+        }}
         readonlyAuthNotice={session.readonlyAuthNotice}
         readonlyAuthError={session.readonlyAuthError}
         takeoverNotice={session.takeoverNotice}
@@ -620,12 +907,24 @@ export function ProjectAgentM1Workbench({
 
       {session.showOnboarding ? (
         <OnboardingWizard
+          onboardingStep={session.onboardingStep}
+          onChangeStep={session.setOnboardingStep}
           onboardingChoice={session.onboardingChoice}
           onSelectChoice={session.setOnboardingChoice}
           onClose={() => {
             persistWorkbenchSessionPrefs({ skippedOnboarding: true })
             session.setShowOnboarding(false)
           }}
+          projectId={session.projectId}
+          projectName={session.projectName}
+          baseRevision={session.baseRevision}
+          draftRevision={session.draftRevision}
+          projectActionPending={onboardingProjectPending}
+          projectActionFeedback={onboardingProjectFeedback}
+          onNewProject={handleOnboardingNewProject}
+          onOpenProjectFile={handleOnboardingOpenProjectFile}
+          onImportStep={handleOnboardingImportStep}
+          onSelectTemplate={handleOnboardingSelectTemplate}
           hasLocalAgentInstallInfo={session.probe.capabilities.localAgentInstallInfo}
           hasConnectionStatus={session.probe.capabilities.connectionStatus}
           hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
@@ -642,7 +941,6 @@ export function ProjectAgentM1Workbench({
           clientName={session.clientName}
           authorizationState={session.authorizationState}
           writerOwner={session.writerOwner}
-          draftRevision={session.draftRevision}
           readonlyAuthPending={session.readonlyAuthPending}
           takeoverPending={session.takeoverPending}
           localAgentCopyFeedback={session.localAgentCopyFeedback}
@@ -706,16 +1004,14 @@ export function ProjectAgentM1Workbench({
             session.setShowOnboarding(false)
           }}
           localProjects={localProjects}
+          recentProjects={recentProjects}
           onSkipDirectlyToWorkbench={() => {
             persistWorkbenchSessionPrefs({ skippedOnboarding: true })
             session.setSkippedConnection(true)
             session.setShowOnboarding(false)
           }}
-          onSkipToLocalProjects={() => {
-            session.setOnboardingChoice('skip-local')
-            session.setSkippedConnection(true)
-          }}
-          onOpenLocalProject={session.handleOpenLocalProject}
+          onOpenLocalProject={handleOpenLocalProjectWithHistory}
+          onOpenRecentProject={handleOpenRecentProject}
           feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}
           feature3dPending={feature3dPending}
           onToggleFeature3dAssemblyM1={(enabled) => {
@@ -976,6 +1272,7 @@ export function ProjectAgentM1Workbench({
             selectedObject={viewport.selectedObject}
             attachPopoverOpen={session.attachPopoverOpen}
             onOpenModelApiOnboarding={() => {
+              session.setOnboardingStep('connect')
               session.setOnboardingChoice('model-api')
               session.setShowOnboarding(true)
             }}

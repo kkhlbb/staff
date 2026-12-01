@@ -103,7 +103,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       registerM1LocalAgent: registerSpy,
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} />)
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
 
     // 自动调用 detectM1LocalAgents
     await waitFor(() => expect(detectSpy).toHaveBeenCalledTimes(1))
@@ -154,7 +154,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       }),
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} />)
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
 
     const btn = await screen.findByRole('button', { name: '一键配置连接 Claude Desktop' })
     await user.click(btn)
@@ -191,6 +191,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     const { unmount } = render(
       <ProjectAgentM1Workbench
         bridge={{}}
+        initialOnboardingStep="connect"
         clipboardWriter={(text) => {
           copied.push(text)
         }}
@@ -213,14 +214,14 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     ;(window as { cunlian?: unknown }).cunlian = {
       detectM1LocalAgents: windowDetectSpy,
     }
-    render(<ProjectAgentM1Workbench />)
+    render(<ProjectAgentM1Workbench initialOnboardingStep="connect" />)
     await waitFor(() => expect(windowDetectSpy).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Codex')).toBeInTheDocument()
   })
 
   it('模型 API 服务商下拉完整包含 11 个预设（含华为云 AgentArts）：选中预设自动填充 URL 与推荐模型并隐藏 URL 输入框，选自定义地址时展开 URL 输入框', async () => {
     const user = userEvent.setup()
-    render(<ProjectAgentM1Workbench bridge={{}} />)
+    render(<ProjectAgentM1Workbench bridge={{}} initialOnboardingStep="connect" />)
 
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
 
@@ -287,7 +288,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       listM1ModelApiModels: listModelsSpy,
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} />)
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
     fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
 
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-deepseek-key' } })
@@ -348,7 +349,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       })),
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} />)
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
     fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-key-1' } })
 
@@ -424,7 +425,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
       testM1ModelApiConnection: testSpy,
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} />)
+    render(<ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />)
     fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
 
     // 切换到本地 Ollama（空 Key）
@@ -486,6 +487,7 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     // 1. 拉取失败 -> 降级手动输入
     const { unmount } = render(
       <ProjectAgentM1Workbench
+        initialOnboardingStep="connect"
         bridge={{
           listM1ModelApiModels: listModelsSpy,
           testM1ModelApiConnection: testSpy,
@@ -522,7 +524,12 @@ describe('UX-CONN-FE-01 零手动配置连接体验', () => {
     unmount()
 
     // 3. 后端未接线 listM1ModelApiModels -> 非阻塞提示 + 手动输入
-    render(<ProjectAgentM1Workbench bridge={{ testM1ModelApiConnection: testSpy }} />)
+    render(
+      <ProjectAgentM1Workbench
+        initialOnboardingStep="connect"
+        bridge={{ testM1ModelApiConnection: testSpy }}
+      />,
+    )
     fireEvent.click(screen.getByRole('button', { name: /使用模型 API/ }))
     fireEvent.change(screen.getByLabelText('密钥'), { target: { value: 'sk-unwired' } })
     expect(screen.getByText(/当前环境未接线自动拉取模型列表/)).toBeInTheDocument()

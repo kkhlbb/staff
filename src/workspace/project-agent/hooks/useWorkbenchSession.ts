@@ -32,9 +32,9 @@ import {
 import { useProjectSwitching } from './useProjectSwitching'
 import { useReviewAndCommit } from './useReviewAndCommit'
 import { useWorkbenchEvents } from './useWorkbenchEvents'
-import { useShellFocusRecovery, useWorkbenchShell } from './useWorkbenchShell'
+import { useShellFocusRecovery, useWorkbenchShell, type OnboardingStep } from './useWorkbenchShell'
 
-export type { DesktopProjectOpenForAuthResult }
+export type { DesktopProjectOpenForAuthResult, OnboardingStep }
 
 export interface UseWorkbenchSessionOptions {
   readonly transport: ElectronTransport
@@ -54,6 +54,7 @@ export interface UseWorkbenchSessionOptions {
   readonly initialActivities: readonly M1ExternalActivityItem[]
   readonly initialMessages: readonly WorkbenchChatMessage[]
   readonly initialShowOnboarding: boolean
+  readonly initialOnboardingStep?: OnboardingStep
   readonly initialPreviewSnapshot?: Partial<M2PreviewSnapshot>
   readonly initialViewMode?: M2ViewMode
   readonly initialSidebarSection: M2SidebarSection
@@ -86,6 +87,7 @@ export function useWorkbenchSession({
   initialActivities,
   initialMessages,
   initialShowOnboarding,
+  initialOnboardingStep = 'project',
   initialPreviewSnapshot,
   initialViewMode,
   initialSidebarSection,
@@ -173,6 +175,7 @@ export function useWorkbenchSession({
 
   const { bindStructureControl, ...shellPublic } = useWorkbenchShell({
     initialShowOnboarding,
+    initialOnboardingStep,
     initialSidebarSection,
   })
 

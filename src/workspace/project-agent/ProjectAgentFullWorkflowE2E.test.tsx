@@ -243,7 +243,8 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
 
     render(<DesktopAgentWorkspace />)
 
-    // Select Model API onboarding path
+    // Step 1 -> Step 2: Select Model API onboarding path
+    await user.click(await screen.findByTestId('onboarding-continue-current-project-btn'))
     await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-onboard-no-project')
 
@@ -501,7 +502,8 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       )
     })
 
-    // Configure Model API in onboarding
+    // Advance to Step 2 and configure Model API in onboarding
+    await user.click(await screen.findByTestId('onboarding-continue-current-project-btn'))
     await user.click(await screen.findByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-opened-e2e')
     await user.click(screen.getByRole('button', { name: '测试连接' }))

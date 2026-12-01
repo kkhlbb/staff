@@ -55,17 +55,27 @@ const TEST_OBJECT_FIXTURES = [
 ] as const
 
 describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
-  it('首次启动展示三路径（连接本地 Agent 推荐 / 使用模型 API / 跳过）并支持顶部随时重选', async () => {
+  it('首次启动先展示第 1 步项目入口，选定项目/示例后进入第 2 步连接路径并支持顶部随时重选', async () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} />)
 
+    // 第 1 步：项目优先
+    expect(screen.getByTestId('onboarding-step-project')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /新建 \.cunlian 项目/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /打开已有 \.cunlian 项目/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /导入 STEP 装配体/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
+
+    // 点击“使用当前项目，前往第 2 步”查看第 2 步连接路径
+    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
+    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /连接本地 Agent/ })).toBeInTheDocument()
     expect(screen.getByText('推荐')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /使用模型 API/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '先跳过，直接体验工作台' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '暂不连接，直接进入工作台' })).toBeInTheDocument()
 
-    // 点击底部轻量跳过链查看本地项目与示例并打开一个示例项目
-    await user.click(screen.getByRole('button', { name: '先跳过，直接体验工作台' }))
+    // 返回第 1 步并打开一个内置示例项目直接进入工作台
+    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
     expect(screen.getByRole('region', { name: '本地项目与示例' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
 
@@ -73,10 +83,11 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '隔套兼容示例' })).toBeInTheDocument()
 
-    // 顶部连接胶囊 -> “切换连接”可随时重开向导
+    // 顶部连接胶囊 -> “切换连接”可随时重开向导并直达第 2 步连接页
     await user.click(screen.getByTestId('connection-capsule-btn'))
     await user.click(screen.getByRole('button', { name: '切换连接' }))
     expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
   })
 
   it('连接本地 Agent 面板支持复制安装位置配置与说明，并严格分离客户端连接状态与项目授权状态', async () => {
@@ -113,6 +124,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        initialOnboardingStep="connect"
         clipboardWriter={(text) => {
           copiedTexts.push(text)
         }}
@@ -145,7 +157,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
 
   it('窄接口缺失时明确展示“后端尚未接线/不可用”，且不伪造成功或解锁对话', async () => {
     const user = userEvent.setup()
-    render(<ProjectAgentM1Workbench bridge={{}} />)
+    render(<ProjectAgentM1Workbench bridge={{}} initialOnboardingStep="connect" />)
 
     // 本地 Agent 面板提示后端尚未接线/不可用
     expect(screen.getByText(/后端尚未接线\/不可用/)).toBeInTheDocument()
@@ -175,6 +187,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        initialOnboardingStep="connect"
         availableTaskbooks={TEST_TASKBOOK_FIXTURES}
         availableObjects={TEST_OBJECT_FIXTURES}
       />,
@@ -539,6 +552,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'model-api',
@@ -726,6 +740,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'model-api',
@@ -766,7 +781,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
 
     // 4. 切换到其他本地项目 -> 立即重置 apiTesting，按钮不再卡死
-    await user.click(screen.getByRole('button', { name: '先跳过，直接体验工作台' }))
+    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
     await user.click(screen.getByRole('button', { name: '打开项目 隔套兼容示例' }))
     await user.click(screen.getByTestId('connection-capsule-btn'))
     await user.click(screen.getByRole('button', { name: '切换连接' }))
@@ -1263,6 +1278,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        initialOnboardingStep="connect"
         initialDraftRevision="draft-2"
         availableTaskbooks={TEST_TASKBOOK_FIXTURES}
         availableObjects={TEST_OBJECT_FIXTURES}
@@ -1470,6 +1486,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialDraftRevision={null}
         initialConnectionSnapshot={{
           connectionState: 'connected',
@@ -1550,6 +1567,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialConnectionSnapshot={{
           connectionState: 'connected',
           source: 'local-agent',
@@ -1666,7 +1684,9 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     }
 
     // 场景 A：真实桥接可用、未注入夹具、无项目真实上下文 -> 严禁发送 tb-plate-p1 / obj-right-hole
-    const { unmount } = render(<ProjectAgentM1Workbench bridge={bridge} />)
+    const { unmount } = render(
+      <ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />,
+    )
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-real-bridge')
     await user.click(screen.getByRole('button', { name: '测试连接' }))
@@ -1685,6 +1705,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        initialOnboardingStep="connect"
         initialPreviewSnapshot={{
           features: [
             {
@@ -1765,6 +1786,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        initialOnboardingStep="connect"
         availableTaskbooks={manyTaskbooks}
         initialMessages={manyMessages}
       />,

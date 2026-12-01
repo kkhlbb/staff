@@ -117,6 +117,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
 
     render(<DesktopAgentWorkspace />)
 
+    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -146,6 +147,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
 
     render(<DesktopAgentWorkspace />)
 
+    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -176,6 +178,7 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
     render(<DesktopAgentWorkspace />)
 
     await screen.findByRole('heading', { name: '已绑定装配项目' })
+    await user.click(screen.getByTestId('onboarding-continue-current-project-btn'))
     const authCard = screen.getByRole('region', { name: '项目授权状态' })
     await user.click(within(authCard).getByRole('button', { name: '申请原生只读授权' }))
 
@@ -218,7 +221,6 @@ describe('DesktopAgentWorkspace：申请原生只读授权直接拉起回归测�
     render(<DesktopAgentWorkspace />)
 
     await screen.findByRole('heading', { name: '初始项目' })
-    await user.click(screen.getByRole('button', { name: '先跳过，直接体验工作台' }))
     await user.click(screen.getByRole('button', { name: '打开项目 安装板项目' }))
 
     // Now on built-in template proj-plate-01 (!== project-initial): trigger from TopBar popover

@@ -281,26 +281,6 @@ export function CollaborationSidebar({
       style={sidebarWidth ? { width: `${sidebarWidth}px` } : undefined}
       data-sidebar-width={sidebarWidth ? String(sidebarWidth) : undefined}
     >
-      {feature3dAssemblyM1 && sidebarSection === 'conversation' && simulationResult ? (
-        <SimulationWhatIfPanel
-          result={simulationResult}
-          computing={simulationComputing}
-          reportExport={reportExport}
-          activeFeatureId={activeAssemblyFeatureId}
-          activeGdtId={activeGdtId}
-          gdtControls={gdtControls}
-          datums={datums}
-          includeCompliant={physicsM4?.includeCompliant}
-          onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
-          physicsSpec={physicsM4?.physicsSpec}
-          onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
-          onUpdateGdtControl={onUpdateGdtControl}
-          onHoverContributor={onHoverContributor}
-          onClickContributor={onClickContributor}
-          defaultExpanded={false}
-        />
-      ) : null}
-
       <div className="pa-sidebar-tabs" role="tablist" aria-label="侧栏功能切换">
         <button
           type="button"
@@ -363,6 +343,26 @@ export function CollaborationSidebar({
           </button>
         ) : null}
       </div>
+
+      {feature3dAssemblyM1 && sidebarSection === 'conversation' && simulationResult ? (
+        <SimulationWhatIfPanel
+          result={simulationResult}
+          computing={simulationComputing}
+          reportExport={reportExport}
+          activeFeatureId={activeAssemblyFeatureId}
+          activeGdtId={activeGdtId}
+          gdtControls={gdtControls}
+          datums={datums}
+          includeCompliant={physicsM4?.includeCompliant}
+          onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
+          physicsSpec={physicsM4?.physicsSpec}
+          onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
+          onUpdateGdtControl={onUpdateGdtControl}
+          onHoverContributor={onHoverContributor}
+          onClickContributor={onClickContributor}
+          defaultExpanded={false}
+        />
+      ) : null}
 
       <div className="pa-sidebar-content">
         {feature3dAssemblyM1 && sidebarSection === 'simulation' && simulationResult ? (
@@ -489,27 +489,31 @@ export function CollaborationSidebar({
                 {activities.map((item) => {
                   const badge = formatActivityStatusLabel(item.status)
                   return (
-                    <li key={item.taskId} className="pa-card">
-                      <div className="pa-header">
+                    <li key={item.taskId} className="pa-approval">
+                      <div className="pa-approval-head">
                         <strong>{item.title}</strong>
                         <span className={`pa-pill ${badge.tone}`}>{badge.label}</span>
                       </div>
-                      {item.lastStep ? <p className="pa-muted">{item.lastStep}</p> : null}
-                      {item.draftRevision ? (
-                        <span className="pa-muted pa-mono">关联草稿：{item.draftRevision}</span>
-                      ) : null}
-                      {item.question ? (
-                        <div className="pa-notice" aria-label="待回答问题">
-                          <span className="pa-pill pa-tone-pending">
-                            {formatQuestionReason(item.question.reason)}
-                          </span>{' '}
-                          <span>{item.question.prompt}</span>
-                          {item.question.sourceExcerpt ? (
-                            <p className="pa-muted">依据：{item.question.sourceExcerpt}</p>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <div className="pa-controls">
+                      <div className="pa-approval-diff pa-mono">
+                        {item.lastStep ? <p className="pa-muted">{item.lastStep}</p> : null}
+                        {item.draftRevision ? (
+                          <div className="pa-d-add">
+                            + 关联草稿：{item.draftRevision}
+                          </div>
+                        ) : null}
+                        {item.question ? (
+                          <div className="pa-notice" aria-label="待回答问题">
+                            <span className="pa-pill pa-tone-pending">
+                              {formatQuestionReason(item.question.reason)}
+                            </span>{' '}
+                            <span>{item.question.prompt}</span>
+                            {item.question.sourceExcerpt ? (
+                              <p className="pa-muted">依据：{item.question.sourceExcerpt}</p>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="pa-approval-foot">
                         <button
                           type="button"
                           className="pa-btn pa-btn-sm"
@@ -657,17 +661,31 @@ export function CollaborationSidebar({
                         <div className="pa-tool-steps" data-testid={`tool-steps-${msg.id}`}>
                           {msg.toolCalls.map((tc, index) => {
                             const display = formatChatToolCallItem(tc)
+                            const statusText =
+                              typeof tc === 'string'
+                                ? '✓'
+                                : tc.status === 'failed'
+                                  ? '✕'
+                                  : '✓'
                             return (
                               <details
                                 key={`${msg.id}-tool-${index}`}
                                 className="pa-tool-step"
                                 data-testid={`tool-step-${msg.id}-${index}`}
                               >
-                                <summary>
+                                <summary className="pa-mono">
                                   <span className="pa-t-dot" aria-hidden="true" />
+                                  <span aria-hidden="true">▸</span>
                                   <span>{display.label}</span>
+                                  <span
+                                    className="pa-d-add"
+                                    style={{ marginLeft: 'auto' }}
+                                    aria-hidden="true"
+                                  >
+                                    {statusText}
+                                  </span>
                                 </summary>
-                                <div className="pa-tool-detail">
+                                <div className="pa-tool-detail pa-mono">
                                   {typeof tc === 'string'
                                     ? '已完成调用'
                                     : 'summary' in tc && tc.summary && tc.summary !== display.label

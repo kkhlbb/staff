@@ -18,6 +18,103 @@ import {
   type OnboardingChoice,
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
+import type { OnboardingStep } from '../hooks/useWorkbenchShell'
+
+export interface OnboardingProjectActionFeedback {
+  readonly ok: boolean
+  readonly message: string
+}
+
+export interface RecentProjectRecord {
+  readonly projectId: string
+  readonly projectName: string
+  readonly filePath?: string | null
+  readonly baseRevision: string | null
+  readonly draftRevision: string | null
+  readonly lastOpenedAt: number
+  readonly isSample?: boolean
+  readonly templateId?: WorkbenchLocalProject['templateId']
+}
+
+export const RECENT_PROJECTS_STORAGE_KEY = 'cunlian.workbench.recentProjects.v1'
+const MAX_RECENT_PROJECTS = 6
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function readRecentProjects(): readonly RecentProjectRecord[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return []
+    }
+    const raw = window.localStorage.getItem(RECENT_PROJECTS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const items: RecentProjectRecord[] = []
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue
+      const rec = entry as Record<string, unknown>
+      if (typeof rec.projectId !== 'string' || !rec.projectId.trim()) continue
+      if (typeof rec.projectName !== 'string' || !rec.projectName.trim()) continue
+      items.push({
+        projectId: rec.projectId,
+        projectName: rec.projectName,
+        filePath: typeof rec.filePath === 'string' ? rec.filePath : null,
+        baseRevision: typeof rec.baseRevision === 'string' ? rec.baseRevision : null,
+        draftRevision: typeof rec.draftRevision === 'string' ? rec.draftRevision : null,
+        lastOpenedAt: typeof rec.lastOpenedAt === 'number' && Number.isFinite(rec.lastOpenedAt)
+          ? rec.lastOpenedAt
+          : 0,
+        isSample: rec.isSample === true ? true : undefined,
+        templateId: typeof rec.templateId === 'string'
+          ? (rec.templateId as WorkbenchLocalProject['templateId'])
+          : undefined,
+      })
+    }
+    return items.slice(0, MAX_RECENT_PROJECTS)
+  } catch {
+    return []
+  }
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function recordRecentProject(
+  entry: Omit<RecentProjectRecord, 'lastOpenedAt'> & { readonly lastOpenedAt?: number },
+): readonly RecentProjectRecord[] {
+  const existing = readRecentProjects()
+  const nextItem: RecentProjectRecord = {
+    projectId: entry.projectId,
+    projectName: entry.projectName,
+    filePath: entry.filePath ?? null,
+    baseRevision: entry.baseRevision,
+    draftRevision: entry.draftRevision,
+    lastOpenedAt: entry.lastOpenedAt ?? Date.now(),
+    isSample: entry.isSample,
+    templateId: entry.templateId,
+  }
+  const deduped = [
+    nextItem,
+    ...existing.filter((item) => item.projectId !== nextItem.projectId),
+  ].slice(0, MAX_RECENT_PROJECTS)
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(RECENT_PROJECTS_STORAGE_KEY, JSON.stringify(deduped))
+    }
+  } catch {
+    // Ignore storage quota or restricted storage errors
+  }
+  return deduped
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function clearRecentProjects(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(RECENT_PROJECTS_STORAGE_KEY)
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
 
 export interface LocalAgentRegisterFeedback {
   readonly ok: boolean
@@ -36,9 +133,23 @@ export interface ModelApiFailureNotice {
 }
 
 export interface OnboardingWizardProps {
+  readonly onboardingStep: OnboardingStep
+  readonly onChangeStep: (step: OnboardingStep) => void
   readonly onboardingChoice: OnboardingChoice
   readonly onSelectChoice: (choice: OnboardingChoice) => void
   readonly onClose: () => void
+
+  // Active project summary & Step 1 project-first actions
+  readonly projectId: string
+  readonly projectName: string
+  readonly baseRevision: string | null
+  readonly draftRevision: string | null
+  readonly projectActionPending?: 'new' | 'open' | 'import' | null
+  readonly projectActionFeedback?: OnboardingProjectActionFeedback | null
+  readonly onNewProject: () => void
+  readonly onOpenProjectFile: () => void
+  readonly onImportStep: () => void
+  readonly onSelectTemplate: (item: WorkbenchLocalProject) => void
 
   // Capabilities
   readonly hasLocalAgentInstallInfo: boolean
@@ -66,7 +177,6 @@ export interface OnboardingWizardProps {
   readonly clientName: string | null
   readonly authorizationState: M1ProjectAuthorizationState
   readonly writerOwner: string | null
-  readonly draftRevision: string | null
   readonly readonlyAuthPending: boolean
   readonly takeoverPending: boolean
   readonly localAgentCopyFeedback: string | null
@@ -104,11 +214,12 @@ export interface OnboardingWizardProps {
   readonly onTestModelApi: () => void
   readonly onStartBuiltinModeling: () => void
 
-  // Local projects & built-in templates
+  // Local projects, recent projects & built-in templates
   readonly localProjects: readonly WorkbenchLocalProject[]
+  readonly recentProjects?: readonly RecentProjectRecord[]
   readonly onSkipDirectlyToWorkbench: () => void
-  readonly onSkipToLocalProjects: () => void
   readonly onOpenLocalProject: (item: WorkbenchLocalProject) => void
+  readonly onOpenRecentProject?: (item: RecentProjectRecord) => void
 
   // Persistent 3D assembly feature flag toggle (FEATURE_3D_ASSEMBLY_M1)
   readonly feature3dAssemblyM1?: boolean
@@ -117,15 +228,26 @@ export interface OnboardingWizardProps {
 }
 
 /**
- * Scene 1: Focused single-column onboarding wizard with:
- * - Zero-manual-config Local Agent auto-detection & one-click registration
- * - 10 Model API provider presets + auto-fetched model dropdown
- * - Local projects & read-only built-in template entry
+ * Scene 1: Two-step project-first onboarding wizard:
+ * - Step 1: Create/open `.cunlian` project, import STEP assembly, or pick a built-in template
+ * - Step 2: Connect Local Agent (MCP) or Built-in Model API (optional, with direct workbench entry)
  */
 export function OnboardingWizard({
+  onboardingStep,
+  onChangeStep,
   onboardingChoice,
   onSelectChoice,
   onClose,
+  projectId,
+  projectName,
+  baseRevision,
+  draftRevision,
+  projectActionPending = null,
+  projectActionFeedback = null,
+  onNewProject,
+  onOpenProjectFile,
+  onImportStep,
+  onSelectTemplate,
   hasLocalAgentInstallInfo,
   hasConnectionStatus,
   hasDetectLocalAgents,
@@ -142,7 +264,6 @@ export function OnboardingWizard({
   clientName,
   authorizationState,
   writerOwner,
-  draftRevision,
   readonlyAuthPending,
   takeoverPending,
   localAgentCopyFeedback,
@@ -178,9 +299,10 @@ export function OnboardingWizard({
   onTestModelApi,
   onStartBuiltinModeling,
   localProjects,
+  recentProjects = [],
   onSkipDirectlyToWorkbench,
-  onSkipToLocalProjects,
   onOpenLocalProject,
+  onOpenRecentProject,
   feature3dAssemblyM1 = false,
   feature3dPending = false,
   onToggleFeature3dAssemblyM1,
@@ -197,6 +319,8 @@ export function OnboardingWizard({
     }
   }, [onClose])
 
+  const effectiveConnectChoice = onboardingChoice === 'model-api' ? 'model-api' : 'local-agent'
+
   return (
     <div
       className="pa-onboarding-shell pa-onboarding-focused"
@@ -210,9 +334,15 @@ export function OnboardingWizard({
       <section className="pa-panel pa-onboarding-container" aria-label="首次启动与连接向导">
         <div className="pa-header pa-onboarding-hero">
           <div>
-            <h2 className="pa-onboarding-title">选择一种方式连接 AI，开始建模</h2>
+            <h2 className="pa-onboarding-title">
+              {onboardingStep === 'project'
+                ? '第 1 步：新建或打开项目'
+                : '第 2 步：连接本地 Agent 或模型 API（可选）'}
+            </h2>
             <p className="pa-muted">
-              3 步完成一次设计：① 连上 AI → ② 看图对话改图 → ③ 核查并确认保存
+              {onboardingStep === 'project'
+                ? '先确定您的 .cunlian 项目、导入 STEP 装配体或内置示例，再按需连接 AI。'
+                : '项目已就绪。您可接入本地 Agent、配置模型 API，或暂不连接直接进入工作台。'}
             </p>
           </div>
           <button
@@ -227,40 +357,281 @@ export function OnboardingWizard({
           </button>
         </div>
 
-        {/* 2 Primary Choice Cards */}
-        <div className="pa-onboarding-options-two" role="group" aria-label="连接入口选项">
+        {/* 2-Step Quiet Progress Indicator */}
+        <nav className="pa-onboarding-stepper" aria-label="引导步骤">
           <button
             type="button"
-            className={`pa-option-card ${onboardingChoice === 'local-agent' ? 'pa-option-card-active' : ''}`}
-            aria-pressed={onboardingChoice === 'local-agent'}
-            onClick={() => onSelectChoice('local-agent')}
+            data-testid="onboarding-stepper-project"
+            className={`pa-onboarding-step-pill ${onboardingStep === 'project' ? 'pa-onboarding-step-pill-active' : 'pa-onboarding-step-pill-done'}`}
+            aria-current={onboardingStep === 'project' ? 'step' : undefined}
+            onClick={() => onChangeStep('project')}
           >
-            <div className="pa-row">
-              <strong>连接本地 Agent</strong>
-              <span className="pa-pill pa-tone-action">推荐</span>
-            </div>
-            <span className="pa-muted">
-              复制 MCP 配置接入 Claude Desktop / Cursor 等本地客户端，零密钥外发。
-            </span>
+            <span className="pa-onboarding-step-num pa-mono">01</span>
+            <span>选择或新建项目</span>
           </button>
-
+          <span className="pa-onboarding-step-arrow pa-mono" aria-hidden="true">
+            /
+          </span>
           <button
             type="button"
-            className={`pa-option-card ${onboardingChoice === 'model-api' ? 'pa-option-card-active' : ''}`}
-            aria-pressed={onboardingChoice === 'model-api'}
-            onClick={() => onSelectChoice('model-api')}
+            data-testid="onboarding-stepper-connect"
+            className={`pa-onboarding-step-pill ${onboardingStep === 'connect' ? 'pa-onboarding-step-pill-active' : ''}`}
+            aria-current={onboardingStep === 'connect' ? 'step' : undefined}
+            onClick={() => onChangeStep('connect')}
           >
-            <div className="pa-row">
-              <strong>使用模型 API</strong>
-            </div>
-            <span className="pa-muted">
-              填入兼容 OpenAI 的地址、模型名与密钥，直接在寸链内对话建模。
-            </span>
+            <span className="pa-onboarding-step-num pa-mono">02</span>
+            <span>连接 Agent 或模型 API</span>
           </button>
-        </div>
+        </nav>
 
-        {/* Expanded Step for Selected Card ONLY */}
-        {onboardingChoice === 'local-agent' ? (
+        {onboardingStep === 'project' ? (
+          <div className="pa-onboarding-step-body" data-testid="onboarding-step-project">
+            {/* Step 1 Primary Project Actions */}
+            <div className="pa-onboarding-options-two" role="group" aria-label="项目入口选项">
+              <button
+                type="button"
+                data-testid="onboarding-new-project-btn"
+                className="pa-option-card"
+                disabled={projectActionPending !== null}
+                onClick={onNewProject}
+              >
+                <div className="pa-row">
+                  <strong>
+                    {projectActionPending === 'new' ? '正在新建项目…' : '＋ 新建 .cunlian 项目'}
+                  </strong>
+                </div>
+                <span className="pa-muted">
+                  创建并保存新的 <span className="pa-mono">.cunlian</span> 装配项目，支持空白装配体、STEP 导入或尺寸链起点。
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="onboarding-open-project-btn"
+                className="pa-option-card"
+                disabled={projectActionPending !== null}
+                onClick={onOpenProjectFile}
+              >
+                <div className="pa-row">
+                  <strong>
+                    {projectActionPending === 'open' ? '正在打开项目…' : '↗ 打开已有 .cunlian 项目'}
+                  </strong>
+                </div>
+                <span className="pa-muted">
+                  从本机选择已有 <span className="pa-mono">.cunlian</span> 文件，自动恢复 3D 模型、公差与修订历史。
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="onboarding-import-step-btn"
+                className="pa-option-card"
+                disabled={projectActionPending !== null}
+                onClick={onImportStep}
+              >
+                <div className="pa-row">
+                  <strong>
+                    {projectActionPending === 'import' ? '正在导入模型…' : '⤓ 导入 STEP 装配体'}
+                  </strong>
+                </div>
+                <span className="pa-muted">
+                  导入 <span className="pa-mono">.step / .stp / .stl</span> 零件或装配体，快速创建项目并生成 3D 预览。
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="onboarding-continue-current-project-btn"
+                className="pa-option-card"
+                disabled={projectActionPending !== null}
+                onClick={() => onChangeStep('connect')}
+              >
+                <div className="pa-row">
+                  <strong>→ 使用当前项目，前往第 2 步</strong>
+                  <span className="pa-mono pa-muted">{projectName}</span>
+                </div>
+                <span className="pa-muted">
+                  保留当前活动项目（<span className="pa-mono">{projectId}</span>），直接配置本地 Agent 或模型 API。
+                </span>
+              </button>
+            </div>
+
+            {projectActionFeedback ? (
+              <div
+                className={projectActionFeedback.ok ? 'pa-pass-box' : 'pa-notice'}
+                role={projectActionFeedback.ok ? 'status' : 'alert'}
+              >
+                <span>{projectActionFeedback.message}</span>
+              </div>
+            ) : null}
+
+            {/* Recent Projects (Quiet 1-click return list aligned to Claude Code demo) */}
+            {recentProjects.length > 0 ? (
+              <section
+                className="pa-card pa-onboarding-step-card"
+                aria-label="最近项目"
+                data-testid="onboarding-recent-projects"
+              >
+                <div className="pa-header">
+                  <h3 className="pa-title">最近项目</h3>
+                  <span className="pa-muted pa-mono">{recentProjects.length} 项</span>
+                </div>
+                <ul className="pa-list" aria-label="最近打开的项目列表">
+                  {recentProjects.map((item) => (
+                    <li key={item.projectId}>
+                      <button
+                        type="button"
+                        data-testid={`onboarding-recent-item-${item.projectId}`}
+                        className="pa-pm-item"
+                        aria-label={`打开最近项目 ${item.projectName}`}
+                        onClick={() => {
+                          if (onOpenRecentProject) {
+                            onOpenRecentProject(item)
+                          } else {
+                            onOpenLocalProject({
+                              projectId: item.projectId,
+                              projectName: item.projectName,
+                              baseRevision: item.baseRevision,
+                              draftRevision: item.draftRevision,
+                              isSample: item.isSample,
+                              templateId: item.templateId,
+                            })
+                          }
+                        }}
+                      >
+                        <span>{item.projectName}</span>
+                        <span className="pa-pm-k pa-mono">
+                          {item.filePath ?? item.projectId}
+                          {item.draftRevision
+                            ? ` · 草稿 ${item.draftRevision}`
+                            : item.baseRevision
+                              ? ` · ${item.baseRevision}`
+                              : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {/* Built-in Templates & Local Projects */}
+            <section className="pa-card pa-onboarding-step-card" aria-label="本地项目与示例">
+              <div className="pa-header">
+                <h3 className="pa-title">内置示例模板快速体验</h3>
+                <button
+                  type="button"
+                  className="pa-btn pa-btn-sm"
+                  onClick={onSkipDirectlyToWorkbench}
+                >
+                  直接进入当前工作台
+                </button>
+              </div>
+              {localProjects.length === 0 ? (
+                <p className="pa-muted">暂无本地项目与示例</p>
+              ) : (
+                <ul className="pa-list">
+                  {localProjects.map((item) => (
+                    <li key={item.projectId} className="pa-check">
+                      <div>
+                        <div className="pa-row">
+                          <strong>{item.projectName}</strong>
+                          <span className="pa-mono pa-muted">{item.projectId}</span>
+                          {item.isSample ? (
+                            <span className="pa-pill pa-tone-action">示例</span>
+                          ) : null}
+                          <span className="pa-muted pa-mono">
+                            正式版 {item.baseRevision ?? '无'} · 草稿 {item.draftRevision ?? '无'}
+                          </span>
+                        </div>
+                        {item.summary ? <p className="pa-muted">{item.summary}</p> : null}
+                      </div>
+                      <div className="pa-controls">
+                        <button
+                          type="button"
+                          className="pa-btn pa-btn-primary pa-btn-sm"
+                          aria-label={`选择模板 ${item.projectName}`}
+                          onClick={() => onSelectTemplate(item)}
+                        >
+                          选择并继续
+                        </button>
+                        <button
+                          type="button"
+                          className="pa-btn pa-btn-sm"
+                          aria-label={`打开项目 ${item.projectName}`}
+                          onClick={() => onOpenLocalProject(item)}
+                        >
+                          打开项目
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="pa-onboarding-step-body" data-testid="onboarding-step-connect">
+            {/* Active Project Summary Bar */}
+            <section
+              className="pa-onboarding-project-bar"
+              aria-label="当前活动项目摘要"
+              data-testid="onboarding-active-project-summary"
+            >
+              <div className="pa-onboarding-project-meta">
+                <div className="pa-row">
+                  <span className="pa-pill pa-tone-pass">项目已就绪</span>
+                  <strong>{projectName}</strong>
+                  <span className="pa-mono pa-muted">{projectId}</span>
+                </div>
+                <span className="pa-muted pa-mono">
+                  正式版 {baseRevision ?? '无'} · 草稿 {draftRevision ?? '无'}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="onboarding-back-to-project-btn"
+                className="pa-btn pa-btn-ghost pa-btn-sm"
+                onClick={() => onChangeStep('project')}
+              >
+                上一步：更换项目
+              </button>
+            </section>
+
+            {/* 2 Primary Connection Choice Cards */}
+            <div className="pa-onboarding-options-two" role="group" aria-label="连接入口选项">
+              <button
+                type="button"
+                className={`pa-option-card ${effectiveConnectChoice === 'local-agent' ? 'pa-option-card-active' : ''}`}
+                aria-pressed={effectiveConnectChoice === 'local-agent'}
+                onClick={() => onSelectChoice('local-agent')}
+              >
+                <div className="pa-row">
+                  <strong>⌘ 连接本地 Agent（MCP）</strong>
+                  <span className="pa-pill pa-tone-pass">推荐</span>
+                </div>
+                <span className="pa-muted">
+                  一键接入 Claude Code / Codex / Cursor 等本地客户端，零密钥外发，正式提交保留人工确认。
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`pa-option-card ${effectiveConnectChoice === 'model-api' ? 'pa-option-card-active' : ''}`}
+                aria-pressed={effectiveConnectChoice === 'model-api'}
+                onClick={() => onSelectChoice('model-api')}
+              >
+                <div className="pa-row">
+                  <strong>◈ 使用模型 API</strong>
+                </div>
+                <span className="pa-muted">
+                  配置 DeepSeek / OpenAI / Ollama 等兼容接口，直接在右侧控制台对话建模。
+                </span>
+              </button>
+            </div>
+
+            {/* Expanded Step for Selected Card ONLY */}
+            {effectiveConnectChoice === 'local-agent' ? (
           <section className="pa-card pa-onboarding-step-card" aria-label="连接本地 Agent 配置">
             {!hasLocalAgentInstallInfo || !hasConnectionStatus ? (
               <div className="pa-notice" role="alert">
@@ -508,7 +879,7 @@ export function OnboardingWizard({
           </section>
         ) : null}
 
-        {onboardingChoice === 'model-api' ? (
+            {effectiveConnectChoice === 'model-api' ? (
           <section className="pa-card pa-onboarding-step-card" aria-label="使用模型 API 配置">
             {!hasModelApiTest ? (
               <div className="pa-notice" role="alert">
@@ -744,52 +1115,8 @@ export function OnboardingWizard({
             </div>
           </section>
         ) : null}
-
-        {onboardingChoice === 'skip-local' ? (
-          <section className="pa-card pa-onboarding-step-card" aria-label="本地项目与示例">
-            <div className="pa-header">
-              <h3 className="pa-title">选择本地项目或示例直接体验</h3>
-              <button
-                type="button"
-                className="pa-btn pa-btn-sm"
-                onClick={onSkipDirectlyToWorkbench}
-              >
-                直接进入当前工作台
-              </button>
-            </div>
-            {localProjects.length === 0 ? (
-              <p className="pa-muted">暂无本地项目与示例</p>
-            ) : (
-              <ul className="pa-list">
-                {localProjects.map((item) => (
-                  <li key={item.projectId} className="pa-check">
-                    <div>
-                      <div className="pa-row">
-                        <strong>{item.projectName}</strong>
-                        <span className="pa-mono pa-muted">{item.projectId}</span>
-                        {item.isSample ? (
-                          <span className="pa-pill pa-tone-action">示例</span>
-                        ) : null}
-                        <span className="pa-muted pa-mono">
-                          正式版 {item.baseRevision ?? '无'} · 草稿 {item.draftRevision ?? '无'}
-                        </span>
-                      </div>
-                      {item.summary ? <p className="pa-muted">{item.summary}</p> : null}
-                    </div>
-                    <button
-                      type="button"
-                      className="pa-btn pa-btn-sm"
-                      aria-label={`打开项目 ${item.projectName}`}
-                      onClick={() => onOpenLocalProject(item)}
-                    >
-                      打开项目
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        ) : null}
+          </div>
+        )}
 
         {onToggleFeature3dAssemblyM1 ? (
           <section
@@ -818,15 +1145,24 @@ export function OnboardingWizard({
 
         {/* Bottom Skip & Exit Row */}
         <div className="pa-onboarding-skip-row">
-          {onboardingChoice !== 'skip-local' ? (
+          {onboardingStep === 'connect' ? (
+            <button
+              type="button"
+              data-testid="onboarding-skip-connect-btn"
+              className="pa-btn pa-btn-sm"
+              onClick={onSkipDirectlyToWorkbench}
+            >
+              暂不连接，直接进入工作台
+            </button>
+          ) : (
             <button
               type="button"
               className="pa-link-subtle"
-              onClick={onSkipToLocalProjects}
+              onClick={onSkipDirectlyToWorkbench}
             >
               先跳过，直接体验工作台
             </button>
-          ) : null}
+          )}
           <button
             type="button"
             className="pa-btn pa-btn-ghost pa-btn-sm"

@@ -68,6 +68,7 @@ describe('writerEpoch alignment with backend (initial 0 -> first takeover 1)', (
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialProjectId="proj-epoch"
         initialProjectName="代际对齐测试项目"
         initialDraftRevision={null}

@@ -167,6 +167,7 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialDraftRevision="draft-2"
         initialConnectionSnapshot={{
           connectionState: 'connected',
@@ -265,7 +266,13 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       }),
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} initialShowOnboarding={true} />)
+    render(
+      <ProjectAgentM1Workbench
+        bridge={bridge}
+        initialShowOnboarding={true}
+        initialOnboardingStep="connect"
+      />,
+    )
 
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-invalid-key')
@@ -295,7 +302,13 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       }),
     }
 
-    render(<ProjectAgentM1Workbench bridge={bridge} initialShowOnboarding={true} />)
+    render(
+      <ProjectAgentM1Workbench
+        bridge={bridge}
+        initialShowOnboarding={true}
+        initialOnboardingStep="connect"
+      />,
+    )
 
     await user.click(screen.getByRole('button', { name: /使用模型 API/ }))
     await user.type(screen.getByLabelText('密钥'), 'sk-valid-key')

@@ -80,13 +80,14 @@ export interface WorkbenchTopBarProps {
 }
 
 /**
- * 36px integrated frameless custom titlebar (v1.1.0 / v4 prototype):
+ * 40px integrated quiet topbar (Claude Code aesthetic):
  * - `-webkit-app-region: drag` across the bar, `no-drag` on all interactive controls
  * - Automatically reserves platform safe-area insets from `window.cunlianDesktop?.windowChrome`
  *   (macOS left traffic lights / Windows right 138px titleBarOverlay with 1px divider)
- * - Left: 16px geometric vector mark + integrated `项目名 ▾` dropdown menu + pure-text revision status
- * - Center: minimal underline view tabs (`模型` / `工程图` / `并排`)
- * - Right: quiet connection dot trigger, `浅色/深色`, `导出`, and sole `--accent` `保存` action
+ * - Left: quiet geometric brand mark + integrated `项目名 ▾` dropdown menu + monospace revision tag
+ * - Center: minimal underline view tabs (`模型` / `工程图`) with terracotta active underline
+ * - Right: uniform quiet 26px controls (connection dot trigger, `本地浏览`, `浅色/深色`, `导出`)
+ *   and sole terracotta `--accent` `保存` CTA
  */
 export function WorkbenchTopBar({
   projectId,
@@ -557,7 +558,7 @@ export function WorkbenchTopBar({
           <button
             type="button"
             data-testid="topbar-local-browse-btn"
-            className="pa-tb-icon-btn pa-tb-bar-btn"
+            className="pa-tb-icon-btn"
             aria-label="本地浏览"
             title="浏览并切换本地项目"
             onClick={() => {
@@ -590,14 +591,14 @@ export function WorkbenchTopBar({
             title="切换深浅色"
             onClick={onToggleTheme}
           >
-            {theme === 'dark' ? '浅色' : '深色'}
+            {theme === 'dark' ? '◐ 浅色' : '◑ 深色'}
           </button>
 
           {reportExport ? (
             <button
               type="button"
               data-testid="topbar-export-btn"
-              className="pa-tb-icon-btn pa-tb-bar-btn pa-tb-export-btn"
+              className="pa-tb-icon-btn pa-tb-bar-btn"
               aria-label="导出历史版本"
               aria-haspopup="dialog"
               aria-expanded={exportModalOpen}

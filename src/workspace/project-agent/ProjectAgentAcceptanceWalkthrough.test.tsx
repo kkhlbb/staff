@@ -372,6 +372,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       <ProjectAgentM1Workbench
         bridge={externalBridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision={null}
         initialDraftRevision={null}
         forceNarrowViewport={false}
@@ -491,6 +492,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       <ProjectAgentM1Workbench
         bridge={builtinBridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision={null}
         initialDraftRevision={null}
         forceNarrowViewport={false}
@@ -634,6 +636,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision="v1"
         initialDraftRevision="draft-1"
         initialViewMode="split"
@@ -1266,6 +1269,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision="v1"
         initialDraftRevision="draft-2"
         initialPreviewSnapshot={{

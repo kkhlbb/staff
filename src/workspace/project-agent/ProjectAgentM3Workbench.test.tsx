@@ -262,6 +262,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={true}
+        initialOnboardingStep="connect"
         initialBaseRevision="v1"
         initialDraftRevision="draft-3"
         initialPreviewSnapshot={{
