@@ -2,6 +2,22 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.1.6 - 2026-12-01
+
+Unified 4-CLI streaming chat page, taskbook drag-and-drop/picker, MCP draft checkpoints/preview export, interference risk diagnostics, and Windows/CSS polish.
+
+### Added
+- **4-CLI Streaming Chat Bridge (`cliChatBridge.ts`)**: Pure Node `child_process.spawn` streaming integration for **Claude Code**, **Antigravity (`agy`)**, **Codex**, and **DSH (`dsh-run`)** with automatic `.cunlian` path / 3D selection / attached taskbook injection, NDJSON/line stream parsing, process-tree stop (`taskkill /T /F` on Windows), and live `project-updated` canvas refresh.
+- **Unified「对话」Page & Taskbook Drag-and-Drop**: Merged passive `活动` and built-in chat into a single `对话` tab with a quiet composer engine switcher (`Claude Code` / `Antigravity` / `Codex` / `DSH` / `模型 API`), seamless post-onboarding auto-activation, drag-and-drop + `+ 添加任务书` file attachments (PDF/STEP/images), and inline collapsible external MCP activity items.
+- **MCP Draft Checkpoints & Visual Preview**: Added bounded pre-write `.cunlian.checkpoints/` snapshots + post-write disk re-read validation to `stage_change`, plus new `undo_draft` and zero-native-dep `render_preview_png` MCP tools.
+- **Simulation Interference Risk (`P(gap < 0)`)**: Added distinct `干涉风险` badge and Monte Carlo `P(gap < 0)` probability in `SimulationWhatIfPanel` when a gap interval crosses below `0`, distinguished from ordinary `间隙不足`.
+
+### Fixed
+- **CSS Theme & Narrow Topbar Polish**: Removed hardcoded `color-scheme: light;` from `src/index.css`, unified `--bg-surface` / `--surface` naming across `src/index.css` and `styles/tokens.css`, and added `@media (max-width: 1500px)` topbar anti-clipping rules.
+- **Windows 3D Launcher Environment Hygiene**: Added `set ELECTRON_RUN_AS_NODE=` in `寸链-开启3D装配.cmd` to prevent silent exit when launched from parent shells with `ELECTRON_RUN_AS_NODE=1`.
+
+---
+
 ## v1.1.5 - 2026-12-01
 
 Startup flow decoupling, legacy route cleanup (-5,000+ lines), topbar/menu streamlining, and Antigravity + DSH local MCP auto-registration.
