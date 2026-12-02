@@ -721,7 +721,6 @@ export function installM1WorkbenchChannels(ipc: { handle(channel: string, handle
     const resolvedProjectPath = req.projectPath ?? session?.path ?? null
     const resolvedProjectId = req.projectId ?? session?.projectId
     const sender = event.sender
-    const frame = event.senderFrame
     return cliChatBridge.sendCliChat(
       {
         ...req,
@@ -729,11 +728,7 @@ export function installM1WorkbenchChannels(ipc: { handle(channel: string, handle
         ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
       },
       (cliEvent) => {
-        if (
-          !sender.isDestroyed() &&
-          (!frame || event.senderFrame === frame) &&
-          guard.verify(toSenderInfo(event)).ok
-        ) {
+        if (!sender.isDestroyed()) {
           sender.send(IPC_EVENTS.cliChatEvent, cliEvent)
         }
       },

@@ -554,13 +554,33 @@ function readInterval(obj: Record<string, unknown> | null, key: string): readonl
  * into `SimulationDiagnosticResult` + optional `CompliantSimulationSummary` / `PartDisplacementField[]`.
  */
 export function applyAssemblySolverResult(
-  prev: SimulationDiagnosticResult,
+  prev: SimulationDiagnosticResult | null,
   solver: RunAssemblySolverSuccess,
 ): {
   readonly simulationResult: SimulationDiagnosticResult
   readonly compliantSummary?: CompliantSimulationSummary
   readonly displacementFields?: readonly PartDisplacementField[]
 } {
+  const base: SimulationDiagnosticResult = prev ?? {
+    loopId: 'runtime-assembly-loop',
+    title: '装配公差链',
+    nominalMm: 0,
+    meanMm: 0,
+    sigmaMm: 0,
+    threeSigmaLowMm: 0,
+    threeSigmaHighMm: 0,
+    lslMm: 0,
+    uslMm: 0,
+    cp: 0,
+    cpk: 0,
+    ppm: 0,
+    status: 'pass',
+    sampleCount: 10000,
+    histogram: [],
+    pareto: [],
+    computeMs: 0,
+    source: 'transport',
+  }
   const gdt = solver.gdt ?? null
   const gdtMetrics = asRecord(gdt?.whatIf) ?? asRecord(gdt?.baseline) ?? gdt
   const se3 = solver.se3 ?? null
@@ -575,13 +595,13 @@ export function applyAssemblySolverResult(
   const meanMm =
     readFiniteNumber(se3, 'meanMm') ??
     readFiniteNumber(multi, 'meanMm') ??
-    (interval ? (interval[0] + interval[1]) / 2 : prev.meanMm)
+    (interval ? (interval[0] + interval[1]) / 2 : base.meanMm)
 
   const sigmaMm =
     readFiniteNumber(se3, 'sigmaMm') ??
     readFiniteNumber(se3, 'stdDevMm') ??
     readFiniteNumber(multi, 'sigmaMm') ??
-    (interval ? Math.max(0, (interval[1] - interval[0]) / 6) : prev.sigmaMm)
+    (interval ? Math.max(0, (interval[1] - interval[0]) / 6) : base.sigmaMm)
 
   const threeSigmaLowMm = interval ? interval[0] : meanMm - 3 * sigmaMm
   const threeSigmaHighMm = interval ? interval[1] : meanMm + 3 * sigmaMm
@@ -590,35 +610,35 @@ export function applyAssemblySolverResult(
     readFiniteNumber(gdtMetrics, 'cpk') ??
     readFiniteNumber(se3, 'cpk') ??
     readFiniteNumber(multi, 'cpk') ??
-    prev.cpk
+    base.cpk
 
   const cp =
     readFiniteNumber(gdtMetrics, 'cp') ??
     readFiniteNumber(se3, 'cp') ??
     readFiniteNumber(multi, 'cp') ??
-    prev.cp
+    base.cp
 
   const ppm =
     readFiniteNumber(gdtMetrics, 'ppm') ??
     readFiniteNumber(se3, 'ppm') ??
     readFiniteNumber(multi, 'ppm') ??
-    prev.ppm
+    base.ppm
 
   const interferenceProbability =
     readFiniteNumber(se3, 'interferenceProbability') ??
     readFiniteNumber(multi, 'interferenceProbability') ??
-    prev.interferenceProbability
+    base.interferenceProbability
 
   const status: SimulationDiagnosticResult['status'] =
     cpk >= 1.33 ? 'pass' : cpk >= 1.0 ? 'warn' : 'fail'
 
   const gdtContributions = Array.isArray(gdtMetrics?.contributions)
     ? (gdtMetrics.contributions as readonly GdtContributionItem[])
-    : prev.gdtContributions
+    : base.gdtContributions
 
   const gdtWarnings = Array.isArray(gdtMetrics?.warnings)
     ? (gdtMetrics.warnings as readonly GdtValidationWarning[])
-    : prev.gdtWarnings
+    : base.gdtWarnings
 
   const compliantSummary =
     compliant && asRecord(compliant.summary)
@@ -635,7 +655,7 @@ export function applyAssemblySolverResult(
         : undefined
 
   const simulationResult: SimulationDiagnosticResult = {
-    ...prev,
+    ...base,
     meanMm,
     sigmaMm,
     threeSigmaLowMm,

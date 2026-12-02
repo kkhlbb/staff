@@ -23,7 +23,6 @@ import {
 import {
   collectCompliantPartIds,
   computeLocalCompliantDiagnostics,
-  createDefaultM4f1PhysicsFixture,
 } from '../physics3dMath'
 
 export interface UsePhysicsM4f1Options {
@@ -36,7 +35,7 @@ export interface UsePhysicsM4f1Options {
   readonly draftRevision: string | null
   readonly writerEpoch?: number
   readonly partMeshes: readonly PartMesh[]
-  readonly baseSimulationResult: SimulationDiagnosticResult
+  readonly baseSimulationResult: SimulationDiagnosticResult | null
   readonly initialPhysics?: AssemblyPhysicsSpec
   readonly hasExplicitAssembly?: boolean
   readonly initialAiPhysicsDrafts?: readonly AiPhysicsDraftItem[]
@@ -85,13 +84,7 @@ export function usePhysicsM4f1({
   onSetContextFeedback,
   onDraftRevisionUpdated,
 }: UsePhysicsM4f1Options) {
-  const defaultFixture = useMemo(() => createDefaultM4f1PhysicsFixture(), [])
-  const resolvedInitialPhysics =
-    initialPhysics !== undefined
-      ? initialPhysics
-      : hasExplicitAssembly
-        ? undefined
-        : defaultFixture.defaultPhysics
+  const resolvedInitialPhysics = initialPhysics
 
   const [physicsSpec, setPhysicsSpec] = useState<AssemblyPhysicsSpec | undefined>(() =>
     resolvedInitialPhysics,
@@ -115,9 +108,9 @@ export function usePhysicsM4f1({
   )
   const [compliantComputing, setCompliantComputing] = useState(false)
 
-  // AI Physics Drafts state
+  // AI Physics Drafts state (populated only from explicit props or real agent drafts)
   const [aiPhysicsDrafts, setAiPhysicsDrafts] = useState<readonly AiPhysicsDraftItem[]>(() =>
-    initialAiPhysicsDrafts ?? defaultFixture.aiPhysicsDrafts,
+    initialAiPhysicsDrafts ?? [],
   )
   const [appliedPhysicsCount, setAppliedPhysicsCount] = useState<number>(0)
   const [physicsDraftsFeedback, setPhysicsDraftsFeedback] = useState<string | null>(null)
@@ -149,7 +142,10 @@ export function usePhysicsM4f1({
     setDeformationMode('nominal')
     setTransportSummary(null)
     setTransportFields(initialDisplacementFields ? [...initialDisplacementFields] : null)
-  }, [projectId, hasExplicitAssembly, initialPhysics, resolvedInitialPhysics, initialDisplacementFields])
+    setAiPhysicsDrafts(initialAiPhysicsDrafts ?? [])
+    setAppliedPhysicsCount(0)
+    setPhysicsDraftsFeedback(null)
+  }, [projectId, hasExplicitAssembly, initialPhysics, resolvedInitialPhysics, initialDisplacementFields, initialAiPhysicsDrafts])
 
   useEffect(() => {
     return () => {
@@ -164,28 +160,32 @@ export function usePhysicsM4f1({
 
   const localComputed = useMemo(
     () =>
-      computeLocalCompliantDiagnostics(
-        baseSimulationResult,
-        partMeshes,
-        enabled ? physicsSpec : undefined,
-        includeCompliant,
-      ),
+      baseSimulationResult
+        ? computeLocalCompliantDiagnostics(
+            baseSimulationResult,
+            partMeshes,
+            enabled ? physicsSpec : undefined,
+            includeCompliant,
+          )
+        : null,
     [baseSimulationResult, partMeshes, enabled, physicsSpec, includeCompliant],
   )
 
-  const effectiveSummary: CompliantSimulationSummary = transportSummary ?? localComputed.summary
+  const effectiveSummary: CompliantSimulationSummary | undefined =
+    transportSummary ?? localComputed?.summary
 
-  const effectiveSimulationResult: SimulationDiagnosticResult = useMemo(() => {
+  const effectiveSimulationResult: SimulationDiagnosticResult | undefined = useMemo(() => {
+    if (!baseSimulationResult) return undefined
     if (!enabled) return baseSimulationResult
     if (!transportSummary) {
       if (baseSimulationResult.source === 'transport' && !userEditedPhysics) {
         return {
           ...baseSimulationResult,
-          compliantSummary: localComputed.summary,
+          ...(localComputed ? { compliantSummary: localComputed.summary } : {}),
           includeCompliant,
         }
       }
-      return localComputed.result
+      return localComputed?.result ?? baseSimulationResult
     }
 
     const activeMetrics = includeCompliant
@@ -211,14 +211,14 @@ export function usePhysicsM4f1({
       includeCompliant,
       source: 'transport',
     }
-  }, [enabled, baseSimulationResult, transportSummary, localComputed.result, localComputed.summary, includeCompliant, userEditedPhysics])
+  }, [enabled, baseSimulationResult, transportSummary, localComputed, includeCompliant, userEditedPhysics])
 
   const displacementFields: readonly PartDisplacementField[] = useMemo(() => {
     if (!enabled) return []
     if (!includeCompliant) return []
     if (transportFields && transportFields.length > 0) return transportFields
-    return localComputed.displacementFields
-  }, [enabled, includeCompliant, transportFields, localComputed.displacementFields])
+    return localComputed?.displacementFields ?? []
+  }, [enabled, includeCompliant, transportFields, localComputed])
 
   const scheduleCompliantAnalysis = useCallback(
     (whatIfPatch?: PhysicsPatch) => {

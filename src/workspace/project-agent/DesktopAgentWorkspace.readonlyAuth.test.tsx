@@ -363,7 +363,7 @@ describe('v1.1.1 实包验收回归：原生打开 .cunlian 与重新挂载保�
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
   })
 
-  it('P2-A: 切换内置模板后离开并重新挂载 M1，恢复模板上下文且不重弹冷启向导', async () => {
+  it('P2-A: 新建空白项目进入工作台后不注入硬编码示例建议与检查项，重新挂载不重弹冷启向导', async () => {
     const user = userEvent.setup()
     installDesktopCunlianMock({})
 
@@ -371,21 +371,25 @@ describe('v1.1.1 实包验收回归：原生打开 .cunlian 与重新挂载保�
     // Cold start shows onboarding
     expect(screen.getByRole('region', { name: '首次启动与连接向导' })).toBeVisible()
 
-    // Enter workbench then switch to 薄铝盖板 template from topbar menu
+    // Create a brand new empty project and enter workbench
     await user.click(screen.getByTestId('onboarding-new-project-btn'))
     await user.click(await screen.findByRole('button', { name: '进入工作台' }))
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByTestId('menu-template-sample-cover-warpage-01'))
-    expect(screen.getByRole('heading', { name: /薄铝盖板/ })).toBeInTheDocument()
+    // Empty new project must not display hardcoded demo mate/GD&T/physics drafts or checks
+    expect(screen.queryByTestId('ai-mate-drafts-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ai-gdt-drafts-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ai-physics-drafts-card')).not.toBeInTheDocument()
 
-    // Unmount and remount DesktopAgentWorkspace
+    // Switch to 检查 tab -> must have zero hardcoded checks/requirements
+    await user.click(screen.getByTestId('sidebar-tab-review'))
+    expect(screen.queryByText(/安装板/)).not.toBeInTheDocument()
+
+    // Unmount and remount DesktopAgentWorkspace -> does not re-pop onboarding
     first.unmount()
     render(<DesktopAgentWorkspace />)
 
     expect(screen.queryByRole('region', { name: '首次启动与连接向导' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /薄铝盖板/ })).toBeInTheDocument()
   })
 })
 

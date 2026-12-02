@@ -8,7 +8,6 @@ import {
   applyM2DrawingRetryResultWithStatus,
   computeNaturalCompletionSummary,
   createInitialM2CanvasState,
-  DEFAULT_M2_FEATURES,
   formatRevisionDisplay,
   normalizeM2BridgeError,
   reduceM2PreviewEvent,
@@ -102,9 +101,7 @@ export function useAssemblyViewport({
           kind: 'other' as const,
           linkedAnnotationIds: [],
         }))
-      : !hasRealChatBridge
-        ? DEFAULT_M2_FEATURES
-        : [])
+      : [])
 
   const [canvasState, setCanvasState] = useState(() =>
     createInitialM2CanvasState({

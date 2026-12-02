@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getBuiltinTemplate, type BuiltinTemplateId } from '../../templates/registry'
 import { DesktopSessionAdapter, type DesktopSessionState } from '../desktopAdapter'
 import {
   ProjectAgentM1Workbench,
@@ -545,18 +544,13 @@ export function DesktopAgentWorkspace() {
 
   const sessionPrefs = readWorkbenchSessionPrefs()
   const project = session?.snapshot?.project
-  const startupTemplateId: BuiltinTemplateId =
-    (sessionPrefs?.templateId as BuiltinTemplateId | undefined) ?? 'builtin-mounting-plate'
-  const startupTemplate = !project
-    ? (getBuiltinTemplate(startupTemplateId) ?? getBuiltinTemplate('builtin-mounting-plate'))
-    : undefined
   const initialShowOnboarding = postProjectOnboardingStep !== null ? true : !sessionPrefs?.skippedOnboarding
   const boundProjectId =
     session?.status === 'open' && session.path && session.fingerprint
       ? (project?.id ?? null)
       : null
   const autoRequestReadonlyAuth = Boolean(
-    session?.sessionId && session.sessionId === pendingReadonlyAuthSessionId,
+    session?.sessionId && session?.sessionId === pendingReadonlyAuthSessionId,
   )
   const initialOnboardingStep =
     autoRequestReadonlyAuth || postProjectOnboardingStep === 'connect' ? 'connect' : 'project'
@@ -570,17 +564,17 @@ export function DesktopAgentWorkspace() {
       )}
       <ProjectAgentM1Workbench
         key={session?.sessionId ?? 'startup'}
-        initialProjectId={project?.id ?? startupTemplate?.projectDefaults.projectId}
-        initialProjectName={project?.name ?? startupTemplate?.projectDefaults.projectName}
+        initialProjectId={project?.id ?? 'project-untitled'}
+        initialProjectName={project?.name ?? '未命名项目'}
         initialProjectPath={session?.path ?? null}
-        initialBaseRevision={session?.fingerprint ?? startupTemplate?.projectDefaults.baseRevision ?? null}
+        initialBaseRevision={session?.fingerprint ?? null}
         initialShowOnboarding={initialShowOnboarding}
         initialOnboardingStep={initialOnboardingStep}
         initialHasActiveProject={session?.status === 'open'}
-        initialPreviewSnapshot={startupTemplate?.previewSnapshot}
-        initialAssembly3d={project?.assembly3d ?? startupTemplate?.assembly3d}
-        initialPartMeshes={project ? undefined : startupTemplate?.partMeshes}
-        initialSimulationSpec={startupTemplate?.simulationSpec}
+        initialPreviewSnapshot={undefined}
+        initialAssembly3d={project?.assembly3d}
+        initialPartMeshes={[]}
+        initialSimulationSpec={undefined}
         desktopBoundProjectId={canOpenDesktopProject ? boundProjectId : undefined}
         onOpenDesktopProject={canOpenDesktopProject ? handleOpenDesktopProject : undefined}
         onCreateDesktopProject={canCreateDesktopProject ? handleCreateDesktopProject : undefined}

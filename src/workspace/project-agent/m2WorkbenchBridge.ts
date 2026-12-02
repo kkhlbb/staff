@@ -852,13 +852,13 @@ export function createInitialM2CanvasState(params: {
     params.initialViewMode ??
     (aligned ? 'split' : model.status === 'ready' ? 'model' : 'model')
 
-  const features = snap?.features ?? DEFAULT_M2_FEATURES
+  const features = snap?.features ?? []
   const selectedObjectId =
     params.initialSelectedObjectId !== undefined
       ? params.initialSelectedObjectId
       : features[0]?.objectId ?? null
 
-  const annotations = snap?.annotations ?? DEFAULT_M2_ANNOTATIONS
+  const annotations = snap?.annotations ?? []
   const annotationsByRevision: Record<string, readonly M2DrawingAnnotationItem[]> = {}
   if (drawing.revision) {
     annotationsByRevision[drawing.revision] = annotations
@@ -871,7 +871,7 @@ export function createInitialM2CanvasState(params: {
     drawingVectorByRevision[drawing.revision] = drawingVector
   }
 
-  const checks = snap?.checks ?? DEFAULT_M2_CHECKS
+  const checks = snap?.checks ?? []
   const checksInProgress =
     snap?.checksInProgress ?? checks.some((item) => item.status === 'checking')
 
@@ -895,7 +895,7 @@ export function createInitialM2CanvasState(params: {
     modelMesh,
     drawingVector,
     drawingVectorByRevision,
-    requirements: snap?.requirements ?? DEFAULT_M2_REQUIREMENTS,
+    requirements: snap?.requirements ?? [],
     checks,
     history: snap?.history ?? [],
     lastEventSequence: 0,

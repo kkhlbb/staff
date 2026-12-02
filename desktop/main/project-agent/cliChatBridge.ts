@@ -175,15 +175,13 @@ export function buildCliCommandArgs(
         prompt,
         '--output-format',
         'stream-json',
-        '--mode',
-        'auto',
         ...(normalizedSession ? ['--conversation', normalizedSession] : []),
       ]
     case 'codex':
       if (normalizedSession) {
-        return ['exec', 'resume', normalizedSession, '--json', prompt]
+        return ['exec', 'resume', '--skip-git-repo-check', '--json', normalizedSession, prompt]
       }
-      return ['exec', '--json', prompt]
+      return ['exec', '--skip-git-repo-check', '--json', prompt]
     case 'dsh':
       return ['headless', prompt]
   }
@@ -256,6 +254,76 @@ export function parseNdjsonLine(
   }
 
   const eventType = typeof obj.type === 'string' ? obj.type : ''
+  const agyEvent = typeof obj.event === 'string' ? obj.event : ''
+
+  // Antigravity (`agy --output-format stream-json`) event envelope:
+  // { event: "init" | "step_update" | "result", conversation_id, step_update?, result? }
+  if (agyEvent === 'init') {
+    return events
+  }
+  if (agyEvent === 'step_update') {
+    const step = asRecord(obj.step_update)
+    if (step) {
+      const stepSessionId = firstNonEmptyString(step.conversation_id, step.conversationId)
+      if (stepSessionId && stepSessionId !== state.emittedSessionId) {
+        state.emittedSessionId = stepSessionId
+        events.push({ turnId, engineId, type: 'session-id', sessionId: stepSessionId })
+      }
+      const textDelta = firstNonEmptyString(step.text_delta, step.textDelta)
+      if (textDelta) {
+        state.emittedText = true
+        events.push({ turnId, engineId, type: 'text-delta', text: textDelta })
+      }
+      const stepType = typeof step.step_type === 'string' ? step.step_type : ''
+      const toolName = firstNonEmptyString(step.tool_name, step.toolName, step.name)
+      if (
+        toolName ||
+        (stepType.length > 0 &&
+          stepType !== 'user_input' &&
+          stepType !== 'agent_response' &&
+          stepType !== 'thinking' &&
+          stepType !== 'thought')
+      ) {
+        const rawState = typeof step.state === 'string' ? step.state.toUpperCase() : ''
+        const toolStatus: 'running' | 'done' | 'error' =
+          rawState === 'ERROR' || rawState === 'FAILED'
+            ? 'error'
+            : rawState === 'DONE' || rawState === 'COMPLETED'
+              ? 'done'
+              : 'running'
+        events.push({
+          turnId,
+          engineId,
+          type: 'tool-step',
+          toolName: toolName ?? stepType,
+          toolStatus,
+          toolSummary: summarizeToolInput(step.input ?? step.arguments ?? step.output ?? step.summary),
+        })
+      }
+    }
+    return events
+  }
+  if (agyEvent === 'result') {
+    const res = asRecord(obj.result)
+    if (res) {
+      const resSessionId = firstNonEmptyString(res.conversation_id, res.conversationId)
+      if (resSessionId && resSessionId !== state.emittedSessionId) {
+        state.emittedSessionId = resSessionId
+        events.push({ turnId, engineId, type: 'session-id', sessionId: resSessionId })
+      }
+      const status = typeof res.status === 'string' ? res.status.toUpperCase() : ''
+      if (status === 'ERROR' || status === 'FAILED' || Boolean(res.error)) {
+        const errMessage =
+          firstNonEmptyString(res.error, res.message, res.detail) ?? 'Antigravity CLI execution failed'
+        state.emittedError = true
+        events.push({ turnId, engineId, type: 'error', code: 'CLI_RESULT_ERROR', message: errMessage })
+      } else if (!state.emittedText && typeof res.response === 'string' && res.response.length > 0) {
+        state.emittedText = true
+        events.push({ turnId, engineId, type: 'text-delta', text: res.response })
+      }
+    }
+    return events
+  }
 
   if (eventType === 'error' || eventType === 'turn.failed') {
     const errObj = asRecord(obj.error)
@@ -522,13 +590,32 @@ export class CliChatBridge {
     const beforeStat = await this.statProjectFile(req.projectPath)
     const fullPrompt = buildCliPrompt(req)
     const args = buildCliCommandArgs(req.engineId, fullPrompt, req.sessionId)
-    const spawnCwd = req.projectPath ? path.dirname(req.projectPath) : (this.cwd ?? process.cwd())
+    const fallbackCwd = this.cwd ?? (process.cwd() !== '/' ? process.cwd() : this.home)
+    const spawnCwd = req.projectPath ? path.dirname(req.projectPath) : fallbackCwd
+
+    // Enrich PATH for GUI-launched apps (macOS Finder/Dock has minimal /usr/bin:/bin PATH,
+    // which causes #!/usr/bin/env node CLIs like codex/claude to fail with ENOENT).
+    const sep = this.platform === 'win32' ? ';' : ':'
+    const extraPathDirs = [
+      path.dirname(engine.binaryPath),
+      path.join(this.home, '.local', 'bin'),
+      path.join(this.home, 'bin'),
+      ...(this.platform === 'win32'
+        ? [path.join(this.env.APPDATA || path.join(this.home, 'AppData', 'Roaming'), 'npm')]
+        : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']),
+    ]
+    const mergedPath = Array.from(new Set([...extraPathDirs, ...this.pathDirs()])).join(sep)
+    const spawnEnv: NodeJS.ProcessEnv = { ...this.env, PATH: mergedPath }
+    if (this.platform === 'win32') {
+      spawnEnv.Path = mergedPath
+    }
+    delete spawnEnv.ELECTRON_RUN_AS_NODE
 
     let child: ChildProcess
     try {
       child = this.spawnImpl(engine.binaryPath, args, {
         cwd: spawnCwd,
-        env: { ...this.env },
+        env: spawnEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: this.platform !== 'win32',
         windowsHide: true,

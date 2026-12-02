@@ -16,6 +16,7 @@ import type {
   ImportMicMatrixResult,
   StagePhysicsResult,
 } from '../../transport/types'
+import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
 import type { MicMatrixPayloadV1 } from './assembly3dTypes'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
@@ -366,6 +367,7 @@ describe('Cut 2 — File Lifecycle, M2 Preview Snapshot & Honest GD&T/Physics St
           importMicMatrix: importMicAuthFail,
         }}
         feature3dAssemblyM1={true}
+        initialPartMeshes={createDefaultM1bAssemblyFixture().partMeshes}
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
@@ -455,6 +457,7 @@ describe('Cut 2 — File Lifecycle, M2 Preview Snapshot & Honest GD&T/Physics St
           importMicMatrix: importMicOk,
         }}
         feature3dAssemblyM1={true}
+        initialPartMeshes={createDefaultM1bAssemblyFixture().partMeshes}
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"

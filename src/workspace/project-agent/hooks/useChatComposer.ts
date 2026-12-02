@@ -46,7 +46,6 @@ import {
 } from '../assemblyRuntimeAdapter'
 import {
   copyText,
-  DEFAULT_TASKBOOKS,
   deriveTaskbooksFromRequirements,
   type SidebarTab,
   type WorkbenchChatMessage,
@@ -228,7 +227,6 @@ export function useChatComposer({
   clipboardWriter,
 }: UseChatComposerOptions) {
   const probe = transport.probes.m1
-  const hasRealChatBridge = probe.capabilities.builtinChat
 
   const externalActivities = useExternalActivities({
     transport,
@@ -318,9 +316,8 @@ export function useChatComposer({
   const availableTaskbooks: readonly M1TaskbookReference[] = useMemo(() => {
     if (availableTaskbooksProp !== undefined) return availableTaskbooksProp
     if (hasRealRequirementsContext) return deriveTaskbooksFromRequirements(canvasState.requirements)
-    if (!hasRealChatBridge) return DEFAULT_TASKBOOKS
     return []
-  }, [availableTaskbooksProp, hasRealRequirementsContext, canvasState.requirements, hasRealChatBridge])
+  }, [availableTaskbooksProp, hasRealRequirementsContext, canvasState.requirements])
 
   const [attachedRefIds, setAttachedRefIds] = useState<readonly string[]>(() => {
     const initialRefs =
@@ -328,9 +325,7 @@ export function useChatComposer({
         ? availableTaskbooksProp
         : initialPreviewSnapshot?.requirements !== undefined
           ? deriveTaskbooksFromRequirements(initialPreviewSnapshot.requirements)
-          : !hasRealChatBridge
-            ? DEFAULT_TASKBOOKS
-            : []
+          : []
     return initialRefs.length > 0 ? [initialRefs[0].refId] : []
   })
   const [attachedFiles, setAttachedFiles] = useState<readonly CliChatAttachment[]>([])

@@ -6,6 +6,7 @@ import {
   buildCliCommandArgs,
   buildCliPrompt,
   CliChatBridge,
+  parseNdjsonLine,
 } from '../main/project-agent/cliChatBridge'
 import { m1ChatRequest } from '../shared/project-agent/m1-model-api'
 import type { CliChatEvent } from '../shared/project-agent/m1-workbench'
@@ -84,13 +85,96 @@ describe('CliChatBridge', () => {
       '-p', 'hello', '--output-format', 'stream-json', '--verbose', '--resume', 'sess-1', '--allowedTools', 'mcp__cunlian-local__*',
     ])
     expect(buildCliCommandArgs('antigravity', 'hello', 'conv-2')).toEqual([
-      '-p', 'hello', '--output-format', 'stream-json', '--mode', 'auto', '--conversation', 'conv-2',
+      '-p', 'hello', '--output-format', 'stream-json', '--conversation', 'conv-2',
     ])
-    expect(buildCliCommandArgs('codex', 'hello', null)).toEqual(['exec', '--json', 'hello'])
+    expect(buildCliCommandArgs('codex', 'hello', null)).toEqual([
+      'exec', '--skip-git-repo-check', '--json', 'hello',
+    ])
     expect(buildCliCommandArgs('codex', 'hello', 'thread-3')).toEqual([
-      'exec', 'resume', 'thread-3', '--json', 'hello',
+      'exec', 'resume', '--skip-git-repo-check', '--json', 'thread-3', 'hello',
     ])
     expect(buildCliCommandArgs('dsh', 'hello', null)).toEqual(['headless', 'hello'])
+  })
+
+  it('parses real Antigravity (agy) event/step_update/result NDJSON envelopes and enriches GUI PATH', () => {
+    const state = { emittedText: false, emittedSessionId: null, emittedError: false }
+    const initEvents = parseNdjsonLine(
+      JSON.stringify({ event: 'init', conversation_id: 'conv-agy-1', init: { cwd: '/tmp' } }),
+      'turn-agy',
+      'antigravity',
+      state,
+    )
+    expect(initEvents).toContainEqual({
+      turnId: 'turn-agy',
+      engineId: 'antigravity',
+      type: 'session-id',
+      sessionId: 'conv-agy-1',
+    })
+
+    const stepEvents = parseNdjsonLine(
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          conversation_id: 'conv-agy-1',
+          step_index: 1,
+          state: 'ACTIVE',
+          step_type: 'agent_response',
+          text_delta: '你好，已分析公差链。',
+        },
+      }),
+      'turn-agy',
+      'antigravity',
+      state,
+    )
+    expect(stepEvents).toContainEqual({
+      turnId: 'turn-agy',
+      engineId: 'antigravity',
+      type: 'text-delta',
+      text: '你好，已分析公差链。',
+    })
+
+    const toolEvents = parseNdjsonLine(
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          conversation_id: 'conv-agy-1',
+          step_index: 2,
+          state: 'DONE',
+          step_type: 'mcp_tool_call',
+          tool_name: 'stage_change',
+          summary: 'ok',
+        },
+      }),
+      'turn-agy',
+      'antigravity',
+      state,
+    )
+    expect(toolEvents).toContainEqual({
+      turnId: 'turn-agy',
+      engineId: 'antigravity',
+      type: 'tool-step',
+      toolName: 'stage_change',
+      toolStatus: 'done',
+      toolSummary: 'ok',
+    })
+
+    // Result fallback when no prior text_delta was emitted
+    const freshState = { emittedText: false, emittedSessionId: null, emittedError: false }
+    const resEvents = parseNdjsonLine(
+      JSON.stringify({
+        event: 'result',
+        result: { conversation_id: 'conv-agy-2', status: 'SUCCESS', response: 'OK\n' },
+      }),
+      'turn-agy-2',
+      'antigravity',
+      freshState,
+    )
+    expect(resEvents).toContainEqual({
+      turnId: 'turn-agy-2',
+      engineId: 'antigravity',
+      type: 'text-delta',
+      text: 'OK\n',
+    })
   })
 
   it('streams claude-code NDJSON (session-id, text-delta, tool-step) and emits project-updated when .cunlian changes on disk', async () => {

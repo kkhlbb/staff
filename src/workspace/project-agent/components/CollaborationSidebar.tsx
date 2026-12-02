@@ -461,24 +461,30 @@ export function CollaborationSidebar({
 
       {sidebarSection !== 'conversation' ? (
         <div className="pa-sidebar-content">
-          {feature3dAssemblyM1 && sidebarSection === 'simulation' && simulationResult ? (
-            <SimulationWhatIfPanel
-              result={simulationResult}
-              computing={simulationComputing}
-              reportExport={reportExport}
-              activeFeatureId={activeAssemblyFeatureId}
-              activeGdtId={activeGdtId}
-              gdtControls={gdtControls}
-              datums={datums}
-              includeCompliant={physicsM4?.includeCompliant}
-              onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
-              physicsSpec={physicsM4?.physicsSpec}
-              onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
-              onUpdateGdtControl={onUpdateGdtControl}
-              onHoverContributor={onHoverContributor}
-              onClickContributor={onClickContributor}
-              defaultExpanded={true}
-            />
+          {feature3dAssemblyM1 && sidebarSection === 'simulation' ? (
+            simulationResult ? (
+              <SimulationWhatIfPanel
+                result={simulationResult}
+                computing={simulationComputing}
+                reportExport={reportExport}
+                activeFeatureId={activeAssemblyFeatureId}
+                activeGdtId={activeGdtId}
+                gdtControls={gdtControls}
+                datums={datums}
+                includeCompliant={physicsM4?.includeCompliant}
+                onToggleIncludeCompliant={physicsM4?.onToggleIncludeCompliant}
+                physicsSpec={physicsM4?.physicsSpec}
+                onChangeContributorTolerance={(id, val) => onChangeContributorTolerance?.(id, val)}
+                onUpdateGdtControl={onUpdateGdtControl}
+                onHoverContributor={onHoverContributor}
+                onClickContributor={onClickContributor}
+                defaultExpanded={true}
+              />
+            ) : (
+              <div className="pa-empty-guide" data-testid="simulation-empty-state">
+                <p className="pa-muted">当前项目暂无公差仿真结果。请先导入 STEP 装配体并配置配合/测量后运行求解。</p>
+              </div>
+            )
           ) : null}
 
           {sidebarSection !== 'simulation' ? (
