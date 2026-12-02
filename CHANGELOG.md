@@ -2,6 +2,35 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.2.1 - 2026-12-01
+
+Zero-demo empty projects, end-to-end 3D persistence & solver alignment, auto-saved new `.cunlian` drafts, unified CLI-first MCP with `import_step` & build-gate verification, V4.0 dead-code removal, and giant frontend component splits.
+
+### Added
+- **Auto-Saved New Projects (`channels.ts`)**: Creating a new project now immediately persists a real `.cunlian` draft under `~/Documents/Cunlian/` (with `Save As` relocation anytime), eliminating `projectPath === null` dead-ends for CLI/MCP tools.
+- **Real 3D Assembly Persistence (`stageAssemblyPatch`)**: Wired `assembly:stage-patch` IPC end-to-end so 3D mates, measurements, accepted AI mate drafts, GD&T CRUD, datums, physics specs, and MIC matrices persist directly into `.cunlian`, while protecting `assembly3d` / `stepAttachments` / `micMatrixAttachments` from 1D overwrites.
+- **Bidirectional STEP Import (`mcp/tools/import-step.ts` & Chat Drop)**: Added OCCT-powered `import_step` MCP tool (registered in both `cunlian` and `cunlian-local`) and automatic 3D import when dropping/picking `.step`/`.stp` files in the chat pane.
+- **Packaged MCP Build Gate (`scripts/assert-packaged-mcp.mjs`)**: Automated post-package verification spawning the packaged `cunlian-mcp` binary and asserting `initialize`, `tools/list`, and LLM-compatible flat object schemas.
+
+### Changed
+- **CLI-First Convergence**: Removed the "内置模型 API" UI entry from Onboarding, TopBar, Sidebar, and `useChatComposer`, converging 100% onto Local Agent CLI + MCP; defaulted `FEATURE_3D_ASSEMBLY_M1` to `true` and unified all 21 tools in `cunlian-local` (`read_taskbook`, `calc_chain`, `check_requirement`, `render_drawing`, `render_preview_png`, `undo_draft`, `analyze_assembly_3d`, `import_step`, `stage_mate`, `stage_measurement`).
+- **Frontend Modularization**: Split `useAssembly3dM1b.ts` (1,548 → 437 LOC), `CollaborationSidebar.tsx` (1,056 → 389 LOC), and `M2CenterCanvas.tsx` (1,019 → 394 LOC) into cohesive domain sub-hooks and sub-components.
+
+### Fixed
+- **Packaged MCP & Live CLI Execution (7 Root Causes Fixed)**:
+  - Fixed `local-bridge.mjs` startup `ENOENT` crash (`plate.mjs` static JSON import), added standalone `occtLoader.mjs` for `../occt-unified/`, moved `analyze_assembly_3d` solver in-process, fixed ESM `pdf.worker.mjs` resolution, and flattened `analyze_assembly_3d` `inputSchema` (removing top-level `oneOf`/`allOf`).
+  - Added `tryReadyFast(300)` non-launching socket probe so `tools/list` responds in <350ms without cold-launching Electron.
+  - Fixed Antigravity (`agy`) CLI registration via `agy mcp add` + `agy mcp list` detection, NDJSON `event`/`step_update`/`result` parsing, `--dangerously-skip-permissions`, Codex `--skip-git-repo-check --dangerously-bypass-approvals-and-sandbox`, macOS GUI `PATH` enrichment, and CLI disk-edit `preserveBinding` auth preservation.
+- **3D Solver, Lifecycle & Export Fixes**:
+  - Fixed `runAssemblySolver` parameter derivation and What-If protocol alignment + `applyAssemblySolverResult` multivariate/histogram/pareto extraction.
+  - Unblocked real-project checks, `.cunlian` `fileRevisions` formal commit persistence, checkpoint undo, and frictionless local-window write grants (`autoAcquireLocalWriter`).
+  - Fixed Onboarding recent project opening, removed desktop TopBar demo templates, fixed swapped `triggerBrowserBlobDownload` arguments, and eliminated remaining empty-project demo fallbacks.
+
+### Removed
+- Deleted 21 dead V4.0 Agent/Intent/DXF files (-9,175 LOC), 7 dead `src/dxf-view/` files, and 7 dead M1 presentation files.
+
+---
+
 ## v1.2.0 - 2026-12-01
 
 Real OCCT 3D geometry & tolerance solver end-to-end IPC, zero-mock STEP E2E & 4-layer Electron UI audit, 32k+ lines of legacy redundancy cleanup, and live layout/STEP fixes.
