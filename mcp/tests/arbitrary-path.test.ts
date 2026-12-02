@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeProjectFile } from '../../src/project-file/codec'
 import { createLocalBridgeServer } from '../lib/localServer'
 import type { LocalM1Client } from '../localClient'
@@ -308,5 +308,65 @@ describe('MCP arbitrary-path project creation, read, and draft staging', () => {
       ok: false,
       error: { code: 'HUMAN_CONFIRMATION_REQUIRED' },
     })
+  })
+
+  it('uses tryReadyFast without cold-launching Electron on tools/list or offline path tools, and marks legacy M1 tools clearly', async () => {
+    const dir = await makeTempDir()
+    const targetPath = path.join(dir, 'fast-offline.cunlian')
+    const ready = vi.fn(async () => {
+      throw Error('SHOULD_NOT_CALL_READY')
+    })
+    const tryReadyFast = vi.fn(async () => null)
+    const call = vi.fn(async () => {
+      throw Error('SHOULD_NOT_CALL_DESKTOP')
+    })
+    const fastOfflineClient = {
+      initialize: () => {},
+      ready,
+      tryReadyFast,
+      supports: () => false,
+      call,
+    } as unknown as LocalM1Client
+
+    const server = createLocalBridgeServer(fastOfflineClient, async () => 'test')
+    const rpc = async (id: number, method: string, params?: object) =>
+      JSON.parse((await server.handleFrame(JSON.stringify({ jsonrpc: '2.0', id, method, params })))!).result
+
+    const init = await rpc(1, 'initialize', { clientInfo: { name: 'fast-agent' } })
+    expect(init.instructions).toContain('无需调用 authorizeProject 或 acquireWriter')
+
+    const t0 = performance.now()
+    const listed = await rpc(2, 'tools/list', {})
+    expect(performance.now() - t0).toBeLessThan(350)
+    expect(tryReadyFast).toHaveBeenCalledWith(300)
+    expect(ready).not.toHaveBeenCalled()
+
+    const tools = listed.tools as Array<{ name: string; description: string }>
+    const legacyNotice = '[仅限旧版窗口会话/隔套或安装板演示；常规 .cunlian 文件请直接使用 describe_project / import_step / stage_change / analyze_assembly_3d，无需授权弹窗]'
+    for (const legacyName of ['authorizeProject', 'acquireWriter', 'takeOverWriter', 'stageChange', 'moveRightHoleX']) {
+      const tool = tools.find((t) => t.name === legacyName)
+      expect(tool?.description).toContain(legacyNotice)
+    }
+
+    const created = await rpc(3, 'tools/call', {
+      name: 'create_project',
+      arguments: { path: targetPath, name: '快速离线项目', template: 'chain-demo' },
+    })
+    expect(created.isError).toBe(false)
+    expect(created.structuredContent).toMatchObject({ path: targetPath, formalVersionCommitted: false })
+
+    const described = await rpc(4, 'tools/call', {
+      name: 'describe_project',
+      arguments: { path: targetPath },
+    })
+    expect(described.isError).toBe(false)
+
+    const staged = await rpc(5, 'tools/call', {
+      name: 'stage_change',
+      arguments: { path: targetPath, operation: 'update_draft', draft: { assumptions: '快速落盘' } },
+    })
+    expect(staged.isError).toBe(false)
+    expect(ready).not.toHaveBeenCalled()
+    expect(call).not.toHaveBeenCalled()
   })
 })

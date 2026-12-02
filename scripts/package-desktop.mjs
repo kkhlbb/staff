@@ -52,10 +52,12 @@ function run() {
     console.log(`[package-desktop] Wrote Windows 3D launcher: ${launcherPath}`)
   }
   const resources = platform === 'darwin' ? path.join(output, '寸链.app/Contents/Resources') : path.join(output, 'resources')
-  for (const [script, target] of [
+  const assertions = [
     ['assert-packaged-pdf-worker.mjs', path.join(resources, 'app.asar')],
     ['assert-packaged-step.mjs', resources],
-  ]) {
+    ...(platform === 'darwin' ? [['assert-packaged-mcp.mjs', resources]] : []),
+  ]
+  for (const [script, target] of assertions) {
     const asserted = spawnSync(process.execPath, [path.join(root, 'scripts', script), target], { cwd: root, stdio: 'inherit' })
     if (asserted.error) throw asserted.error
     if (asserted.status !== 0) process.exit(asserted.status ?? 1)

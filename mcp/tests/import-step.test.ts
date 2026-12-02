@@ -2,7 +2,8 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { loadKernel } from '../../desktop/main/geometry-prototype/plate.mjs'
+// @ts-expect-error -- untyped ESM OCCT kernel loader
+import { loadOcctKernel } from '../../src/core/geometry/occtLoader.mjs'
 import { decodeProjectFile } from '../../src/project-file/codec'
 import { createLocalBridgeServer } from '../lib/localServer'
 import type { LocalM1Client } from '../localClient'
@@ -24,7 +25,7 @@ afterEach(async () => {
 
 async function generateBoxStepBytes(dx: number, dy: number, dz: number, xOffset = 0): Promise<Uint8Array> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const oc: any = await loadKernel({ print: () => {} })
+  const oc: any = await loadOcctKernel({ print: () => {} })
   const outPath = `/test_box_${Date.now()}_${Math.random().toString(16).slice(2)}.step`
   const handles: { delete?: () => void }[] = []
   const track = <T extends { delete?: () => void }>(h: T): T => {

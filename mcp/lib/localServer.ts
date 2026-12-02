@@ -64,6 +64,8 @@ const OFFLINE_FALLBACK_ERRORS = new Set([
   'INITIALIZE_REQUIRED',
 ])
 
+const LEGACY_M1_NOTICE = '[仅限旧版窗口会话/隔套或安装板演示；常规 .cunlian 文件请直接使用 describe_project / import_step / stage_change / analyze_assembly_3d，无需授权弹窗]'
+
 function arbitraryPathTool(
   client: LocalM1Client,
   spec: { definition: ToolSpec['definition']; run: ToolSpec['run'] },
@@ -72,6 +74,12 @@ function arbitraryPathTool(
     definition: spec.definition,
     async run(args) {
       if (!args || typeof args !== 'object' || Array.isArray(args)) throw Error('INVALID_REQUEST')
+      if (typeof client.tryReadyFast === 'function') {
+        const socket = await client.tryReadyFast(300)
+        if (!socket) {
+          return spec.run(args)
+        }
+      }
       try {
         return await client.call(spec.definition.name, args)
       } catch (error) {
@@ -110,15 +118,15 @@ function toolsFor(client: LocalM1Client): ToolSpec[] {
     { definition: undoDraftDefinition, run: runUndoDraft },
     { definition: assembly3dDefinition, run: runAssembly3d },
     { definition: importStepTool, run: runImportStep },
-    define('authorizeProject', '按项目 ID 请求用户在寸链桌面确认读取已打开的项目。', project),
+    define('authorizeProject', `${LEGACY_M1_NOTICE} 按项目 ID 请求用户在寸链桌面确认读取已打开的项目。`, project),
     define('getContext', '读取获准项目的草稿、写入状态和外部活动。', project),
     define('getExternalActivities', '读取获准项目的外部活动和草稿修订。', project),
-    define('acquireWriter', '请求用户允许写入此项目的草稿。', writer),
-    define('takeOverWriter', '请求用户接管此项目的草稿写入。', writer),
+    define('acquireWriter', `${LEGACY_M1_NOTICE} 请求用户允许写入此项目的草稿。`, writer),
+    define('takeOverWriter', `${LEGACY_M1_NOTICE} 请求用户接管此项目的草稿写入。`, writer),
     define('readWriterContext', '读取当前写入权限对应的草稿和基准。', project),
-    define('stageChange', '创建隔套草稿或补充同一任务缺少的尺寸。尺寸使用 q 整数单位。', stage),
+    define('stageChange', `${LEGACY_M1_NOTICE} 创建隔套草稿或补充同一任务缺少的尺寸。尺寸使用 q 整数单位。`, stage),
     define('revokeWriter', '释放当前连接持有的写入权限。', project),
-    define('moveRightHoleX', '沿 X 轴移动安装板右孔。从 readWriterContext 获取文件基准及安装板草稿修订；deltaQ 每单位为 0.0001 mm。', {
+    define('moveRightHoleX', `${LEGACY_M1_NOTICE} 沿 X 轴移动安装板右孔。从 readWriterContext 获取文件基准及安装板草稿修订；deltaQ 每单位为 0.0001 mm。`, {
       ...project, baseRevision: { type: 'string' }, expectedDraftRevision: { type: 'string' },
       idempotencyKey: { type: 'string' }, deltaQ: { type: 'integer', not: { const: 0 } },
     }),
@@ -129,7 +137,7 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
   return createStdioServer({
     name: 'cunlian-local',
     version,
-    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、导入 STEP 模型、读取项目与任务书 PDF、计算尺寸链、校验条款、渲染工程图与 PNG 预览、分析 3D 装配、暂存草稿修改及撤销检查点；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
+    instructions: '所有基于路径的工具（create_project / describe_project / import_step / stage_change / undo_draft / read_taskbook / calc_chain / check_requirement / render_drawing / render_preview_png / analyze_assembly_3d）均直接读写任意合法绝对路径的 .cunlian 文件，无需调用 authorizeProject 或 acquireWriter，也无需桌面授权弹窗。authorizeProject / acquireWriter / takeOverWriter / stageChange / moveRightHoleX 仅限旧版已打开窗口会话（隔套/安装板演示）按项目 ID 协作使用。正式版本提交必须由人工在寸链桌面确认。',
     tools: () => [
       ...toolsFor(client),
       ...featureTools.filter(tool => client.supports(tool.name)).map(tool => ({
@@ -157,7 +165,10 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
       if (featureTools.some(tool => tool.name === name)) await client.ready()
     },
     async list() {
-      await client.ready().catch(() => mcpLog('本地桌面端点未就绪'))
+      const socket = typeof client.tryReadyFast === 'function'
+        ? await client.tryReadyFast(300)
+        : await client.ready().catch(() => null)
+      if (!socket) mcpLog('本地桌面端点未就绪')
     },
   })
 }

@@ -78,11 +78,39 @@ describe('CliChatBridge', () => {
     expect(prompt).toContain('face:spacer-end-A')
     expect(prompt).toContain('taskbook-pdf: taskbook.pdf (/tmp/work/taskbook.pdf)')
     expect(prompt).toContain('cunlian-local')
+    expect(prompt).toContain('describe_project')
+    expect(prompt).toContain('import_step')
+    expect(prompt).toContain('stage_change')
+    expect(prompt).toContain('analyze_assembly_3d')
+    expect(prompt).toContain('undo_draft')
+    expect(prompt).toContain('read_taskbook')
+    expect(prompt).toContain('NEVER call legacy window-lease tools (authorizeProject, acquireWriter, stageChange)')
     expect(prompt).toContain('never silently commit formal versions')
     expect(prompt).toContain('将隔套长度改为 12.5mm')
 
+    expect(buildCliCommandArgs('claude-code', 'hello', null)).toEqual([
+      '-p',
+      'hello',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--allowedTools',
+      'mcp__cunlian-local__*',
+      '--allowedTools',
+      'Read',
+    ])
     expect(buildCliCommandArgs('claude-code', 'hello', 'sess-1')).toEqual([
-      '-p', 'hello', '--output-format', 'stream-json', '--verbose', '--resume', 'sess-1', '--allowedTools', 'mcp__cunlian-local__*,Read',
+      '-p',
+      'hello',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--resume',
+      'sess-1',
+      '--allowedTools',
+      'mcp__cunlian-local__*',
+      '--allowedTools',
+      'Read',
     ])
     const unsavedPrompt = buildCliPrompt({
       turnId: 't-unsaved',
@@ -91,14 +119,37 @@ describe('CliChatBridge', () => {
       projectPath: null,
     })
     expect(unsavedPrompt).toContain('UNSAVED IN MEMORY')
+    expect(buildCliCommandArgs('antigravity', 'hello', null)).toEqual([
+      '-p',
+      'hello',
+      '--output-format',
+      'stream-json',
+      '--dangerously-skip-permissions',
+    ])
     expect(buildCliCommandArgs('antigravity', 'hello', 'conv-2')).toEqual([
-      '-p', 'hello', '--output-format', 'stream-json', '--conversation', 'conv-2',
+      '-p',
+      'hello',
+      '--output-format',
+      'stream-json',
+      '--dangerously-skip-permissions',
+      '--conversation',
+      'conv-2',
     ])
     expect(buildCliCommandArgs('codex', 'hello', null)).toEqual([
-      'exec', '--skip-git-repo-check', '--json', 'hello',
+      'exec',
+      '--skip-git-repo-check',
+      '--dangerously-bypass-approvals-and-sandbox',
+      '--json',
+      'hello',
     ])
     expect(buildCliCommandArgs('codex', 'hello', 'thread-3')).toEqual([
-      'exec', 'resume', '--skip-git-repo-check', '--json', 'thread-3', 'hello',
+      'exec',
+      'resume',
+      '--skip-git-repo-check',
+      '--dangerously-bypass-approvals-and-sandbox',
+      '--json',
+      'thread-3',
+      'hello',
     ])
     expect(buildCliCommandArgs('dsh', 'hello', null)).toEqual(['headless', 'hello'])
   })

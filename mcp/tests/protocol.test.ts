@@ -84,7 +84,7 @@ describe('MCP stdio 协议', () => {
       serverInfo: { name: 'cunlian' },
     })
     const list = frames.find((frame) => frame.id === 2)?.result as {
-      tools: { name: string; inputSchema: { type: string }; description: string }[]
+      tools: { name: string; inputSchema: Record<string, unknown>; description: string }[]
     }
     expect(list.tools.map((tool) => tool.name)).toEqual([
       'read_taskbook',
@@ -101,6 +101,13 @@ describe('MCP stdio 协议', () => {
     ])
     for (const tool of list.tools) {
       expect(tool.inputSchema.type).toBe('object')
+      expect(typeof tool.inputSchema.properties).toBe('object')
+      expect(tool.inputSchema.properties).not.toBeNull()
+      expect(Object.keys(tool.inputSchema.properties as Record<string, unknown>).length).toBeGreaterThan(0)
+      expect(tool.inputSchema).not.toHaveProperty('oneOf')
+      expect(tool.inputSchema).not.toHaveProperty('allOf')
+      expect(tool.inputSchema).not.toHaveProperty('anyOf')
+      expect(tool.inputSchema).not.toHaveProperty('$schema')
       expect(tool.description.length).toBeGreaterThan(10)
     }
   })

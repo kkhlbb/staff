@@ -158,6 +158,23 @@ describe.skipIf(process.platform !== 'darwin' || process.getuid?.() === 0)('macO
     expect(launch).toHaveBeenCalledOnce()
   })
 
+  it('tryReadyFast returns null without launching when socket is absent, and connects when endpoint is already running', async () => {
+    const f = await fixture({ start: false })
+    const launch = vi.fn(async () => { await f.start() })
+    const client = f.client('Fast Probe Agent', { launch, startupTimeoutMs: 10_000 })
+
+    const startedAt = performance.now()
+    await expect(client.tryReadyFast(300)).resolves.toBeNull()
+    expect(performance.now() - startedAt).toBeLessThan(350)
+    expect(launch).not.toHaveBeenCalled()
+
+    await f.start()
+    const socket = await client.tryReadyFast(300)
+    expect(socket).not.toBeNull()
+    expect(launch).not.toHaveBeenCalled()
+    await expect(client.call('capabilities', {})).resolves.toMatchObject({ protocol: 1 })
+  })
+
   it('asks the desktop for project scope and filters every project read', async () => {
     const f = await fixture()
     const client = f.client()

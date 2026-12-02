@@ -8,7 +8,8 @@
  */
 import { lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { loadKernel } from '../../desktop/main/geometry-prototype/plate.mjs'
+// @ts-expect-error -- untyped ESM OCCT kernel loader
+import { loadOcctKernel } from '../../src/core/geometry/occtLoader.mjs'
 // @ts-expect-error -- untyped ESM OCCT assembly geometry runner
 import { runAssemblyGeometry } from '../../src/core/geometry/assemblyGeometry.mjs'
 import {
@@ -41,7 +42,7 @@ let occtKernelPromise: Promise<unknown> | null = null
 
 function getOcctKernel(): Promise<unknown> {
   if (!occtKernelPromise) {
-    occtKernelPromise = (loadKernel({ print: () => {} }) as Promise<unknown>).catch(
+    occtKernelPromise = (loadOcctKernel({ print: () => {} }) as Promise<unknown>).catch(
       (error) => {
         occtKernelPromise = null
         throw error

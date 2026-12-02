@@ -149,6 +149,9 @@ export function buildCliPrompt(req: CliChatRequest): string {
     headerLines.push(`Attachments: ${formatted}`)
   }
   headerLines.push(
+    'MCP Guidance: Call cunlian-local path-based MCP tools (describe_project, import_step, stage_change, analyze_assembly_3d, undo_draft, read_taskbook) directly with the provided Project File (.cunlian) absolute path. NEVER call legacy window-lease tools (authorizeProject, acquireWriter, stageChange).',
+  )
+  headerLines.push(
     'Rule: Use cunlian-local MCP tools for draft modifications only; never silently commit formal versions.',
   )
   headerLines.push('[/Cunlian Context]')
@@ -171,7 +174,9 @@ export function buildCliCommandArgs(
         '--verbose',
         ...(normalizedSession ? ['--resume', normalizedSession] : []),
         '--allowedTools',
-        'mcp__cunlian-local__*,Read',
+        'mcp__cunlian-local__*',
+        '--allowedTools',
+        'Read',
       ]
     case 'antigravity':
       return [
@@ -179,13 +184,28 @@ export function buildCliCommandArgs(
         prompt,
         '--output-format',
         'stream-json',
+        '--dangerously-skip-permissions',
         ...(normalizedSession ? ['--conversation', normalizedSession] : []),
       ]
     case 'codex':
       if (normalizedSession) {
-        return ['exec', 'resume', '--skip-git-repo-check', '--json', normalizedSession, prompt]
+        return [
+          'exec',
+          'resume',
+          '--skip-git-repo-check',
+          '--dangerously-bypass-approvals-and-sandbox',
+          '--json',
+          normalizedSession,
+          prompt,
+        ]
       }
-      return ['exec', '--skip-git-repo-check', '--json', prompt]
+      return [
+        'exec',
+        '--skip-git-repo-check',
+        '--dangerously-bypass-approvals-and-sandbox',
+        '--json',
+        prompt,
+      ]
     case 'dsh':
       return ['headless', prompt]
   }

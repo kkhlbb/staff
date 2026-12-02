@@ -9,8 +9,8 @@
  * 读取确切版本字节并用 pdfjs 渲染。
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { SourcePdfPageInfo } from '../shared/contracts'
 import { normalizePdfPageBox } from '../../src/sources/pdfCoordinates'
@@ -28,10 +28,25 @@ import { normalizePdfPageBox } from '../../src/sources/pdfCoordinates'
 const PDF_WORKER_FILE = 'pdf.worker.mjs'
 
 export function configurePdfWorker(): void {
-  if (typeof __dirname !== 'string') return
-  const candidate = join(__dirname, PDF_WORKER_FILE)
-  if (existsSync(candidate)) {
-    GlobalWorkerOptions.workerSrc = pathToFileURL(candidate).href
+  const candidates: string[] = []
+  if (typeof __dirname === 'string') {
+    candidates.push(join(__dirname, PDF_WORKER_FILE))
+  } else if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string') {
+    try {
+      const baseDir = dirname(fileURLToPath(import.meta.url))
+      candidates.push(
+        join(baseDir, PDF_WORKER_FILE),
+        join(baseDir, '..', 'app.asar', '.vite', 'build', PDF_WORKER_FILE),
+      )
+    } catch {
+      // Non-file import.meta.url (e.g. virtual test loader); leave pdfjs default.
+    }
+  }
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      GlobalWorkerOptions.workerSrc = pathToFileURL(candidate).href
+      return
+    }
   }
 }
 

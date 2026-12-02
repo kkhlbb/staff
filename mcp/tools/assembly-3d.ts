@@ -1,7 +1,10 @@
 import { open } from 'node:fs/promises'
 import { z } from 'zod'
+// @ts-expect-error -- untyped ESM assembly solver
+import { solveAssembly } from '../../src/core/solver/assemblySolver.mjs'
 import { recoverCandidates, stepAttachmentHashes, suggestMateDrafts } from '../../src/core/solver/mateDrafts'
-import { createSolverScheduler } from '../../src/core/solver/solverScheduler.mjs'
+// @ts-expect-error -- untyped ESM multivariate tolerance simulator
+import { createSimulation } from '../../src/core/solver/multivariate.mjs'
 import { assemblyModelV1Schema } from '../../src/project-file/assembly3d'
 import { decodeProjectFile } from '../../src/project-file/codec'
 import { PROJECT_FILE_MAX_SOURCE_BYTES } from '../../src/project-file/types'
@@ -34,8 +37,60 @@ export const assembly3dDefinition = {
   name: 'analyze_assembly_3d',
   title: '分析 3D 装配',
   description: '只读。接收 Schema 11 的 assembly3d 或本地 .cunlian 绝对路径，名义求解、3D 公差仿真，或根据已提取拓扑生成待确认的配合草案。',
-  inputSchema: { ...z.toJSONSchema(input), type: 'object',
-    allOf: [{ oneOf: [{ required: ['path'] }, { required: ['assembly'] }] }] },
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      operation: {
+        type: 'string',
+        enum: ['solve', 'simulate', 'suggest-mates'],
+        description: '操作类型：solve（名义求解）、simulate（3D 公差仿真）、suggest-mates（生成待确认配合草案）。',
+      },
+      path: {
+        type: 'string',
+        description: '本地 .cunlian 项目文件的绝对路径（与 assembly 二选一）。',
+      },
+      assembly: {
+        type: 'object',
+        description: '内联 Schema 11 assembly3d 对象（与 path 二选一）。',
+      },
+      fixedPartIds: {
+        type: 'array',
+        items: { type: 'string' },
+        description: '固定零件 ID 列表（solve / simulate 可选）。',
+      },
+      samples: {
+        type: 'integer',
+        description: '蒙特卡洛样本数，10000–50000（simulate 可选）。',
+      },
+      seed: {
+        type: 'integer',
+        description: '随机种子（simulate 可选）。',
+      },
+      bins: {
+        type: 'integer',
+        description: '直方图分箱数，1–200（simulate 可选）。',
+      },
+      limits: {
+        type: 'object',
+        description: '测量项规格上下限映射（simulate 可选）。',
+      },
+      parameters: {
+        type: 'array',
+        items: { type: 'object' },
+        description: '公差参数列表（simulate 必填）。',
+      },
+      candidates: {
+        type: 'object',
+        description: '预设共面/同轴候选对（suggest-mates 可选）。',
+      },
+      evidenceByFeature: {
+        type: 'object',
+        description: '按特征 ID 映射的拓扑证据（suggest-mates 可选）。',
+      },
+    },
+    required: ['operation'],
+  },
 }
 
 async function loadAssembly(rawPath: string) {
@@ -73,13 +128,8 @@ export async function runAssembly3d(raw: unknown): Promise<Record<string, unknow
     const drafts = suggestMateDrafts(assembly, candidates, options.evidenceByFeature, snapshot && stepAttachmentHashes(snapshot))
     return success(assembly3dDefinition.name, { readOnly: true, ...drafts })
   }
-  const solver = createSolverScheduler()
-  try {
-    const result = options.operation === 'solve'
-      ? await solver.run({ kind: 'se3', inputs: { assembly, fixedPartIds: options.fixedPartIds } })
-      : await solver.run({ kind: 'multivariate', inputs: { ...options, assembly } })
-    return success(assembly3dDefinition.name, { readOnly: true, result })
-  } finally {
-    await solver.close()
-  }
+  const result = options.operation === 'solve'
+    ? solveAssembly({ assembly, fixedPartIds: options.fixedPartIds })
+    : createSimulation('mcp-in-process')({ ...options, assembly })
+  return success(assembly3dDefinition.name, { readOnly: true, result })
 }

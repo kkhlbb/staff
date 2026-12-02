@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { qToGeometryMm as mm } from '../../shared/project-agent/index.ts'
+import fixture from './fixture.json' with { type: 'json' }
 
-const fixture = JSON.parse(readFileSync(new URL('fixture.json', import.meta.url)))
 const { plate, holes, cover } = fixture
 const length = mm(plate.lengthQ)
 const width = mm(plate.widthQ)
