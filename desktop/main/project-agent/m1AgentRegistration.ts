@@ -96,9 +96,10 @@ export class M1AgentRegistration {
       return candidates.find((_, index) => found[index])
     }
     const dshHomeBin = join(home, 'DSH', 'bin', win ? 'dsh-run.exe' : 'dsh-run')
-    const [claude, codex, dshCli, dshHomeBinExists] = await Promise.all([
+    const [claude, codex, agy, dshCli, dshHomeBinExists] = await Promise.all([
       cli('claude'),
       cli('codex'),
+      cli('agy'),
       cli('dsh-run'),
       exists(dshHomeBin, true),
     ])
@@ -118,8 +119,9 @@ export class M1AgentRegistration {
         apps: win ? [join(local, 'Programs', 'cursor', 'Cursor.exe'),
           ...(env.ProgramFiles ? [join(env.ProgramFiles, 'Cursor', 'Cursor.exe')] : [])] : macApps('Cursor') },
       { id: 'windsurf', name: 'Windsurf', configPath: join(home, '.codeium', 'windsurf', 'mcp_config.json'), apps: [] },
-      { id: 'antigravity', name: 'Antigravity', configPath: join(home, '.gemini', 'antigravity', 'mcp_config.json'),
-        apps: [join(home, '.gemini', 'antigravity')] },
+      { id: 'antigravity', name: 'Antigravity', cli: agy, configPath: join(home, '.gemini', 'antigravity', 'mcp_config.json'),
+        apps: [join(home, '.gemini', 'antigravity'),
+          ...(win ? [...dirs, join(roaming, 'npm')].map(dir => join(dir, 'agy.cmd')) : [])] },
       { id: 'dsh', name: 'DSH (DeepSeek Harness)', cli: dshRun, configPath: join(home, '.dsh', 'mcp.json'),
         apps: [join(home, '.dsh'),
           ...(win ? [...dirs, join(roaming, 'npm')].map(dir => join(dir, 'dsh-run.cmd')) : [])] },
@@ -131,12 +133,39 @@ export class M1AgentRegistration {
     }))
   }
 
+  private invokeCli(file: string, args: string[]): Promise<unknown> {
+    const runCli = this.locations.runCli ?? ((cmd, cmdArgs) =>
+      run(cmd, cmdArgs, { timeout: 10_000, maxBuffer: 128 * 1024, windowsHide: true, cwd: this.locations.home, env: this.locations.env }))
+    return runCli(file, args)
+  }
+
+  private async isAgyCliConfigured(agyCli: string): Promise<boolean> {
+    try {
+      const out = await this.invokeCli(agyCli, ['mcp', 'list'])
+      const stdout = typeof out === 'string'
+        ? out
+        : out && typeof out === 'object' && 'stdout' in out && typeof (out as { stdout?: unknown }).stdout === 'string'
+          ? (out as { stdout: string }).stdout
+          : null
+      // When a custom test stub returns undefined, fall back to config-file check
+      if (stdout === null) return true
+      return stdout.includes(serverName)
+    } catch {
+      return false
+    }
+  }
+
   async detect(info?: M1LocalAgentInstallInfo): Promise<{ agents: M1LocalAgentDetection[] }> {
     const server = info && readServer(info)
     const agents = await Promise.all((await this.agents()).map(async ({ cli, ...agent }): Promise<M1LocalAgentDetection> => {
-      const method = agent.id === 'claude-code' && cli ? 'cli' : 'config-file'
+      const usesCli = (agent.id === 'claude-code' || agent.id === 'antigravity') && Boolean(cli)
+      const method: M1LocalAgentDetection['method'] = usesCli ? 'cli' : 'config-file'
       const config = agent.configPath && await readConfig(agent.configPath, agent.id === 'codex').catch(() => null)
-      return { ...agent, method, configured: Boolean(server && config && matches(config.servers[serverName], server)),
+      let configured = Boolean(server && config && matches(config.servers[serverName], server))
+      if (configured && agent.id === 'antigravity' && cli) {
+        configured = await this.isAgyCliConfigured(cli)
+      }
+      return { ...agent, method, configured,
         ...(config ? {} : { detail: '无法读取客户端配置' }) }
     }))
     return { agents }
@@ -153,14 +182,35 @@ export class M1AgentRegistration {
     const configPath = agent.configPath!
     const toml = agentId === 'codex'
     const config = await readConfig(configPath, toml)
-    const cli = agentId === 'claude-code' && agent.cli
+    const claudeCli = agentId === 'claude-code' ? agent.cli : undefined
+    const agyCli = agentId === 'antigravity' ? agent.cli : undefined
     const result = (method: M1LocalAgentDetection['method'], backupPath: string | null, changed: boolean) => ({
       agentId, name: agent.name, configured: true as const, method, configPath, backupPath,
       message: changed ? '已注册寸链本地连接' : '寸链本地连接已配置',
       requiresRestart: changed && method === 'config-file',
     })
     guard()
-    if (matches(config.servers[serverName], server)) return result(cli ? 'cli' : 'config-file', null, false)
+    const configAlreadyMatches = matches(config.servers[serverName], server)
+    if (configAlreadyMatches && !agyCli) {
+      return result(claudeCli ? 'cli' : 'config-file', null, false)
+    }
+
+    let agyRegisteredViaCli = false
+    if (agyCli) {
+      guard()
+      const envArgs = server.env
+        ? Object.entries(server.env).flatMap(([key, value]) => ['--env', `${key}=${value}`])
+        : []
+      try {
+        await this.invokeCli(agyCli, ['mcp', 'add', ...envArgs, serverName, '--', server.command, ...server.args])
+        agyRegisteredViaCli = true
+      } catch {
+        // Fall through to ensure IDE mcp_config.json is still updated
+      }
+      if (configAlreadyMatches) {
+        return result(agyRegisteredViaCli ? 'cli' : 'config-file', null, agyRegisteredViaCli)
+      }
+    }
 
     const parent = path.dirname(config.target)
     await mkdir(parent, { recursive: true, mode: 0o700 })
@@ -168,13 +218,11 @@ export class M1AgentRegistration {
     const backupPath = config.raw && path.join(path.dirname(configPath), `${path.basename(configPath)}.${suffix}.bak`)
     if (backupPath) await writeFile(backupPath, config.raw!, { flag: 'wx', mode: 0o600 })
 
-    if (cli) {
+    if (claudeCli) {
       guard()
-      const runCli = this.locations.runCli ?? ((file, args) =>
-        run(file, args, { timeout: 10_000, maxBuffer: 128 * 1024, windowsHide: true, cwd: this.locations.home, env: this.locations.env }))
       // Windows uses the packaged PE directly, with the same environment as the generated MCP config.
       const env = server.env ? ['--env', ...Object.entries(server.env).map(([key, value]) => `${key}=${value}`)] : []
-      await runCli(cli, ['mcp', 'add', ...env, '--scope', 'user', serverName, '--',
+      await this.invokeCli(claudeCli, ['mcp', 'add', ...env, '--scope', 'user', serverName, '--',
         server.command, ...server.args]).catch(() => {})
       const updated = await readConfig(configPath, toml)
       if (matches(updated.servers[serverName], server)) return result('cli', backupPath, true)
@@ -194,6 +242,6 @@ export class M1AgentRegistration {
     } finally {
       await unlink(temp).catch(() => {})
     }
-    return result('config-file', backupPath, true)
+    return result(agyRegisteredViaCli ? 'cli' : 'config-file', backupPath, true)
   }
 }

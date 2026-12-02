@@ -133,6 +133,40 @@ it('detects Antigravity via ~/.gemini/antigravity directory and registers atomic
   expect(reg2).toMatchObject({ configured: true, backupPath: null, requiresRestart: false })
 })
 
+it('registers Antigravity via agy mcp add when agy CLI is installed and checks agy mcp list during detect', async () => {
+  const cliCalls: Array<{ file: string; args: string[] }> = []
+  let agyRegistered = false
+  const f = await fixture('darwin', async (file, args) => {
+    cliCalls.push({ file, args })
+    if (args[0] === 'mcp' && args[1] === 'add') {
+      agyRegistered = true
+      return { stdout: 'Added cunlian-local\n', stderr: '' }
+    }
+    if (args[0] === 'mcp' && args[1] === 'list') {
+      return { stdout: agyRegistered ? 'cunlian-local  stdio\n' : 'No MCP servers configured.\n', stderr: '' }
+    }
+    return { stdout: '', stderr: '' }
+  })
+  const agyBin = path.join(f.home, '.local', 'bin', 'agy')
+  await mkdir(path.dirname(agyBin), { recursive: true })
+  await writeFile(agyBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+
+  // Even if IDE mcp_config.json already exists, detect must report configured:false when agy mcp list lacks cunlian-local
+  const cfgPath = path.join(f.home, '.gemini', 'antigravity', 'mcp_config.json')
+  await mkdir(path.dirname(cfgPath), { recursive: true })
+  await writeFile(cfgPath, nodeInfo.mcpConfigJson, 'utf8')
+
+  const before = (await f.service.detect(nodeInfo)).agents.find(a => a.id === 'antigravity')
+  expect(before).toMatchObject({ id: 'antigravity', detected: true, configured: false, method: 'cli' })
+
+  const reg = await f.service.register('antigravity', nodeInfo, guard)
+  expect(reg).toMatchObject({ agentId: 'antigravity', configured: true, method: 'cli', requiresRestart: false })
+  expect(cliCalls.some(c => c.file === agyBin && c.args[0] === 'mcp' && c.args[1] === 'add' && c.args.includes('cunlian-local'))).toBe(true)
+
+  const after = (await f.service.detect(nodeInfo)).agents.find(a => a.id === 'antigravity')
+  expect(after).toMatchObject({ id: 'antigravity', detected: true, configured: true, method: 'cli' })
+})
+
 it('detects DSH via ~/.dsh directory, PATH dsh-run, or ~/DSH/bin/dsh-run and preserves existing mcpServers', async () => {
   const fDir = await fixture('darwin')
   expect((await fDir.service.detect(nodeInfo)).agents.find(a => a.id === 'dsh')).toMatchObject({
