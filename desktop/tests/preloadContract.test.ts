@@ -105,22 +105,8 @@ const ADDED_FUNCTIONS = [
   'deleteExtractionDraft',
   // L2 确认效率：同组批量确认 / 批量补单位 / 撤销补单位（仍只增不改旧函数）。
   'confirmExtractionBatch', 'attestExtractionUnits', 'revokeExtractionUnits',
-  // V4 stage 1: only specific tool functions, no generic invoke escape.
-  'getProjectContext', 'getConfirmedInputs', 'applyConfirmedInputs',
-  'stageParameterChange', 'previewAndCheck',
-  // V4 stage 3: 任务侧栏、授权提交与来源定位（仍只增不改旧函数）。
-  'agentStart', 'agentCancel', 'agentResume', 'agentTaskState', 'agentProviderStatus',
-  'agentPreviewSummary', 'issueAgentApproval', 'commitApprovedDraft', 'locateEvidence',
-  // V4 stage 4: 真实供应商配置（只写 Keychain）、连接测试与受控导出（仍只增不改）。
-  'saveAgentProvider', 'testAgentProvider', 'clearAgentProviderKey', 'exportApprovedVersion',
-  'onAgentEvent',
   // DXF 导出 v1：R12 / 2000（仍只增不改旧函数）。
   'exportDrawingDxfR12', 'exportDrawingDxf2000',
-  // 内置 DXF 看图（只读）：对话框选文件与启动参数排队文件（仍只增不改旧函数）。
-  'openDxf', 'takePendingDxf',
-  // ADR-001 第 3 步：无任务书入口（用户界面触发；仍只增不改旧函数）。
-  'intentCreateProject', 'intentState', 'intentApply', 'intentPreview',
-  'intentConfirmCandidate', 'intentIssueApproval',
   // 手绘草图入口：图片导入 + 图上框选读数（仍只增不改旧函数）。
   'importSketchImage', 'ingestSketchReadings',
   // 3D 装配实时内核通道（OCCT + Solver + Mate Drafts + Orthographic/STEP Export）。

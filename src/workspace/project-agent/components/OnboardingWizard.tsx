@@ -1,7 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { CliAgentInfo, CliEngineId } from '../../../transport/types'
 import {
-  M1_MODEL_API_PROVIDER_PRESETS,
   type M1DetectedLocalAgent,
   type M1LocalAgentId,
   type M1ModelApiProviderPreset,
@@ -130,8 +129,8 @@ export interface ModelApiFailureNotice {
 export interface OnboardingWizardProps {
   readonly onboardingStep: OnboardingStep
   readonly onChangeStep: (step: OnboardingStep) => void
-  readonly onboardingChoice: OnboardingChoice
-  readonly onSelectChoice: (choice: OnboardingChoice) => void
+  readonly onboardingChoice?: OnboardingChoice
+  readonly onSelectChoice?: (choice: OnboardingChoice) => void
   readonly onClose: () => void
   readonly canDismissOnboarding?: boolean
 
@@ -148,7 +147,7 @@ export interface OnboardingWizardProps {
 
   // Capabilities
   readonly hasDetectLocalAgents: boolean
-  readonly hasModelApiTest: boolean
+  readonly hasModelApiTest?: boolean
 
   // Local Agent state & handlers
   readonly detectingLocalAgents: boolean
@@ -169,30 +168,30 @@ export interface OnboardingWizardProps {
   readonly cliAgents?: readonly CliAgentInfo[]
   readonly onConnectAndStartCliChat?: (engineId: CliEngineId) => void
 
-  // Model API state & handlers
-  readonly apiProviderId: M1ModelApiProviderPresetId
-  readonly currentProviderPreset: M1ModelApiProviderPreset
-  readonly apiBaseUrl: string
-  readonly apiKey: string
-  readonly apiModel: string
-  readonly availableApiModels: readonly string[]
-  readonly manualModelInputMode: boolean
-  readonly modelListLoading: boolean
-  readonly effectiveModelListNotice: string | null
-  readonly outgoingContextSummary: M1OutgoingContextSummary
-  readonly modelApiFailure: ModelApiFailureNotice | null
-  readonly modelApiTestResult: M1ModelApiTestResult | null
-  readonly builtinUnlocked: boolean
-  readonly apiTesting: boolean
-  readonly testModelApiButtonRef: RefObject<HTMLButtonElement | null>
-  readonly onProviderChange: (nextProviderId: M1ModelApiProviderPresetId) => void
-  readonly onChangeApiBaseUrl: (value: string) => void
-  readonly onChangeApiKey: (value: string) => void
-  readonly onChangeApiModel: (value: string) => void
-  readonly onToggleManualModelInputMode: () => void
-  readonly onRefreshModelList: () => void
-  readonly onTestModelApi: () => void
-  readonly onStartBuiltinModeling: () => void
+  // Deprecated Model API props (kept optional for backward compatibility)
+  readonly apiProviderId?: M1ModelApiProviderPresetId
+  readonly currentProviderPreset?: M1ModelApiProviderPreset
+  readonly apiBaseUrl?: string
+  readonly apiKey?: string
+  readonly apiModel?: string
+  readonly availableApiModels?: readonly string[]
+  readonly manualModelInputMode?: boolean
+  readonly modelListLoading?: boolean
+  readonly effectiveModelListNotice?: string | null
+  readonly outgoingContextSummary?: M1OutgoingContextSummary
+  readonly modelApiFailure?: ModelApiFailureNotice | null
+  readonly modelApiTestResult?: M1ModelApiTestResult | null
+  readonly builtinUnlocked?: boolean
+  readonly apiTesting?: boolean
+  readonly testModelApiButtonRef?: RefObject<HTMLButtonElement | null>
+  readonly onProviderChange?: (nextProviderId: M1ModelApiProviderPresetId) => void
+  readonly onChangeApiBaseUrl?: (value: string) => void
+  readonly onChangeApiKey?: (value: string) => void
+  readonly onChangeApiModel?: (value: string) => void
+  readonly onToggleManualModelInputMode?: () => void
+  readonly onRefreshModelList?: () => void
+  readonly onTestModelApi?: () => void
+  readonly onStartBuiltinModeling?: () => void
 
   // Recent projects
   readonly recentProjects?: readonly RecentProjectRecord[]
@@ -203,13 +202,11 @@ export interface OnboardingWizardProps {
 /**
  * Scene 1: Two-step project-first onboarding wizard:
  * - Step 1: Create/open `.cunlian` project, import STEP assembly, or open a recent project
- * - Step 2: Connect Local Agent CLI or Built-in Model API
+ * - Step 2: Connect Local Agent CLI & MCP
  */
 export function OnboardingWizard({
   onboardingStep,
   onChangeStep,
-  onboardingChoice,
-  onSelectChoice,
   onClose,
   canDismissOnboarding = false,
   projectId,
@@ -222,7 +219,6 @@ export function OnboardingWizard({
   onOpenProjectFile,
   onImportStep,
   hasDetectLocalAgents,
-  hasModelApiTest,
   detectingLocalAgents,
   localAgentDetectCompleted,
   localAgentDetectError,
@@ -235,29 +231,6 @@ export function OnboardingWizard({
   onEnterWorkbenchExternal,
   cliAgents = [],
   onConnectAndStartCliChat,
-  apiProviderId,
-  currentProviderPreset,
-  apiBaseUrl,
-  apiKey,
-  apiModel,
-  availableApiModels,
-  manualModelInputMode,
-  modelListLoading,
-  effectiveModelListNotice,
-  outgoingContextSummary,
-  modelApiFailure,
-  modelApiTestResult,
-  builtinUnlocked,
-  apiTesting,
-  testModelApiButtonRef,
-  onProviderChange,
-  onChangeApiBaseUrl,
-  onChangeApiKey,
-  onChangeApiModel,
-  onToggleManualModelInputMode,
-  onRefreshModelList,
-  onTestModelApi,
-  onStartBuiltinModeling,
   recentProjects = [],
   onOpenLocalProject,
   onOpenRecentProject,
@@ -274,8 +247,6 @@ export function OnboardingWizard({
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [canDismissOnboarding, onClose])
-
-  const effectiveConnectChoice = onboardingChoice === 'model-api' ? 'model-api' : 'local-agent'
 
   const unifiedAgents = (() => {
     const byId = new Map<
@@ -355,7 +326,7 @@ export function OnboardingWizard({
             <h2 className="pa-onboarding-title">
               {onboardingStep === 'project'
                 ? '新建或打开项目'
-                : '连接本地 Agent 或模型 API'}
+                : '连接本地 Agent'}
             </h2>
           </div>
           {canDismissOnboarding ? (
@@ -507,384 +478,123 @@ export function OnboardingWizard({
               </button>
             </section>
 
-            {/* Quiet Mode Tabs: Local Agent CLI | Built-in Model API */}
-            <div className="pa-onboarding-mode-tabs" role="tablist" aria-label="连接入口选项">
-              <button
-                type="button"
-                role="tab"
-                data-testid="onboarding-tab-local-agent"
-                className={`pa-onboarding-mode-tab ${effectiveConnectChoice === 'local-agent' ? 'pa-onboarding-mode-tab-active' : ''}`}
-                aria-selected={effectiveConnectChoice === 'local-agent'}
-                onClick={() => onSelectChoice('local-agent')}
-              >
-                本地 Agent CLI
-              </button>
-              <button
-                type="button"
-                role="tab"
-                data-testid="onboarding-tab-model-api"
-                className={`pa-onboarding-mode-tab ${effectiveConnectChoice === 'model-api' ? 'pa-onboarding-mode-tab-active' : ''}`}
-                aria-selected={effectiveConnectChoice === 'model-api'}
-                onClick={() => onSelectChoice('model-api')}
-              >
-                内置模型 API
-              </button>
-            </div>
-
-            {/* Expanded Step for Selected Card ONLY */}
-            {effectiveConnectChoice === 'local-agent' ? (
-          <section className="pa-card pa-onboarding-step-card" aria-label="连接本地 Agent 配置">
-            <div className="pa-step-block" data-testid="onboarding-unified-agents">
-              <div className="pa-header">
-                <span className="pa-card-label">本地 Agent</span>
-                {hasDetectLocalAgents ? (
-                  <button
-                    type="button"
-                    className="pa-btn pa-btn-ghost pa-btn-sm"
-                    disabled={detectingLocalAgents}
-                    onClick={onDetectLocalAgents}
-                  >
-                    {detectingLocalAgents ? '检测中…' : '刷新检测'}
-                  </button>
-                ) : null}
-              </div>
-
-              {!hasDetectLocalAgents && unifiedAgents.length === 0 ? (
-                <div className="pa-notice" role="status">
-                  后端尚未接线/不可用，暂无法自动检测本地 Agent。
-                </div>
-              ) : detectingLocalAgents && !localAgentDetectCompleted && unifiedAgents.length === 0 ? (
-                <p className="pa-muted" role="status">
-                  正在检测本地 Agent…
-                </p>
-              ) : localAgentDetectError && unifiedAgents.length === 0 ? (
-                <div className="pa-danger-box" role="alert">
-                  <span>{localAgentDetectError}</span>
-                </div>
-              ) : unifiedAgents.length > 0 ? (
-                <ul className="pa-agent-list" aria-label="本地 Agent 列表">
-                  {unifiedAgents.map((agent) => {
-                    const isRegistering = Boolean(
-                      agent.mcpAgent && registeringAgentId === agent.mcpAgent.id,
-                    )
-                    const canLaunch = Boolean(
-                      (agent.cliAgent && onConnectAndStartCliChat && agent.ready) ||
-                        agent.mcpAgent?.configured,
-                    )
-                    const buttonLabel = isRegistering
-                      ? '连接中…'
-                      : canLaunch
-                        ? '使用并进入'
-                        : '连接'
-                    const buttonDisabled =
-                      isRegistering || (!agent.ready && !(agent.cliAgent && onConnectAndStartCliChat))
-                    return (
-                      <li
-                        key={agent.id}
-                        className={
-                          agent.ready ? 'pa-agent-item' : 'pa-agent-item pa-agent-item-muted'
-                        }
-                      >
-                        <div className="pa-agent-item-info">
-                          <div className="pa-row">
-                            <span className="pa-agent-item-name">{agent.name}</span>
-                            <span
-                              className={
-                                agent.ready ? 'pa-pill pa-tone-pass' : 'pa-pill pa-tone-muted'
-                              }
-                            >
-                              {agent.ready ? '已就绪' : '未安装'}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          data-testid={
-                            agent.cliAgent
-                              ? `onboarding-start-cli-${agent.cliAgent.id}`
-                              : `onboarding-agent-action-${agent.id}`
-                          }
-                          className={
-                            agent.ready ? 'pa-btn pa-btn-primary pa-btn-sm' : 'pa-btn pa-btn-sm'
-                          }
-                          disabled={buttonDisabled}
-                          aria-label={`${canLaunch ? '使用并进入' : '连接'} ${agent.name}`}
-                          onClick={() => handleUnifiedAgentAction(agent)}
-                        >
-                          {buttonLabel}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="pa-muted" role="status">
-                  未检测到已安装的本地 CLI，可切换至「内置模型 API」连接。
-                </p>
-              )}
-
-              {registerFeedback ? (
-                <div
-                  className={registerFeedback.ok ? 'pa-pass-box' : 'pa-danger-box'}
-                  role={registerFeedback.ok ? 'status' : 'alert'}
-                >
-                  <strong>{registerFeedback.ok ? '已连接' : registerFeedback.message}</strong>
-                </div>
-              ) : null}
-            </div>
-
-            {localAgentNotice ? (
-              <div className="pa-notice" role="status">
-                {localAgentNotice}
-              </div>
-            ) : null}
-
-            <div className="pa-onboarding-cta-row">
-              <button
-                type="button"
-                className="pa-btn pa-btn-primary"
-                onClick={onEnterWorkbenchExternal}
-              >
-                进入工作台
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-            {effectiveConnectChoice === 'model-api' ? (
-          <section className="pa-card pa-onboarding-step-card" aria-label="使用模型 API 配置">
-            {!hasModelApiTest ? (
-              <div className="pa-notice" role="alert">
-                后端尚未接线/不可用（缺失方法：
-                <span className="pa-mono">testM1ModelApiConnection</span>
-                ）。无法执行真实工具往返测试，内置建模对话保持锁定。
-              </div>
-            ) : null}
-
-            <div className="pa-form-stack">
-              <label className="pa-field">
-                服务商
-                <select
-                  aria-label="服务商"
-                  className="pa-input"
-                  value={apiProviderId}
-                  onChange={(event) => {
-                    onProviderChange(event.target.value as M1ModelApiProviderPresetId)
-                  }}
-                >
-                  {M1_MODEL_API_PROVIDER_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </select>
-                {!currentProviderPreset.isCustom ? (
-                  <span className="pa-provider-url-hint pa-mono">
-                    {currentProviderPreset.baseUrl}
-                  </span>
-                ) : null}
-              </label>
-
-              {currentProviderPreset.isCustom ? (
-                <label className="pa-field">
-                  服务地址
-                  <input
-                    type="text"
-                    aria-label="服务地址"
-                    className="pa-input pa-mono"
-                    placeholder="https://api.example.com/v1"
-                    value={apiBaseUrl}
-                    onChange={(event) => onChangeApiBaseUrl(event.target.value)}
-                  />
-                </label>
-              ) : null}
-
-              <div className="pa-form-grid-two">
-                <label className="pa-field">
-                  <span>
-                    密钥
-                    {currentProviderPreset.apiKeyOptional ? '（可选）' : ''}
-                  </span>
-                  <input
-                    type="password"
-                    aria-label="密钥"
-                    className="pa-input pa-mono"
-                    placeholder={
-                      currentProviderPreset.apiKeyOptional
-                        ? '本地服务通常无需密钥（密钥可选）'
-                        : 'sk-...'
-                    }
-                    value={apiKey}
-                    onChange={(event) => onChangeApiKey(event.target.value)}
-                  />
-                </label>
-
-                <div className="pa-field">
-                  <div className="pa-model-field-meta">
-                    <span>模型名</span>
-                    {availableApiModels.length > 0 ? (
-                      <button
-                        type="button"
-                        className="pa-link-subtle"
-                        onClick={onToggleManualModelInputMode}
-                      >
-                        {manualModelInputMode ? '选择列表' : '手动输入'}
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="pa-input-inline-row">
-                    {availableApiModels.length > 0 && !manualModelInputMode ? (
-                      <select
-                        aria-label="模型名"
-                        className="pa-input pa-mono"
-                        value={apiModel}
-                        onChange={(event) => onChangeApiModel(event.target.value)}
-                      >
-                        {availableApiModels.map((modelName) => (
-                          <option key={modelName} value={modelName}>
-                            {modelName}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        aria-label="模型名"
-                        className="pa-input pa-mono"
-                        placeholder="例如 deepseek-chat / gpt-4o"
-                        value={apiModel}
-                        onChange={(event) => onChangeApiModel(event.target.value)}
-                      />
-                    )}
+            {/* Local Agent CLI & MCP Connection Card */}
+            <section className="pa-card pa-onboarding-step-card" aria-label="连接本地 Agent 配置">
+              <div className="pa-step-block" data-testid="onboarding-unified-agents">
+                <div className="pa-header">
+                  <span className="pa-card-label">本地 Agent</span>
+                  {hasDetectLocalAgents ? (
                     <button
                       type="button"
-                      className="pa-btn pa-btn-sm"
-                      aria-label="刷新模型列表"
-                      title="刷新模型列表"
-                      disabled={modelListLoading}
-                      onClick={onRefreshModelList}
+                      className="pa-btn pa-btn-ghost pa-btn-sm"
+                      disabled={detectingLocalAgents}
+                      onClick={onDetectLocalAgents}
                     >
-                      ↻
+                      {detectingLocalAgents ? '检测中…' : '刷新检测'}
                     </button>
-                  </div>
-                  {modelListLoading ? (
-                    <span className="pa-provider-url-hint" role="status">
-                      正在拉取可用模型…
-                    </span>
-                  ) : effectiveModelListNotice ? (
-                    <span className="pa-provider-url-hint" role="status">
-                      {effectiveModelListNotice}
-                    </span>
                   ) : null}
                 </div>
-              </div>
-            </div>
 
-            {/* Compact Outgoing Context Summary */}
-            <section
-              className="pa-disclosure-box"
-              aria-label="本次需发送的文档片段与项目摘要"
-            >
-              <div className="pa-row">
-                <span className="pa-card-label">外发上下文摘要</span>
-                <span className="pa-muted pa-mono">
-                  {outgoingContextSummary.projectName}（{outgoingContextSummary.projectId}）· 草稿{' '}
-                  {outgoingContextSummary.draftRevision ?? '无'}
-                </span>
-                {outgoingContextSummary.selectedObject ? (
-                  <span className="pa-muted">
-                    · 选中：{outgoingContextSummary.selectedObject.breadcrumb}
-                  </span>
-                ) : null}
-              </div>
-              {outgoingContextSummary.documentExcerpts.length > 0 ? (
-                <ul className="pa-list">
-                  {outgoingContextSummary.documentExcerpts.map((doc) => (
-                    <li key={doc.refId} className="pa-muted">
-                      <strong className="pa-mono">
-                        {doc.documentName} · P{doc.page}
-                      </strong>
-                      ：{doc.excerpt}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
+                {!hasDetectLocalAgents && unifiedAgents.length === 0 ? (
+                  <div className="pa-notice" role="status">
+                    后端尚未接线/不可用，暂无法自动检测本地 Agent。
+                  </div>
+                ) : detectingLocalAgents && !localAgentDetectCompleted && unifiedAgents.length === 0 ? (
+                  <p className="pa-muted" role="status">
+                    正在检测本地 Agent…
+                  </p>
+                ) : localAgentDetectError && unifiedAgents.length === 0 ? (
+                  <div className="pa-danger-box" role="alert">
+                    <span>{localAgentDetectError}</span>
+                  </div>
+                ) : unifiedAgents.length > 0 ? (
+                  <ul className="pa-agent-list" aria-label="本地 Agent 列表">
+                    {unifiedAgents.map((agent) => {
+                      const isRegistering = Boolean(
+                        agent.mcpAgent && registeringAgentId === agent.mcpAgent.id,
+                      )
+                      const canLaunch = Boolean(
+                        (agent.cliAgent && onConnectAndStartCliChat && agent.ready) ||
+                          agent.mcpAgent?.configured,
+                      )
+                      const buttonLabel = isRegistering
+                        ? '连接中…'
+                        : canLaunch
+                          ? '使用并进入'
+                          : '连接'
+                      const buttonDisabled =
+                        isRegistering || (!agent.ready && !(agent.cliAgent && onConnectAndStartCliChat))
+                      return (
+                        <li
+                          key={agent.id}
+                          className={
+                            agent.ready ? 'pa-agent-item' : 'pa-agent-item pa-agent-item-muted'
+                          }
+                        >
+                          <div className="pa-agent-item-info">
+                            <div className="pa-row">
+                              <span className="pa-agent-item-name">{agent.name}</span>
+                              <span
+                                className={
+                                  agent.ready ? 'pa-pill pa-tone-pass' : 'pa-pill pa-tone-muted'
+                                }
+                              >
+                                {agent.ready ? '已就绪' : '未安装'}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={
+                              agent.cliAgent
+                                ? `onboarding-start-cli-${agent.cliAgent.id}`
+                                : `onboarding-agent-action-${agent.id}`
+                            }
+                            className={
+                              agent.ready ? 'pa-btn pa-btn-primary pa-btn-sm' : 'pa-btn pa-btn-sm'
+                            }
+                            disabled={buttonDisabled}
+                            aria-label={`${canLaunch ? '使用并进入' : '连接'} ${agent.name}`}
+                            onClick={() => handleUnifiedAgentAction(agent)}
+                          >
+                            {buttonLabel}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="pa-muted" role="status">
+                    未检测到已安装的本地 CLI，请安装 Claude Code / Codex / Antigravity 后刷新检测，或直接进入工作台。
+                  </p>
+                )}
 
-            {modelApiFailure ? (
-              <div className="pa-danger-box" role="alert">
-                <strong>
-                  {modelApiFailure.title}
-                  {modelApiFailure.code ? `（${modelApiFailure.code}）` : ''}
-                </strong>
-                <span>{modelApiFailure.detail}</span>
-              </div>
-            ) : null}
-
-            {modelApiTestResult ? (
-              <section
-                className={builtinUnlocked ? 'pa-pass-box' : 'pa-notice'}
-                aria-label="模型 API 测试结果"
-              >
-                <div className="pa-row">
-                  <strong>
-                    {builtinUnlocked ? '连接与真实工具往返通过' : '连接结果未满足解锁条件'}
-                  </strong>
-                  <span className="pa-mono">当前模型：{modelApiTestResult.selectedModel}</span>
-                </div>
-                <div className="pa-row">
-                  <span>
-                    工具调用能力：{modelApiTestResult.toolCallSupported ? '支持' : '不支持'}
-                  </span>
-                  <span>
-                    真实工具往返：
-                    {modelApiTestResult.toolRoundTripPassed
-                      ? `通过${modelApiTestResult.toolRoundTripName ? `（${modelApiTestResult.toolRoundTripName}）` : ''}`
-                      : '未通过'}
-                  </span>
-                </div>
-                <div className="pa-row">
-                  <span>
-                    可用模型：
-                    <span className="pa-mono">
-                      {modelApiTestResult.availableModels.length > 0
-                        ? modelApiTestResult.availableModels.join(', ')
-                        : '无'}
-                    </span>
-                  </span>
-                </div>
-                {modelApiTestResult.sentContextSummary ? (
-                  <div className="pa-row" aria-label="实际发送上下文摘要">
-                    <span>
-                      实际发送上下文摘要：
-                      <span className="pa-mono">{modelApiTestResult.sentContextSummary}</span>
-                    </span>
+                {registerFeedback ? (
+                  <div
+                    className={registerFeedback.ok ? 'pa-pass-box' : 'pa-danger-box'}
+                    role={registerFeedback.ok ? 'status' : 'alert'}
+                  >
+                    <strong>{registerFeedback.ok ? '已连接' : registerFeedback.message}</strong>
                   </div>
                 ) : null}
-              </section>
-            ) : null}
+              </div>
 
-            <div className="pa-onboarding-cta-row">
-              <button
-                ref={testModelApiButtonRef}
-                type="button"
-                className={builtinUnlocked ? 'pa-btn' : 'pa-btn pa-btn-primary'}
-                disabled={apiTesting}
-                onClick={onTestModelApi}
-              >
-                {apiTesting ? '正在测试连接与工具往返…' : '测试连接'}
-              </button>
-              <button
-                type="button"
-                className={builtinUnlocked ? 'pa-btn pa-btn-primary' : 'pa-btn'}
-                disabled={!builtinUnlocked}
-                onClick={onStartBuiltinModeling}
-              >
-                开始建模
-              </button>
-            </div>
-          </section>
-        ) : null}
+              {localAgentNotice ? (
+                <div className="pa-notice" role="status">
+                  {localAgentNotice}
+                </div>
+              ) : null}
+
+              <div className="pa-onboarding-cta-row">
+                <button
+                  type="button"
+                  className="pa-btn pa-btn-primary"
+                  onClick={onEnterWorkbenchExternal}
+                >
+                  进入工作台
+                </button>
+              </div>
+            </section>
           </div>
         )}
 

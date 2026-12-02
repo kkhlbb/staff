@@ -196,9 +196,6 @@ export const IPC_CHANNELS = {
   /** DXF 导出 v1：R12（默认）/ 2000。 */
   drawingExportDxfR12: 'drawing:export-dxf-r12',
   drawingExportDxf2000: 'drawing:export-dxf-2000',
-  /** 内置 DXF 看图（只读）：系统对话框选 .dxf 与启动参数排队文件。 */
-  dxfOpen: 'dxf:open',
-  dxfPending: 'dxf:pending',
   /** D：参数联动（草稿/预览/确认/绑定/对比/恢复）。 */
   changeStage: 'change:stage',
   changePreview: 'change:preview',
@@ -224,31 +221,6 @@ export const IPC_CHANNELS = {
   extractionConfirmBatch: 'extraction:confirm-batch',
   extractionAttestUnits: 'extraction:attest-units',
   extractionRevokeUnits: 'extraction:revoke-units',
-  agentContext: 'agent:context',
-  agentConfirmedInputs: 'agent:confirmed-inputs',
-  agentApplyConfirmed: 'agent:apply-confirmed',
-  /** V4.0 阶段 3：任务侧栏、一次性授权、重算提交与来源定位。 */
-  agentStart: 'agent:start',
-  agentCancel: 'agent:cancel',
-  agentResume: 'agent:resume',
-  agentTaskState: 'agent:task-state',
-  agentProviderStatus: 'agent:provider-status',
-  agentPreviewSummary: 'agent:preview-summary',
-  agentIssueApproval: 'agent:issue-approval',
-  agentCommitApprovedDraft: 'agent:commit-approved-draft',
-  agentLocateEvidence: 'agent:locate-evidence',
-  /** ADR-001 第 3 步：无任务书入口（对话建件）；全部由用户界面触发。 */
-  intentCreate: 'intent:create',
-  intentState: 'intent:state',
-  intentApply: 'intent:apply',
-  intentPreview: 'intent:preview',
-  intentIssueApproval: 'intent:issue-approval',
-  intentConfirm: 'intent:confirm',
-  /** V4.0 阶段 4：真实供应商配置、连接测试与受控导出。 */
-  agentProviderSave: 'agent:provider-save',
-  agentProviderTest: 'agent:provider-test',
-  agentProviderClearKey: 'agent:provider-clear-key',
-  agentExportApprovedVersion: 'agent:export-approved-version',
 } as const
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -258,8 +230,6 @@ export const IPC_EVENTS = {
   menuAction: 'menu:action',
   editorFlush: 'editor:flush',
   editorFlushed: 'editor:flushed',
-  /** 主进程推送任务/步骤快照；侧栏据此显示工具回执。 */
-  agentEvent: 'agent:event',
   /** 主进程推送 CLI Chat Bridge 流式事件。 */
   cliChatEvent: 'cli-chat:event',
 } as const
@@ -611,16 +581,6 @@ export interface ModelReadValue {
   sha256: string
   fileName: string
   byteSize: number
-}
-
-/**
- * 内置 DXF 看图的只读文件内容：main 选文件并读字节，renderer 只拿到字节与文件名。
- * 不接受 renderer 传路径；大文件在这里按上限拒绝。
- */
-export interface DxfOpenValue {
-  fileName: string
-  byteSize: number
-  bytes: Uint8Array
 }
 
 export interface ModelCommitValue {
@@ -1233,218 +1193,6 @@ export type ToolErrorCode =
   /** 无任务书项目：出处原话必须能在本轮用户输入里逐字找到。 */
   | 'STATEMENT_NOT_USER_GIVEN'
 
-export type ToolResult<T> =
-  | { ok: true; data: T; requestId: string; objectVersion: string }
-  | { ok: false; code: ToolErrorCode; message: string; requestId: string; objectVersion?: string; details?: unknown }
-
-export interface ApplyConfirmedInputsRequest {
-  planToken: string
-  baseRevisionId: string
-  candidateIds: string[]
-  mapping: import('../../src/agent-tools/mapConfirmed').MappingIntent
-}
-
-export interface AgentDraftValue extends importAgentMappedInputs {
-  draftId: string
-  draftRevision: number
-  baseRevisionId: string
-  checkStatus: 'pending-confirmation'
-  requirementPreview: { status: 'pending-confirmation' | 'unchecked'; reasonCodes: string[]; result: ChainResult | null }
-  stale: boolean
-  evidenceRefs: import('../../src/document-extraction').ExtractionEvidence[]
-  issues: { code: ToolErrorCode; missing: { field: string; purpose: string }[] }[]
-  geometry: { innerDiameterQ: number; outerDiameterQ: number; lengthQ: number }
-  diff: { before: ChainDefinition; after: ChainDefinition; parameters: ParameterDiffRow[] }
-  /** previewAndCheck 才返回：主进程侧的预览身份与指纹（确认提交的唯一依据）。 */
-  previewId?: string
-  previewFingerprint?: string
-}
-type importAgentMappedInputs = import('../../src/agent-tools/mapConfirmed').MappedInputs
-
-export interface ConfirmedCandidateView {
-  candidateId: string
-  kind: 'ring' | 'interval' | 'formula' | 'part-dimension'
-  status: string
-  /** 提取器给出的原因码（例如 FORMULA_UNRESOLVED_OPERAND）；模型据此说明缺什么。 */
-  reasonCodes: string[]
-  editRevision: number
-  page: number
-  /** 原文片段，截到 160 字，只用于让模型核对，不构成授权。 */
-  rawText: string
-  summary: Record<string, string | null>
-}
-
-/**
- * `confirmed` 工具的模型视图：只给映射需要的候选字段，不带选区几何与全文，
- * 避免把整份草稿塞进上下文。完整草稿仍只在主进程内使用。
- */
-export interface ConfirmedInputsView {
-  draftId: string
-  draftRevision: number
-  pageRange: { from: number; to: number }
-  extractorVersion: string
-  issues: { code: string; severity: string; message: string }[]
-  candidates: ConfirmedCandidateView[]
-  sourceExcerpt: { pages: { page: number; text: string }[]; truncated: boolean } | null
-}
-
-/** 模型视图的工程草稿：去掉图纸/差分等大字段，只留复核与映射需要的内容。 */
-export interface AgentDraftView {
-  draftId: string
-  draftRevision: number
-  baseRevisionId: string
-  stale: boolean
-  parameters: { key: string; valueQ: number; valueMm?: string; inputDecimals: number; reviewStatus: string }[]
-  geometry: { innerDiameterQ: number; outerDiameterQ: number; lengthQ: number }
-  issues: { code: string; missing: { field: string; purpose: string }[] }[]
-  requirementPreview: { status: string; reasonCodes: string[] }
-  result: ChainResult | null
-  chainTerms: { symbol: string; nominalQ: number; lowerDeviationQ: number; upperDeviationQ: number; sign: number }[]
-}
-
-export interface AgentContextValue {
-  projectId: string
-  revisionId: string
-  draft: AgentDraftView | null
-  parameters: (ProjectFileSpacerParameter & { valueMm?: string })[]
-  bindings: ProjectFileSnapshot['project']['dimensionLinks']
-  requirements: RequirementRevision[]
-  check: RequirementCheck | null
-  /** 最近保存的版本（含当时参数），供“上次改了什么”这类续问使用；不含模型自述。 */
-  recentRevisions?: {
-    revisionId: string
-    createdAt: string
-    reason: string
-    parameters: { key: string; valueQ: number; valueMm?: string; inputDecimals: number }[]
-  }[]
-}
-
-export interface AgentParameterChangeRequest {
-  toolMode: 'agent'
-  draftId: string
-  baseRevisionId: string
-  parameter: 'innerDiameter' | 'outerDiameter' | 'length'
-  valueMm?: string
-  deltaMm?: string
-  lockedKeys: ('innerDiameter' | 'outerDiameter' | 'length')[]
-}
-export interface AgentPreviewRequest {
-  toolMode: 'agent'
-  draftId: string
-  baseRevisionId: string
-}
-
-/* ---- V4.0 阶段 3：一次性授权、重算提交、来源定位与任务侧栏 ---------- */
-
-/**
- * 主进程签发的一次性授权。只存应用工作区，不写项目文件、不下发模型。
- * `baseRevisionId` 是阶段 3 为 STALE_BASE 判定增加的审计字段。
- */
-export interface ApprovalRecord {
-  approvalId: string
-  windowId: number
-  projectId: string
-  draftId: string
-  draftRevision: number
-  requirementRevisionId: string | null
-  previewFingerprint: string
-  baseRevisionId: string
-  /** 用户是否勾选了“这些尺寸由我提供，无原文件可核对”（无任务书项目必需）。 */
-  userAttestationAcknowledged?: boolean
-  createdAt: string
-  expiresAt: string
-  consumedAt: string | null
-}
-
-/** 侧栏演示场景；全部由阶段 2 的 FakeModelAdapter 驱动，不联网。 */
-export type AgentDemoScenario = 'normal' | 'ask' | 'failure' | 'intent'
-
-/** 侧栏模式：demo 由阶段 2 假模型驱动；real 走已配置的真实供应商。 */
-export type AgentRunMode = 'demo' | 'real'
-
-/** 无任务书入口：建项请求（责任人由用户手输，不由模型提供）。 */
-export interface IntentCreateRequest {
-  name: string
-  actorId: string
-  sessionLabel?: string | null
-}
-
-export interface IntentCreateValue {
-  projectId: string
-  draftId: string
-  actorId: string
-  sessionSeq: number
-  sessionLabel: string | null
-}
-
-export interface IntentDraftCandidateView {
-  provenance?: readonly import('../../src/document-extraction/types').EvidenceRef[]
-  candidateId: string
-  kind: 'ring' | 'interval' | 'formula' | 'part-dimension'
-  status: string
-  editRevision: number
-  summary: Record<string, string | null>
-  /** 这条值出自哪句用户原话（逐字）与第几次输入。 */
-  statement: string | null
-  sessionSeq: number | null
-  sessionLabel: string | null
-}
-
-export interface IntentDraftView {
-  projectId: string
-  draftId: string
-  draftRevision: number
-  sourceKind: 'pdf' | 'user-intent'
-  actorId: string | null
-  sessionSeq: number
-  sessionLabel: string | null
-  candidates: IntentDraftCandidateView[]
-  pendingCount: number
-  confirmedCount: number
-  hasInterval: boolean
-  bindings: { parameter: string; symbol: string; text: string }[]
-  chainReady: boolean
-  hasFormula: boolean
-}
-
-export interface AgentStartRequest {
-  goal: string
-  /** 兼容阶段 3：demo 模式的具体场景。 */
-  demo: AgentDemoScenario
-  /** 缺省为 demo（保持阶段 3 行为）。 */
-  mode?: AgentRunMode
-  /** real 模式建项：界面已确认提取候选后拿到的计划凭据。 */
-  planToken?: string
-  /** real 模式建项：来源提取草稿 ID。 */
-  extractionDraftId?: string
-  /**
-   * 无任务书入口：责任人自述由用户界面手输，main 绑定到本轮任务。
-   * 模型拿不到也改不了它；工具调用只能使用这里注入的身份。
-   */
-  intent?: { actorId: string; sessionLabel?: string | null }
-}
-
-export interface AgentStartValue {
-  taskId: string
-  demo: AgentDemoScenario
-  modelId: string
-}
-
-/** 待答问题只从工具回执派生，不取模型的自然语言。 */
-export interface AgentQuestionView {
-  code: string
-  tool: string
-  message: string
-}
-
-export interface AgentTaskView {
-  task: import('../../src/agent/types').AgentTaskRecord
-  steps: import('../../src/agent/types').AgentStepRecord[]
-  questions: AgentQuestionView[]
-  /** 模型自然语言回复（多轮用换行连接）；只读展示，不参与任何结论位。 */
-  assistantText?: string
-}
-
 export interface AgentProviderStatusValue {
   /** 真实模型（阶段 4）。configured 只表示配置与密钥齐备，不代表连接可用。 */
   real: {
@@ -1479,96 +1227,6 @@ export interface AgentProviderTestValue {
   latencyMs: number
   message: string
 }
-
-/** §6 exportApprovedVersion：经系统对话框导出已保存版本，返回真实文件事实。 */
-export interface AgentExportRequest {
-  format: 'pdf' | 'svg'
-}
-
-export interface AgentExportValue {
-  /** 用户取消系统对话框时为 CANCELLED，不产生文件、不返回假路径。 */
-  status: 'EXPORTED' | 'CANCELLED'
-  fileName: string | null
-  byteSize: number | null
-  sha256: string | null
-  revisionId: string | null
-}
-
-export interface AgentPreviewSummary {
-  previewId: string
-  previewFingerprint: string
-  draftId: string
-  draftRevision: number
-  baseRevisionId: string
-  requirementRevisionId: string | null
-  parameters: { key: string; valueQ: number; inputDecimals: number }[]
-  result: { minQ: number; maxQ: number; minMm?: string; maxMm?: string; status: string }
-  requirement: {
-    status: string
-    reasonCodes: string[]
-    resultInterval: { minQ: number; maxQ: number } | null
-    margins: { lowerQ: number; upperQ: number; lowerMm?: string; upperMm?: string } | null
-  } | null
-  /** Agent 草稿里的条款提案未确认；它不参与本次提交门禁。 */
-  requirementProposalPending: boolean
-  expiresAt: string
-}
-
-export interface AgentIssueApprovalRequest {
-  previewId: string
-  /** 无任务书项目：提交前必须勾选“这些尺寸由我提供，无原文件可核对”。 */
-  userAttestationAcknowledged?: boolean
-}
-
-export interface AgentIssueApprovalValue {
-  approvalId: string
-  expiresAt: string
-}
-
-export interface CommitApprovedDraftRequest {
-  approvalId: string
-  draftId: string
-  previewFingerprint: string
-}
-
-export interface CommitApprovedDraftValue {
-  revisionId: string
-  acceptedSeq: number
-  path: string
-  fingerprint: string
-  analysisSnapshotId: string
-  requirementStatus: string | null
-  warnings: string[]
-}
-
-export interface LocateEvidenceRequest {
-  /** 三者恰一；全部缺失或传入多个 → INVALID_INPUT。 */
-  requirementRevisionId?: string
-  checkId?: string
-  parameterId?: string
-}
-
-export type LocateEvidenceValue =
-  | {
-      kind: 'requirement-source'
-      requirementRevisionId: string
-      checkId: string | null
-      revisionId: string
-      page: number
-      rectPdf: import('../../src/sources/pdfCoordinates').PdfRect
-      pageBoxPdf: import('../../src/sources/pdfCoordinates').PdfPageBox
-      label: string
-      sourceFileName: string | null
-    }
-  | {
-      kind: 'parameter'
-      parameterId: string
-      key: string
-      valueQ: number
-      termIds: string[]
-      annotationIds: string[]
-      drawingId: string | null
-    }
 
 export const M1_READ_CAPABILITIES = {
   registeredReads: ['getM1ProjectContext', 'readM1ProjectEvents'],
@@ -1611,11 +1269,6 @@ export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3Wor
   getM1ReadCapabilities(): typeof M1_READ_CAPABILITIES
   stepExport(request: StepExportRequest): Promise<IpcResult<StepExportValue>>
   stepCancel(request: StepCancelRequest): Promise<IpcResult<{ cancelled: boolean }>>
-  getProjectContext(): Promise<ToolResult<AgentContextValue>>
-  getConfirmedInputs(request: { draftId: string }): Promise<ToolResult<ConfirmedInputsView>>
-  applyConfirmedInputs(request: ApplyConfirmedInputsRequest): Promise<ToolResult<AgentDraftValue>>
-  stageParameterChange(request: AgentParameterChangeRequest): Promise<ToolResult<AgentDraftValue>>
-  previewAndCheck(request: AgentPreviewRequest): Promise<ToolResult<AgentDraftValue>>
   /** 新建项目（A-04）：dirty gate → main 构造默认聚合 → editSeq 从 0 开始。 */
   newProject(request: {
     name: string
@@ -1739,12 +1392,6 @@ export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3Wor
     request: DrawingExportRequest,
   ): Promise<IpcResult<DrawingExportValue>>
 
-  /* ---- 内置 DXF 看图（新增，旧函数不变） ------------------------------ */
-  /** 系统对话框选一个 .dxf，main 读字节返回；renderer 不传路径。 */
-  openDxf(): Promise<IpcResult<DxfOpenValue>>
-  /** 取启动参数 `--open-dxf=<path>` 排队的文件；没有则返回 null（只读，消费一次）。 */
-  takePendingDxf(): Promise<IpcResult<DxfOpenValue | null>>
-
   /* ---- D：参数联动（新增，旧函数不变） ------------------------------- */
   /** 建立/更新参数草稿；不写正式链/参数/图纸。 */
   stageChangeDraft(request: ChangeStageRequest): Promise<IpcResult<ChangeDraftValue>>
@@ -1806,39 +1453,6 @@ export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3Wor
     request: ExtractionRevokeUnitsRequest,
   ): Promise<IpcResult<ExtractionBatchValue>>
 
-  /* ---- V4.0 阶段 3：任务侧栏与授权提交（可选，旧 preload 不提供时 UI 显示未装配） */
-  agentStart?(request: AgentStartRequest): Promise<ToolResult<AgentStartValue>>
-  agentCancel?(request: { taskId: string }): Promise<ToolResult<{ cancelled: boolean }>>
-  agentResume?(request: { taskId: string }): Promise<ToolResult<{ resumed: boolean }>>
-  agentTaskState?(request: { taskId: string }): Promise<ToolResult<AgentTaskView>>
-  agentProviderStatus?(): Promise<ToolResult<AgentProviderStatusValue>>
-  agentPreviewSummary?(): Promise<ToolResult<AgentPreviewSummary | null>>
-  issueAgentApproval?(
-    request: AgentIssueApprovalRequest,
-  ): Promise<ToolResult<AgentIssueApprovalValue>>
-  commitApprovedDraft?(
-    request: CommitApprovedDraftRequest,
-  ): Promise<ToolResult<CommitApprovedDraftValue>>
-  locateEvidence?(request: LocateEvidenceRequest): Promise<ToolResult<LocateEvidenceValue>>
-  /** ADR-001 第 3 步：无任务书入口（用户界面触发，模型只写草稿）。 */
-  intentCreateProject?(request: IntentCreateRequest): Promise<ToolResult<IntentCreateValue>>
-  intentState?(): Promise<ToolResult<IntentDraftView | null>>
-  intentApply?(): Promise<ToolResult<AgentDraftValue>>
-  intentPreview?(): Promise<ToolResult<AgentDraftValue>>
-  intentConfirmCandidate?(request: {
-    candidateId: string
-    editRevision: number
-  }): Promise<ToolResult<IntentDraftView>>
-  intentIssueApproval?(
-    request: AgentIssueApprovalRequest,
-  ): Promise<ToolResult<AgentIssueApprovalValue>>
-  /* ---- V4.0 阶段 4：真实供应商配置与导出（可选） ---- */
-  saveAgentProvider?(request: AgentProviderSaveRequest): Promise<ToolResult<AgentProviderStatusValue>>
-  testAgentProvider?(): Promise<ToolResult<AgentProviderTestValue>>
-  clearAgentProviderKey?(): Promise<ToolResult<AgentProviderStatusValue>>
-  exportApprovedVersion?(request: AgentExportRequest): Promise<ToolResult<AgentExportValue>>
-  /** 订阅任务/步骤快照；返回取消订阅函数。 */
-  onAgentEvent?(listener: (payload: AgentTaskView) => void): () => void
   /* ---- 3D 装配实时内核通道（OCCT + Solver + Mate Drafts + Orthographic/STEP Export） ---- */
   importStepToProject(request?: ImportStepToProjectRequest): Promise<ImportStepToProjectResult>
   evaluateAssemblyGeometry(request?: EvaluateAssemblyGeometryRequest): Promise<EvaluateAssemblyGeometryResult>

@@ -18,45 +18,39 @@ describe('writerEpoch alignment with backend (initial 0 -> reconnect/lease 1)', 
       ok: true,
       value: {
         connectionState: 'connected',
-        source: 'model-api',
-        clientName: 'gpt-4o-mini',
+        source: 'local-agent',
+        clientName: 'Claude Code',
         projectId: req.projectId,
         draftRevision: 'draft-pre-0',
         authorizationState: 'authorized-writable',
         writerEpoch: 1,
         writerOccupied: false,
-        writerOwner: '模型 API',
+        writerOwner: 'Claude Code',
       },
     }))
 
-    const sendChatSpy = vi.fn<NonNullable<M1WorkbenchBridge['sendM1ChatMessage']>>(async (req) => ({
-      ok: true,
-      value: {
-        messageId: 'msg-1',
-        reply: '已收到请求',
-        draftRevision: 'draft-2',
-        scopeEpoch: req.scopeEpoch,
-        writerEpoch: req.writerEpoch,
-      },
+    const sendCliChatSpy = vi.fn(async (req: { turnId: string; projectId: string | null; prompt: string }) => ({
+      ok: true as const,
+      turnId: req.turnId,
     }))
 
-    const bridge: M1WorkbenchBridge & Partial<M1ReadonlyAuthBridge> = {
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4o-mini'],
-          selectedModel: 'gpt-4o-mini',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
+      ]),
+      sendCliChat: sendCliChatSpy,
       reconnectM1Session: reconnectSpy,
-      sendM1ChatMessage: sendChatSpy,
-      subscribeM1WorkbenchEvents: async (_req, onEvent) => {
+      subscribeM1WorkbenchEvents: async (_req: unknown, onEvent: (ev: M1WorkbenchIncomingEvent) => void) => {
         emitEvent = onEvent
-        return { ok: true, value: { subscriptionId: 'sub-1', unsubscribe: () => {} } }
+        return { ok: true as const, value: { subscriptionId: 'sub-1', unsubscribe: () => {} } }
       },
-    }
+    } as M1WorkbenchBridge & Partial<M1ReadonlyAuthBridge> & Record<string, unknown>
 
     render(
       <ProjectAgentM1Workbench
@@ -69,14 +63,9 @@ describe('writerEpoch alignment with backend (initial 0 -> reconnect/lease 1)', 
       />,
     )
 
-    // 1. Complete onboarding Model API test so built-in chat unlocks and connectionSource='model-api'
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-test-epoch')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '开始建模' })).toBeEnabled()
-    })
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
+    // 1. Complete onboarding via Local Agent CLI so built-in chat unlocks
+    const launchCliBtn = await screen.findByTestId('onboarding-start-cli-claude-code')
+    await user.click(launchCliBtn)
 
     // 2. Pre-lease backend event with writerEpoch: 0 must NOT be dropped as stale
     await waitFor(() => expect(emitEvent).not.toBeNull())
@@ -139,17 +128,16 @@ describe('writerEpoch alignment with backend (initial 0 -> reconnect/lease 1)', 
       expect(screen.getByLabelText('修订版本状态')).toHaveTextContent('draft-post-1')
     })
 
-    // 6. Post-lease chat must send writerEpoch: 1 (matching backend, not 2!)
+    // 6. Post-lease CLI chat succeeds against the active project after reconnect
     const chatInput = screen.getByRole('textbox', { name: '内置对话输入框' })
     await user.type(chatInput, '检查隔套尺寸')
     await user.click(screen.getByRole('button', { name: /发送/ }))
     await waitFor(() => {
-      expect(sendChatSpy).toHaveBeenCalledTimes(1)
+      expect(sendCliChatSpy).toHaveBeenCalledTimes(1)
     })
-    expect(sendChatSpy.mock.calls[0]?.[0]).toMatchObject({
+    expect(sendCliChatSpy.mock.calls[0]?.[0]).toMatchObject({
       projectId: 'proj-epoch',
-      scopeEpoch: 1,
-      writerEpoch: 1,
+      prompt: '检查隔套尺寸',
     })
   })
 })

@@ -198,14 +198,10 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
 
   it('完整 3 步新手 workflow（连接/进入 → 选特征带入对话发指令 → 查看检查 → 完成并保存 → 绑定确认提交）顺畅可达', async () => {
     const user = userEvent.setup()
-    const sendM1ChatMessage = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
-        messageId: 'msg-wf-1',
-        reply: '已将右孔向右移动 1 mm，边距复核通过。',
-        draftRevision: 'draft-2',
-      },
-    })
+    const sendCliChat = vi.fn().mockImplementation(async (req: { turnId: string }) => ({
+      ok: true as const,
+      turnId: req.turnId,
+    }))
     const commitM3ApprovedDraft = vi.fn().mockResolvedValue({
       ok: true,
       value: {
@@ -218,17 +214,17 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     })
 
     const bridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code',
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
-      sendM1ChatMessage,
+      ]),
+      sendCliChat,
+      onCliChatEvent: vi.fn(() => () => {}),
       commitM3ApprovedDraft,
     }
 
@@ -266,12 +262,9 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
       />,
     )
 
-    // Step 1: 向导独占聚焦 -> 选模型 API -> 测试连接 -> 开始建模
+    // Step 1: 向导独占聚焦 -> 选择已安装的本地 CLI 进入工作台
     expect(screen.queryByLabelText('中央画布')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-workflow-demo')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     // Step 2: 展开零件结构选特征 -> 带入对话 -> 点击示例/输入指令并发送（附件默认收纳在 + 引用浮层）
     expect(screen.queryByRole('dialog', { name: '对话上下文附加' })).not.toBeInTheDocument()
@@ -283,7 +276,7 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
     await user.click(screen.getByRole('button', { name: '带入下一句话' }))
     await user.type(screen.getByLabelText('内置对话输入框'), '向右移动选中孔 1 mm')
     await user.click(screen.getByRole('button', { name: '发送' }))
-    expect(sendM1ChatMessage).toHaveBeenCalledTimes(1)
+    expect(sendCliChat).toHaveBeenCalledTimes(1)
 
     // Step 3: 查看检查 -> 点击顶栏「完成并保存」-> 绑定一次性确认提交
     await user.click(within(screen.getByRole('tablist', { name: '侧栏功能切换' })).getByRole('tab', { name: /检查/ }))

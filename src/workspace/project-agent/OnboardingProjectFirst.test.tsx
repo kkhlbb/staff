@@ -39,7 +39,7 @@ describe('Project-First 2-Step Onboarding Flow', () => {
     expect(screen.queryByText('内置示例模板')).not.toBeInTheDocument()
   })
 
-  it('creates a project on Step 1 -> shows active project summary & quiet mode tabs on Step 2 -> supports back to Step 1', async () => {
+  it('creates a project on Step 1 -> shows active project summary & local Agent CLI connection on Step 2 -> supports back to Step 1', async () => {
     const user = userEvent.setup()
     render(<ProjectAgentM1Workbench bridge={{}} initialShowOnboarding={true} />)
 
@@ -48,15 +48,16 @@ describe('Project-First 2-Step Onboarding Flow', () => {
 
     // Advances to Step 2 with updated active project summary
     expect(await screen.findByTestId('onboarding-step-connect')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '连接本地 Agent 或模型 API' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '连接本地 Agent' })).toBeInTheDocument()
 
     const summary = screen.getByTestId('onboarding-active-project-summary')
     expect(within(summary).getByText('项目已就绪')).toBeInTheDocument()
     expect(screen.getByTestId('onboarding-back-to-project-btn')).toHaveTextContent('← 更换项目')
 
-    // Step 2 displays quiet mode tabs and omits 3D toggle, stepper, and skip button
-    expect(screen.getByRole('tab', { name: '本地 Agent CLI' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: '内置模型 API' })).toBeInTheDocument()
+    // Step 2 converges 100% onto Local Agent CLI (no Model API tab, 3D toggle, stepper, or skip button)
+    expect(screen.getByTestId('onboarding-unified-agents')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '内置模型 API' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-tab-model-api')).not.toBeInTheDocument()
     expect(screen.queryByText('其他客户端 / 手动复制 MCP 配置')).not.toBeInTheDocument()
     expect(screen.queryByText('第 2 步 · 确认连接与项目授权')).not.toBeInTheDocument()
     expect(screen.queryByText('申请原生只读授权')).not.toBeInTheDocument()

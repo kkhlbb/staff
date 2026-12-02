@@ -39,7 +39,6 @@ import {
   type DrawingExportValue,
   type StepExportValue,
   type DrawingUpdateValue,
-  type DxfOpenValue,
   type ChangeApplyValue,
   type ChangeCompareValueResponse,
   type ChangeDraftValue,
@@ -66,25 +65,6 @@ import {
   type ExtractionDeleteDraftValue,
   type ExtractionAttestUnitsValue,
   type ExtractionBatchValue,
-  type AgentStartRequest,
-  type AgentStartValue,
-  type AgentTaskView,
-  type AgentProviderStatusValue,
-  type AgentPreviewSummary,
-  type AgentIssueApprovalRequest,
-  type AgentIssueApprovalValue,
-  type CommitApprovedDraftRequest,
-  type CommitApprovedDraftValue,
-  type LocateEvidenceRequest,
-  type LocateEvidenceValue,
-  type AgentProviderSaveRequest,
-  type AgentProviderTestValue,
-  type AgentExportRequest,
-  type AgentExportValue,
-  type IntentCreateValue,
-  type IntentDraftView,
-  type AgentDraftValue,
-  type ToolResult,
 } from '../shared/contracts'
 
 /**
@@ -382,12 +362,6 @@ const api: CunlianApi = {
     ipcRenderer.invoke(IPC_CHANNELS.drawingExportDxf2000, request) as Promise<
       IpcResult<DrawingExportValue>
     >,
-  openDxf: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.dxfOpen, {}) as Promise<IpcResult<DxfOpenValue>>,
-  takePendingDxf: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.dxfPending, {}) as Promise<
-      IpcResult<DxfOpenValue | null>
-    >,
   stageChangeDraft: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.changeStage, request) as Promise<
       IpcResult<ChangeDraftValue>
@@ -448,11 +422,6 @@ const api: CunlianApi = {
     ipcRenderer.invoke(IPC_CHANNELS.extractionCancel, request) as Promise<
       IpcResult<ExtractionCancelValue>
     >,
-  getProjectContext: () => ipcRenderer.invoke(IPC_CHANNELS.agentContext),
-  getConfirmedInputs: (request) => ipcRenderer.invoke(IPC_CHANNELS.agentConfirmedInputs, request),
-  applyConfirmedInputs: (request) => ipcRenderer.invoke(IPC_CHANNELS.agentApplyConfirmed, request),
-  stageParameterChange: (request) => ipcRenderer.invoke(IPC_CHANNELS.changeStage, request),
-  previewAndCheck: (request) => ipcRenderer.invoke(IPC_CHANNELS.changePreview, request),
   deleteExtractionDraft: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.extractionDeleteDraft, request) as Promise<
       IpcResult<ExtractionDeleteDraftValue>
@@ -469,45 +438,6 @@ const api: CunlianApi = {
     ipcRenderer.invoke(IPC_CHANNELS.extractionRevokeUnits, request) as Promise<
       IpcResult<ExtractionBatchValue>
     >,
-  agentStart: (request: AgentStartRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentStart, request) as Promise<ToolResult<AgentStartValue>>,
-  agentCancel: (request: { taskId: string }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentCancel, request) as Promise<ToolResult<{ cancelled: boolean }>>,
-  agentResume: (request: { taskId: string }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentResume, request) as Promise<ToolResult<{ resumed: boolean }>>,
-  agentTaskState: (request: { taskId: string }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentTaskState, request) as Promise<ToolResult<AgentTaskView>>,
-  agentProviderStatus: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentProviderStatus, {}) as Promise<ToolResult<AgentProviderStatusValue>>,
-  agentPreviewSummary: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentPreviewSummary, {}) as Promise<ToolResult<AgentPreviewSummary | null>>,
-  issueAgentApproval: (request: AgentIssueApprovalRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentIssueApproval, request) as Promise<ToolResult<AgentIssueApprovalValue>>,
-  commitApprovedDraft: (request: CommitApprovedDraftRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentCommitApprovedDraft, request) as Promise<ToolResult<CommitApprovedDraftValue>>,
-  locateEvidence: (request: LocateEvidenceRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentLocateEvidence, request) as Promise<ToolResult<LocateEvidenceValue>>,
-  saveAgentProvider: (request: AgentProviderSaveRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentProviderSave, request) as Promise<ToolResult<AgentProviderStatusValue>>,
-  testAgentProvider: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentProviderTest, {}) as Promise<ToolResult<AgentProviderTestValue>>,
-  clearAgentProviderKey: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentProviderClearKey, {}) as Promise<ToolResult<AgentProviderStatusValue>>,
-  exportApprovedVersion: (request: AgentExportRequest) =>
-    ipcRenderer.invoke(IPC_CHANNELS.agentExportApprovedVersion, request) as Promise<ToolResult<AgentExportValue>>,
-  onAgentEvent: (listener) => subscribe<AgentTaskView>(IPC_EVENTS.agentEvent, listener),
-  intentCreateProject: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentCreate, request) as Promise<ToolResult<IntentCreateValue>>,
-  intentState: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentState, {}) as Promise<ToolResult<IntentDraftView | null>>,
-  intentApply: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentApply, {}) as Promise<ToolResult<AgentDraftValue>>,
-  intentPreview: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentPreview, {}) as Promise<ToolResult<AgentDraftValue>>,
-  intentConfirmCandidate: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentConfirm, request) as Promise<ToolResult<IntentDraftView>>,
-  intentIssueApproval: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.intentIssueApproval, request) as Promise<ToolResult<AgentIssueApprovalValue>>,
   importStepToProject: async (request) => {
     try {
       return (await ipcRenderer.invoke(IPC_CHANNELS.importStepToProject, request)) as ImportStepToProjectResult

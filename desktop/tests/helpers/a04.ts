@@ -333,6 +333,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     },
     appVersion: '2.0.0-test',
     electronVersion: '45.2.3-test',
+    defaultProjectsDir: path.join(directory, 'Cunlian'),
   })
 
   return state

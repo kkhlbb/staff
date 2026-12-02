@@ -22,8 +22,15 @@ import { decodeProjectFile, encodeProjectFile } from '../../src/project-file/cod
 import { createSampleSnapshot, SAMPLE_PROJECT_ID } from '../../src/project-file/__fixtures__/sampleProjectFile'
 
 let harness: Harness | undefined
+const autoSavedCleanup: string[] = []
 
 afterEach(async () => {
+  while (autoSavedCleanup.length > 0) {
+    const filePath = autoSavedCleanup.pop()
+    if (filePath) {
+      await fsp.unlink(filePath).catch(() => undefined)
+    }
+  }
   await harness?.dispose()
 })
 
@@ -69,7 +76,9 @@ describe('项目会话通道', () => {
     expect(created.ok).toBe(true)
     if (!created.ok) return
     expect(created.value.editSeq).toBe(0)
-    expect(created.value.path).toBeNull()
+    expect(created.value.path).not.toBeNull()
+    expect(created.value.fingerprint).not.toBeNull()
+    if (created.value.path !== null) autoSavedCleanup.push(created.value.path)
 
     const target = path.join(harness.directory, 'demo.cunlian')
     harness.saveTargetValue = target
@@ -232,6 +241,7 @@ describe('项目会话通道', () => {
       template: 'empty',
     })
     if (!created.ok) throw new Error('new failed')
+    if (created.value.path !== null) autoSavedCleanup.push(created.value.path)
     const target = path.join(harness.directory, 'saved-as.cunlian')
     harness.saveTargetValue = target
     const saved = await harness.invoke<ProjectSaveValue>(IPC_CHANNELS.projectSaveAs, {

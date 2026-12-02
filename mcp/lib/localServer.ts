@@ -6,6 +6,7 @@ import { calcChainDefinition, runCalcChain } from '../tools/calc-chain'
 import { checkRequirementDefinition, runCheckRequirement } from '../tools/check-requirement'
 import { createProjectDefinition, runCreateProject } from '../tools/create-project'
 import { describeProjectDefinition, runDescribeProject } from '../tools/describe-project'
+import { importStepTool, runImportStep } from '../tools/import-step'
 import type { ToolSpec } from '../tools/index'
 import { readTaskbookDefinition, runReadTaskbook } from '../tools/read-taskbook'
 import { renderDrawingDefinition, runRenderDrawing } from '../tools/render-drawing'
@@ -108,6 +109,7 @@ function toolsFor(client: LocalM1Client): ToolSpec[] {
     { definition: renderPreviewPngDefinition, run: runRenderPreviewPng },
     { definition: undoDraftDefinition, run: runUndoDraft },
     { definition: assembly3dDefinition, run: runAssembly3d },
+    { definition: importStepTool, run: runImportStep },
     define('authorizeProject', '按项目 ID 请求用户在寸链桌面确认读取已打开的项目。', project),
     define('getContext', '读取获准项目的草稿、写入状态和外部活动。', project),
     define('getExternalActivities', '读取获准项目的外部活动和草稿修订。', project),
@@ -127,7 +129,7 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
   return createStdioServer({
     name: 'cunlian-local',
     version,
-    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、读取项目与任务书 PDF、计算尺寸链、校验条款、渲染工程图与 PNG 预览、分析 3D 装配、暂存草稿修改及撤销检查点；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
+    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、导入 STEP 模型、读取项目与任务书 PDF、计算尺寸链、校验条款、渲染工程图与 PNG 预览、分析 3D 装配、暂存草稿修改及撤销检查点；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
     tools: () => [
       ...toolsFor(client),
       ...featureTools.filter(tool => client.supports(tool.name)).map(tool => ({

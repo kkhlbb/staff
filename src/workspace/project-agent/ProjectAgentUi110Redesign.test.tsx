@@ -118,9 +118,10 @@ describe('UI110-FE-01: v1.1.0 应用级 UI 焕新（v4 原型像素级对齐专�
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     expect(screen.queryByTestId('completion-view')).not.toBeInTheDocument()
 
-    // Ctrl+, 打开 AI 连接与模型配置向导
+    // Ctrl+, 打开本地 Agent 连接向导
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
-    expect(screen.getByText(/连接方式|内置模型 API/)).toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-step-connect')).toBeInTheDocument()
+    expect(screen.getByText(/连接本地 Agent/)).toBeInTheDocument()
     // 再按一次 Ctrl+, 返回工作台
     fireEvent.keyDown(window, { key: ',', ctrlKey: true })
     expect(screen.getByLabelText('中央画布')).toBeInTheDocument()

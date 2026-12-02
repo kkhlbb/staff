@@ -302,30 +302,13 @@ describe('Unified CLI Chat Workflow (对话统一页、引擎切换、任务书�
     expect(screen.queryByRole('button', { name: '停止' })).not.toBeInTheDocument()
   })
 
-  it('(d) 切换未安装 CLI 显示清晰提示、切换回模型 API 传递文件附件，且被动外部 MCP 活动内联渲染于「对话」时间线', async () => {
+  it('(d) 切换未安装 CLI 显示清晰提示、无「模型 API」选项，且被动外部 MCP 活动内联渲染于「对话」时间线', async () => {
     const user = userEvent.setup()
     const cliBridge = createMockCliBridge()
-    const testM1ModelApiConnection = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
-        availableModels: ['deepseek-chat'],
-        selectedModel: 'deepseek-chat',
-        toolCallSupported: true,
-        toolRoundTripPassed: true,
-        toolRoundTripName: 'get_project_context',
-      },
-    })
-    const sendM1ChatMessage = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
-        messageId: 'msg-api-1',
-        reply: '模型 API 已读取任务书并回复。',
-      },
-    })
 
     render(
       <ProjectAgentM1Workbench
-        bridge={{ ...cliBridge, testM1ModelApiConnection, sendM1ChatMessage }}
+        bridge={cliBridge}
         initialShowOnboarding={true}
         initialOnboardingStep="connect"
         initialActivities={[
@@ -341,28 +324,35 @@ describe('Unified CLI Chat Workflow (对话统一页、引擎切换、任务书�
       />,
     )
 
-    // 在 Onboarding Step 2 完成模型 API 真实工具往返测试并进入统一「对话」页
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-test-unified')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await waitFor(() => {
-      expect(testM1ModelApiConnection).toHaveBeenCalledTimes(1)
-    })
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
+    // Onboarding Step 2 不再展示「内置模型 API」标签
+    expect(screen.queryByRole('tab', { name: /内置模型 API/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-tab-model-api')).not.toBeInTheDocument()
+
+    // 选择已安装的 Claude Code CLI 进入统一「对话」页
+    const startClaudeBtn = await screen.findByTestId('onboarding-start-cli-claude-code')
+    await user.click(startClaudeBtn)
 
     // 被动外部 MCP 活动内联渲染在统一「对话」页中，无独立「活动」页签
     const inlineExt = screen.getByTestId('inline-external-activities')
     expect(within(inlineExt).getByText('Cursor MCP 外部更新安装板厚度')).toBeInTheDocument()
 
-    // 切换到未安装的 DSH CLI：显示清晰安装提示并禁用输入
+    // 引擎下拉仅包含本地 CLI，不含 model-api
     const engineSelect = screen.getByTestId('chat-engine-select') as HTMLSelectElement
-    expect(engineSelect.value).toBe('model-api')
+    expect(engineSelect.value).toBe('claude-code')
+    expect(Array.from(engineSelect.options).map((o) => o.value)).not.toContain('model-api')
+
+    // 顶部连接浮层也不含「模型 API」切换项
+    await user.click(screen.getByTestId('connection-capsule-btn'))
+    expect(screen.queryByTestId('popover-engine-model-api')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('close-connection-popover-btn'))
+
+    // 切换到未安装的 DSH CLI：显示清晰安装提示并禁用输入
     await user.selectOptions(engineSelect, 'dsh')
     expect(screen.getByTestId('cli-uninstalled-hint')).toHaveTextContent('DSH 未安装')
     expect(screen.getByLabelText('内置对话输入框')).toBeDisabled()
 
-    // 切回 model-api，附加任务书 PDF 并发送，校验 sendM1ChatMessage 收到 fileAttachments
-    await user.selectOptions(engineSelect, 'model-api')
+    // 切回已安装的 Claude Code CLI，附加任务书 PDF 并发送
+    await user.selectOptions(engineSelect, 'claude-code')
     const pdfFile = new File(['%PDF'], 'spec-v2.pdf', { type: 'application/pdf' })
     Object.defineProperty(pdfFile, 'path', { value: '/tmp/spec-v2.pdf' })
     fireEvent.change(screen.getByTestId('chat-file-input'), {
@@ -371,11 +361,10 @@ describe('Unified CLI Chat Workflow (对话统一页、引擎切换、任务书�
 
     await user.type(screen.getByLabelText('内置对话输入框'), '检查任务书要求{Enter}')
     await waitFor(() => {
-      expect(sendM1ChatMessage).toHaveBeenCalledTimes(1)
+      expect(cliBridge.sendCliChat).toHaveBeenCalledTimes(1)
     })
-    expect(sendM1ChatMessage.mock.calls[0][0].fileAttachments).toEqual([
+    expect(cliBridge.sendCliChat.mock.calls[0][0].attachments).toEqual([
       { name: 'spec-v2.pdf', path: '/tmp/spec-v2.pdf', kind: 'taskbook-pdf' },
     ])
-    expect(await screen.findByText('模型 API 已读取任务书并回复。')).toBeInTheDocument()
   })
 })

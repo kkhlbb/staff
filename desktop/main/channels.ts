@@ -9,6 +9,10 @@
  * 统一结果包络。dirty 判定只在 main 内进行，参数里没有 dirty 字段；
  * 额外字段会被 strict schema 拒绝。
  */
+import { randomUUID } from 'node:crypto'
+import { promises as fsp } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { z } from 'zod'
 import type {
   IpcErrorCode,
@@ -115,6 +119,8 @@ export interface ProjectChannelDeps {
    * shell 命令，也不接受 renderer 传入的任意路径。
    */
   revealPath: (targetPath: string) => Promise<void>
+  /** 新建项目自动落盘目录；默认 ~/Documents/Cunlian。 */
+  defaultProjectsDir?: string | (() => string)
   appVersion: string
   electronVersion: string
   log?: IpcDeps['log']
@@ -273,6 +279,97 @@ async function recordRecent(
   }
 }
 
+function resolveDefaultProjectsDir(port?: string | (() => string)): string {
+  if (typeof port === 'function') {
+    return port()
+  }
+  if (typeof port === 'string' && port.trim() !== '') {
+    return port
+  }
+  return path.join(os.homedir(), 'Documents', 'Cunlian')
+}
+
+function buildAutoSaveFileName(projectName: string): string {
+  const withoutExt = projectName.trim().replace(/\.cunlian$/i, '')
+  const cleaned = [...withoutExt]
+    .map((character) =>
+      character.charCodeAt(0) < 32 || '/\\:*?"<>|'.includes(character) ? '_' : character,
+    )
+    .join('')
+    .replace(/[\s_]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.-]+|[.-]+$/g, '')
+  const base = cleaned === '' ? 'project' : cleaned.slice(0, 80)
+  const now = new Date()
+  const stamp = [
+    now.getUTCFullYear().toString().padStart(4, '0'),
+    (now.getUTCMonth() + 1).toString().padStart(2, '0'),
+    now.getUTCDate().toString().padStart(2, '0'),
+    '-',
+    now.getUTCHours().toString().padStart(2, '0'),
+    now.getUTCMinutes().toString().padStart(2, '0'),
+    now.getUTCSeconds().toString().padStart(2, '0'),
+  ].join('')
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 8)
+  return `${base}-${stamp}-${suffix}.cunlian`
+}
+
+/**
+ * 新建项目自动落盘：优先写入 defaultProjectsDir，失败时降级到
+ * os.tmpdir()/cunlian-drafts；仅当两者都不可写时才保留 path=null。
+ */
+async function autoSaveNewSession(
+  projectService: ProjectService,
+  sessionId: string,
+  projectName: string,
+  defaultProjectsDir: string | (() => string) | undefined,
+  warnings: string[],
+  log?: IpcDeps['log'],
+): Promise<void> {
+  const fileName = buildAutoSaveFileName(projectName)
+  const primaryDir = resolveDefaultProjectsDir(defaultProjectsDir)
+  const fallbackDir = path.join(os.tmpdir(), 'cunlian-drafts')
+  const candidates =
+    path.resolve(primaryDir) === path.resolve(fallbackDir)
+      ? [primaryDir]
+      : [primaryDir, fallbackDir]
+
+  let lastReason = ''
+  for (let index = 0; index < candidates.length; index += 1) {
+    const dir = candidates[index]
+    try {
+      await fsp.mkdir(dir, { recursive: true })
+      const targetPath = path.join(dir, fileName)
+      const saved = await projectService.saveAs(sessionId, {
+        editSeq: 0,
+        expectedFingerprint: null,
+        targetPath,
+        overwriteFingerprint: null,
+      })
+      if (saved.ok) {
+        if (index > 0) {
+          warnings.push(`默认项目目录不可写，新项目已暂存至 ${saved.value.path}`)
+        }
+        return
+      }
+      lastReason = `${saved.error.code}: ${saved.error.message}`
+      log?.({
+        channel: IPC_CHANNELS.projectNew,
+        code: saved.error.code,
+        detail: `auto-save failed in ${dir}: ${saved.error.detail ?? saved.error.message}`,
+      })
+    } catch (error) {
+      lastReason = error instanceof Error ? error.message : String(error)
+      log?.({
+        channel: IPC_CHANNELS.projectNew,
+        code: 'WRITE_FAILED',
+        detail: `auto-save mkdir/write failed in ${dir}: ${lastReason}`,
+      })
+    }
+  }
+  warnings.push(`新项目自动落盘失败，已保留为未保存会话：${lastReason}`)
+}
+
 export function registerProjectChannels(ipc: IpcMainLike, deps: ProjectChannelDeps): void {
   const ipcDeps: IpcDeps = { guard: deps.guard, log: deps.log }
   const { projectService, recovery, recent, controller } = deps
@@ -295,12 +392,21 @@ export function registerProjectChannels(ipc: IpcMainLike, deps: ProjectChannelDe
           if (!opened.ok) {
             reject(opened.error.code, opened.error.message, opened.error.detail)
           }
+          const warnings: string[] = []
+          await autoSaveNewSession(
+            projectService,
+            opened.value.sessionId,
+            params.name,
+            deps.defaultProjectsDir,
+            warnings,
+            deps.log,
+          )
           await controller.attach(windowId, opened.value.sessionId)
           const session = controller.sessionFor(windowId)
           if (session === null) {
             reject('INTERNAL', '新会话建立后无法读取')
           }
-          const value: ProjectOpenValue = controller.toOpenValue(session)
+          const value: ProjectOpenValue = controller.toOpenValue(session, warnings)
           return value
         })
       },

@@ -62,7 +62,6 @@ import { createModelFileIo } from './modelIo'
 import { registerDrawingChannels } from './drawingChannels'
 import { registerStepChannels } from './stepChannels'
 import { StepExportStore } from './stepExportStore'
-import { DXF_VIEW_MAX_BYTES, registerDxfChannels } from './dxfChannels'
 import { registerChangeChannels } from './changeChannels'
 import { registerSourceChannels } from './sourceChannels'
 import { registerSketchChannels } from './sketchChannels'
@@ -70,10 +69,6 @@ import { registerRequirementChannels } from './requirementChannels'
 import { registerExtractionChannels } from './extractionChannels'
 import { ExtractionService } from './extractionService'
 import { ChangeService } from './changeService'
-import { AgentToolService } from './agentToolService'
-import { registerAgentToolChannels, agentChangeRouter } from './agentToolChannels'
-import { registerAgentSessionChannels } from './agentSessionChannels'
-import { ApprovalStore } from './approvalStore'
 import { inspectSourcePdf } from './pdfSourceInspect'
 import { DrawingExportStore, type DrawingExportKind } from './drawingExportStore'
 import { printDrawingToPdf } from './drawingPdf'
@@ -84,7 +79,7 @@ import { renderDrawingSvg } from '../../src/drawing/renderDrawingSvg'
 import type { DrawingData } from '../../src/drawing/types'
 import { SessionController, runCloseGate, type GateChoice } from './sessionController'
 import { SenderGuard } from './senderGuard'
-import { createOpenFileRouter, extractDxfArg } from './launchArgs'
+import { createOpenFileRouter } from './launchArgs'
 import { recordStartupError } from './startupDiagnostics'
 import { resolveRendererIndexPath, type MainWindowHandle } from './window'
 import {
@@ -418,52 +413,6 @@ async function takePendingOrPick(title: string): Promise<string | null> {
     return queued
   }
   return pickProjectPath(title)
-}
-
-let pendingDxfPath: string | null = extractDxfArg(process.argv)
-
-async function pickDxfFileFor(): Promise<string | null> {
-  const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  const options = {
-    title: '打开 DXF 看图（只读）',
-    properties: ['openFile' as const],
-    filters: [{ name: 'DXF 图纸', extensions: ['dxf'] }],
-  }
-  const picked =
-    owner === undefined
-      ? await dialog.showOpenDialog(options)
-      : await dialog.showOpenDialog(owner, options)
-  if (picked.canceled || picked.filePaths.length === 0) return null
-  return picked.filePaths[0]
-}
-
-/** 只读读取 DXF：拒绝符号链接/目录，读前按 stat 限大小，读后再核对。 */
-async function readDxfFileAtPath(targetPath: string): Promise<{ fileName: string; byteSize: number; bytes: Uint8Array }> {
-  let info: Awaited<ReturnType<typeof fsp.lstat>>
-  try {
-    info = await fsp.lstat(targetPath)
-  } catch (error) {
-    throw new IpcFailure(
-      'READ_FAILED',
-      '无法访问 DXF 文件',
-      error instanceof Error ? error.message : String(error),
-    )
-  }
-  if (info.isSymbolicLink() || !info.isFile()) {
-    throw new IpcFailure('INVALID_REQUEST', 'DXF 必须是常规文件（不允许符号链接或目录）')
-  }
-  if (info.size > DXF_VIEW_MAX_BYTES) {
-    throw new IpcFailure('TOO_LARGE', 'DXF 超过看图大小上限', `${info.size} 字节`)
-  }
-  const buffer = await fsp.readFile(targetPath)
-  if (buffer.byteLength !== info.size) {
-    throw new IpcFailure('READ_FAILED', '读取 DXF 时文件大小发生变化，请重试')
-  }
-  return {
-    fileName: path.basename(targetPath),
-    byteSize: buffer.byteLength,
-    bytes: new Uint8Array(buffer),
-  }
 }
 
 async function askDirtyChoice(prompt: {
@@ -929,18 +878,6 @@ function installIpcHandlers(): void {
     log: logStage,
   })
 
-  registerDxfChannels(ipc, {
-    guard,
-    pickDxfPath: () => pickDxfFileFor(),
-    readDxfFile: readDxfFileAtPath,
-    takePendingPath: () => {
-      const queued = pendingDxfPath
-      pendingDxfPath = null
-      return queued
-    },
-    log: logStage,
-  })
-
   const changeService = new ChangeService({
     projectService,
     recovery,
@@ -948,7 +885,6 @@ function installIpcHandlers(): void {
     pickSaveTarget: (suggestedName) => pickSaveTargetFor(sanitizeFileName(suggestedName)),
     confirmOverwrite: confirmProjectOverwrite,
   })
-  const approvals = new ApprovalStore({ rootDir: WORKSPACE_ROOT })
   // 密钥走 safeStorage（macOS→Keychain，Windows→DPAPI）+ 密文文件；macOS 保留旧 Keychain 迁移。
   const modelKeyStore = createModelKeyStore({ userDataDir: app.getPath('userData'), safeStorage })
   const modelRuntime = new RealModelRuntime({ rootDir: path.join(app.getPath('userData'), 'workspace'), keychain: modelKeyStore })
@@ -990,41 +926,7 @@ function installIpcHandlers(): void {
       return result.response === 1 && !signal.aborted ? 'approve' : 'cancel'
     },
   })
-  const agentTools = new AgentToolService({
-    projectService,
-    recovery,
-    controller,
-    rootDir: path.join(app.getPath('userData'), 'workspace'),
-    approvals,
-    appVersion: app.getVersion(),
-    electronVersion: process.versions.electron ?? 'unknown',
-    exportPorts: {
-      // 路径只来自系统对话框；后缀由 format 决定（suggestedName 由工具层生成）。
-      pickTarget: (windowId, suggestedName) => pickDrawingExportPath(
-        windowId,
-        suggestedName.toLowerCase().endsWith('.pdf') ? 'pdf' : 'svg',
-        sanitizeFileName(suggestedName),
-      ),
-      // 已保存版本的 PDF 走既有打印视图（A4 横向、内嵌字体）。
-      renderPdf: async (_windowId, _svg, drawing) => printDrawingPdf(drawing),
-    },
-  })
-  registerAgentToolChannels(ipc, { guard, service: agentTools })
-  registerAgentSessionChannels(ipc, {
-    guard,
-    controller,
-    service: agentTools,
-    approvals,
-    runtime: modelRuntime,
-    rootDir: WORKSPACE_ROOT,
-    emit: (windowId, view) => {
-      const handle = windows.get(windowId)
-      if (handle !== undefined && !handle.window.isDestroyed()) {
-        handle.window.webContents.send(IPC_EVENTS.agentEvent, view)
-      }
-    },
-  })
-  registerChangeChannels(agentChangeRouter(ipc, { guard, service: agentTools }), {
+  registerChangeChannels(ipc, {
     guard,
     controller,
     changeService,
@@ -1186,7 +1088,6 @@ function installIpcHandlers(): void {
     guard,
     controller,
     service: extractionService,
-    issuePlanToken: (windowId, draftId) => agentTools.issueAfterDecision(windowId, draftId),
     log: logStage,
   })
 

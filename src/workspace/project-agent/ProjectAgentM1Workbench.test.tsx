@@ -7,11 +7,11 @@ import { DEFAULT_LOCAL_PROJECTS } from './workbenchHelpers'
 import type {
   M1ChatSendResult,
   M1ConnectionStatusSnapshot,
-  M1ModelApiTestResult,
   M1WorkbenchBridge,
   M1WorkbenchBridgeResult,
   M1WorkbenchIncomingEvent,
 } from './m1WorkbenchBridge'
+import type { CliChatEvent } from '../../transport/types'
 import type { M2PreviewEvent, M2WorkbenchBridge } from './m2WorkbenchBridge'
 import type {
   M3CommitApprovedDraftResult,
@@ -68,11 +68,11 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.queryByTestId('onboarding-stepper-connect')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '本地项目与示例' })).not.toBeInTheDocument()
 
-    // 新建项目进入第 2 步连接路径
+    // 新建项目进入第 2 步连接路径（仅本地 Agent CLI，无模型 API 标签）
     await user.click(screen.getByTestId('onboarding-new-project-btn'))
     expect(await screen.findByTestId('onboarding-step-connect')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: '本地 Agent CLI' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: '内置模型 API' })).toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-unified-agents')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: '内置模型 API' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-skip-connect-btn')).not.toBeInTheDocument()
 
     // 点击「进入工作台」进入活动工作台
@@ -120,150 +120,55 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByLabelText('中央画布')).toBeInTheDocument()
   })
 
-  it('窄接口缺失时明确展示“后端尚未接线/不可用”，且不伪造成功或解锁对话', async () => {
-    const user = userEvent.setup()
+  it('窄接口缺失时明确展示“后端尚未接线/不可用”，且不展示内置模型 API 表单', () => {
     render(<ProjectAgentM1Workbench bridge={{}} initialOnboardingStep="connect" />)
 
-    // 本地 Agent 面板提示后端尚未接线/不可用
+    // 本地 Agent 面板提示后端尚未接线/不可用，且不含模型 API 标签/密钥输入框
     expect(screen.getByText(/后端尚未接线\/不可用/)).toBeInTheDocument()
-
-    // 切换到模型 API 面板测试连接，同样明确提示后端尚未接线/不可用，且内置对话仍锁定
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    expect(screen.getByText(/缺失方法：/)).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('密钥'), 'sk-test-123')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-
-    expect(screen.getByText(/后端尚未接线\/不可用（BACKEND_UNAVAILABLE）/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
+    expect(screen.queryByRole('tab', { name: /内置模型 API/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('密钥')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '测试连接' })).not.toBeInTheDocument()
   })
 
-  it('模型 API 明确区分鉴权失败与缺少工具调用能力，展示待发送摘要，仅在真实工具往返成功后解锁内置对话', async () => {
-    const user = userEvent.setup()
-    const testMock = vi.fn()
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: testMock,
-      sendM1ChatMessage: async () => ({
-        ok: true,
-        value: { messageId: 'm-1', reply: 'ok' },
-      }),
-    }
-
-    render(
-      <ProjectAgentM1Workbench
-        bridge={bridge}
-        initialOnboardingStep="connect"
-        availableTaskbooks={TEST_TASKBOOK_FIXTURES}
-        availableObjects={TEST_OBJECT_FIXTURES}
-      />,
-    )
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-
-    // 展示本次需发送的文档片段与项目摘要
-    const contextSummary = screen.getByRole('region', { name: '本次需发送的文档片段与项目摘要' })
-    expect(within(contextSummary).getByText(/安装板项目/)).toBeInTheDocument()
-    expect(within(contextSummary).getByText(/安装板任务书\.pdf · P1/)).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('密钥'), 'sk-invalid')
-
-    // 1. 鉴权失败
-    testMock.mockResolvedValueOnce({
-      ok: false,
-      error: { code: 'AUTH_FAILED', message: 'API Key 无效' },
-    })
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(await screen.findByText(/鉴权失败（AUTH_FAILED）/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-
-    // 2. 缺少工具调用能力
-    testMock.mockResolvedValueOnce({
-      ok: true,
-      value: {
-        availableModels: ['basic-text-v1'],
-        selectedModel: 'basic-text-v1',
-        toolCallSupported: false,
-        toolRoundTripPassed: false,
-      },
-    })
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(await screen.findByText('缺少工具调用能力')).toBeInTheDocument()
-    const resultRegion = screen.getByRole('region', { name: '模型 API 测试结果' })
-    expect(within(resultRegion).getByText('basic-text-v1')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-
-    // 3. 支持工具调用但真实往返未通过 -> 仍不得解锁
-    testMock.mockResolvedValueOnce({
-      ok: true,
-      value: {
-        availableModels: ['gpt-4.1'],
-        selectedModel: 'gpt-4.1',
-        toolCallSupported: true,
-        toolRoundTripPassed: false,
-      },
-    })
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(await screen.findByText('工具往返测试未通过')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-
-    // 4. 真实工具往返通过 -> 解锁内置建模对话
-    testMock.mockResolvedValueOnce({
-      ok: true,
-      value: {
-        availableModels: ['gpt-4.1', 'gpt-4.1-mini'],
-        selectedModel: 'gpt-4.1',
-        toolCallSupported: true,
-        toolRoundTripPassed: true,
-        toolRoundTripName: 'describe_project',
-        toolRoundTripLatencyMs: 142,
-      },
-    })
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(await screen.findByText('连接与真实工具往返通过')).toBeInTheDocument()
-    expect(screen.getByText(/describe_project/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '开始建模' })).not.toBeDisabled()
-
-    // 修改密钥后应重新锁定，防止沿用旧凭证状态
-    await user.type(screen.getByLabelText('密钥'), 'x')
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-  })
-
-  it('支持外置任务活动侧栏与内置对话侧栏切换及核心交互（复制选中对象引用、附加任务书/选中对象、停止与重试）', async () => {
+  it('支持外置任务活动与本地 CLI 对话核心交互（复制选中对象引用、附加任务书/选中对象、停止与重试）', async () => {
     const user = userEvent.setup()
     const copied: string[] = []
-    const cancelSpy = vi.fn(async () => ({ ok: true as const, value: { cancelled: true as const } }))
-    const sendDeferred = createDeferred<M1WorkbenchBridgeResult<M1ChatSendResult>>()
-    const sendSpy = vi
+    let emitCliEvent: ((event: CliChatEvent) => void) | null = null
+    const stopCliChat = vi.fn().mockResolvedValue({ ok: true })
+    const sendCliChat = vi
       .fn()
-      .mockImplementationOnce(() => sendDeferred.promise)
+      .mockImplementationOnce(async (req: { turnId: string }) => ({
+        ok: true as const,
+        turnId: req.turnId,
+      }))
       .mockResolvedValueOnce({
-        ok: false,
-        error: { code: 'NETWORK_ERROR', message: '上游超时' },
+        ok: false as const,
+        code: 'NETWORK_ERROR',
+        message: '上游超时',
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        value: {
-          messageId: 'msg-retry-ok',
-          reply: '已将右孔向右移动 1 mm，边距范围 [13.75, 14.25] mm 通过。',
-          draftRevision: 'draft-4',
-          toolCalls: [
-            { toolName: 'stageChange', status: 'succeeded', summary: '右孔 X +1 mm' },
-          ],
-        },
-      })
+      .mockImplementationOnce(async (req: { turnId: string }) => ({
+        ok: true as const,
+        turnId: req.turnId,
+      }))
 
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
+      ]),
+      sendCliChat,
+      stopCliChat,
+      onCliChatEvent: vi.fn((listener: (event: CliChatEvent) => void) => {
+        emitCliEvent = listener
+        return () => {
+          emitCliEvent = null
+        }
       }),
-      sendM1ChatMessage: sendSpy,
-      cancelM1ChatMessage: cancelSpy,
     }
 
     render(
@@ -297,25 +202,18 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     // 确认无手动参数表、尺寸滑块或坐标编辑器
     expect(document.querySelector('input[type="range"]')).toBeNull()
 
-    // 外置任务活动侧栏：活动流、待回答问题、悬浮上下文条复制当前选中对象引用
+    // 等待本地 CLI 检测完成
+    await waitFor(() => {
+      expect(screen.getByLabelText('内置对话输入框')).not.toBeDisabled()
+    })
+
+    // 外置任务活动内联展示、待回答问题、悬浮上下文条复制当前选中对象引用
     expect(screen.getByText('导入安装板任务书')).toBeInTheDocument()
     expect(screen.getByText('请确认右孔中心距基准面。')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '复制到外部会话' }))
     expect(copied[0]).toBe('安装板 › 右孔 › 圆柱面 [plate/right-hole/cylinder]')
     expect(screen.getAllByText(/已复制到外部会话/).length).toBeGreaterThan(0)
-
-    // 通过顶部项目菜单「AI 连接与模型配置…」前往配置模型 API：未通过测试前「开始建模」锁定
-    await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByTestId('menu-ai-config'))
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-
-    // 通过真实工具往返后解锁并进入内置对话
-    await user.type(screen.getByLabelText('密钥'), 'sk-valid')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await screen.findByText('连接与真实工具往返通过')
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
 
     // 通过「+ 引用」浮层附加第二份任务书引用并发送，随后点击“停止”
     await user.click(screen.getByTestId('attach-ref-btn'))
@@ -324,19 +222,21 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     await user.type(screen.getByLabelText('内置对话输入框'), '把右孔向右移 1 mm')
     await user.click(screen.getByRole('button', { name: '发送' }))
 
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][0].attachments).toEqual(['tb-plate-p1', 'tb-plate-p2'])
-    expect(sendSpy.mock.calls[0][0].selectedObject).toBe('obj-right-hole')
+    expect(sendCliChat).toHaveBeenCalledTimes(1)
+    expect(sendCliChat.mock.calls[0][0].selectedObject).toBe('obj-right-hole')
+    const turn1 = sendCliChat.mock.calls[0][0].turnId as string
 
     await user.click(screen.getByRole('button', { name: '停止' }))
-    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(stopCliChat).toHaveBeenCalledWith(turn1)
     expect(screen.getByText(/已停止当前对话生成/)).toBeInTheDocument()
 
-    // 停止后的迟到响应应被丢弃
-    await act(async () => {
-      sendDeferred.resolve({
-        ok: true,
-        value: { messageId: 'late-msg', reply: '迟到的旧回复不应出现' },
+    // 停止后的迟到流式事件应被丢弃
+    act(() => {
+      emitCliEvent?.({
+        turnId: turn1,
+        engineId: 'claude-code',
+        type: 'text-delta',
+        text: '迟到的旧回复不应出现',
       })
     })
     expect(screen.queryByText('迟到的旧回复不应出现')).not.toBeInTheDocument()
@@ -346,7 +246,26 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     await user.click(screen.getByRole('button', { name: '发送' }))
     expect(await screen.findByText(/执行失败（NETWORK_ERROR）：上游超时/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '重试' }))
+    await user.click(
+      within(screen.getByTestId('unified-chat-pane')).getByRole('button', { name: '重试' }),
+    )
+    await waitFor(() => {
+      expect(sendCliChat).toHaveBeenCalledTimes(3)
+    })
+    const turn3 = sendCliChat.mock.calls[2][0].turnId as string
+    act(() => {
+      emitCliEvent?.({
+        turnId: turn3,
+        engineId: 'claude-code',
+        type: 'text-delta',
+        text: '已将右孔向右移动 1 mm，边距范围 [13.75, 14.25] mm 通过。',
+      })
+      emitCliEvent?.({
+        turnId: turn3,
+        engineId: 'claude-code',
+        type: 'done',
+      })
+    })
     expect(
       await screen.findByText('已将右孔向右移动 1 mm，边距范围 [13.75, 14.25] mm 通过。'),
     ).toBeInTheDocument()
@@ -488,81 +407,6 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getAllByText(/draft-6/).length).toBeGreaterThan(0)
   })
 
-  it('F03：修改服务地址/模型名/密钥后立即撤销在途测试代际，旧测试成功迟到应答不得解锁当前表单，断线重连不得绕过门禁', async () => {
-    const user = userEvent.setup()
-    const testDeferred = createDeferred<M1WorkbenchBridgeResult<M1ModelApiTestResult>>()
-    const reconnectMock = vi.fn(async () => ({
-      ok: true as const,
-      value: {
-        connectionState: 'connected' as const,
-        source: 'model-api' as const,
-        clientName: 'gpt-4.1',
-        projectId: 'proj-plate-01',
-        projectName: '安装板项目',
-        baseRevision: 'v1',
-        draftRevision: 'draft-2',
-        authorizationState: 'authorized-writable' as const,
-        writerEpoch: 1,
-        writerOccupied: true,
-        writerOwner: 'desktop',
-      },
-    }))
-
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: () => testDeferred.promise,
-      reconnectM1Session: reconnectMock,
-      sendM1ChatMessage: async () => ({ ok: true, value: { messageId: 'm1', reply: 'ok' } }),
-    }
-
-    render(
-      <ProjectAgentM1Workbench
-        bridge={bridge}
-        initialShowOnboarding={false}
-        initialConnectionSnapshot={{
-          connectionState: 'disconnected',
-          source: 'model-api',
-          projectId: 'proj-plate-01',
-          draftRevision: 'draft-2',
-        }}
-      />,
-    )
-
-    // 1. 断线重连后（尚未通过当前表单的工具往返测试）-> 内置对话依然保持锁定，不得绕过门禁
-    const disconnectBanner = screen.getByRole('alert', { name: '连接状态提示' })
-    await user.click(within(disconnectBanner).getByRole('button', { name: '重试' }))
-    expect(reconnectMock).toHaveBeenCalledTimes(1)
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-
-    // 2. 发起测试连接（在途未返回），立即修改密钥 -> 递增测试代际并撤销原 requestId
-    await user.type(screen.getByLabelText('密钥'), 'sk-old-key')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
-
-    await user.type(screen.getByLabelText('密钥'), '-edited')
-
-    // 3. 旧请求的迟到成功应答到达 -> 必须被丢弃，不得解锁已修改的表单
-    await act(async () => {
-      testDeferred.resolve({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
-        },
-      })
-    })
-    expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled()
-    expect(screen.queryByText('连接与真实工具往返通过')).not.toBeInTheDocument()
-    // 回到工作台确认丢弃计数已记录
-    await user.click(screen.getByTestId('close-onboarding-wizard-btn'))
-    expect(screen.getByText(/已丢弃来自旧代际\/先前客户端的迟到响应或事件/)).toBeInTheDocument()
-  })
-
   it('F04：重连推进写入代际后，旧代际的 M2 预览事件与 M3 同项目外部事件必须被拒绝，不得覆盖画布与状态', async () => {
     const user = userEvent.setup()
     let pushM2Event: ((event: M2PreviewEvent) => void) | null = null
@@ -670,85 +514,9 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText(/3D · 草稿 6/)).toBeInTheDocument()
   })
 
-  it('S1：切项目与接管路径立即重置 apiTesting 并递增测试代际，旧测试迟到返回不卡死按钮也不误清后续新测试状态', async () => {
+  it('S2：跨项目图纸重试不串台且重连后 CLI 聊天应答正确释放 pending', async () => {
     const user = userEvent.setup()
-    const firstTestDeferred = createDeferred<M1WorkbenchBridgeResult<M1ModelApiTestResult>>()
-    const secondTestDeferred = createDeferred<M1WorkbenchBridgeResult<M1ModelApiTestResult>>()
-    let testCallCount = 0
-
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: () => {
-        testCallCount += 1
-        return testCallCount === 1 ? firstTestDeferred.promise : secondTestDeferred.promise
-      },
-      takeoverM1Draft: async (req) => ({
-        ok: true,
-        value: {
-          projectId: req.projectId,
-          draftRevision: 'draft-2',
-          scopeEpoch: req.nextScopeEpoch,
-          writerEpoch: 2,
-          writerOwner: 'desktop-new',
-          revokedPreviousWriter: true,
-        },
-      }),
-    }
-
-    render(
-      <ProjectAgentM1Workbench
-        bridge={bridge}
-        initialShowOnboarding={true}
-        initialOnboardingStep="connect"
-        initialConnectionSnapshot={{
-          connectionState: 'disconnected',
-          source: 'model-api',
-          projectId: 'proj-plate-01',
-          draftRevision: 'draft-2',
-          authorizationState: 'authorized-readonly',
-          writerEpoch: 1,
-        }}
-      />,
-    )
-
-    // 1. 发起第 1 次模型 API 测试（在途挂起）
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-s1-key')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
-
-    // 2. 期间切换到其他本地项目 -> 立即释放 apiTesting，切回模型 API 后按钮恢复可点击
-    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
-    await user.click(screen.getByTestId('onboarding-new-project-btn'))
-    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
-    expect(await screen.findByRole('button', { name: '测试连接' })).toBeEnabled()
-
-    // 3. 紧接着发起第 2 次新测试（在途挂起），然后让第 1 次旧测试迟到返回 -> 不得误清第 2 次的 apiTesting
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
-
-    await act(async () => {
-      firstTestDeferred.resolve({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-        },
-      })
-    })
-    // 第 2 次测试仍在途，按钮仍保持测试中状态
-    expect(screen.getByRole('button', { name: /正在测试连接与工具往返/ })).toBeDisabled()
-
-    // 4. 再次切换项目 -> 立即重置 apiTesting，按钮不再卡死
-    await user.click(screen.getByTestId('onboarding-back-to-project-btn'))
-    await user.click(screen.getByTestId('onboarding-new-project-btn'))
-    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
-    expect(screen.getByRole('button', { name: '测试连接' })).toBeEnabled()
-  })
-
-  it('S2：跨项目图纸重试不串台且重连后聊天应答正确释放 pending', async () => {
-    const user = userEvent.setup()
+    let emitCliEvent: ((event: CliChatEvent) => void) | null = null
     const retryDeferred = createDeferred<
       M1WorkbenchBridgeResult<{
         readonly projectId: string
@@ -758,20 +526,29 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         readonly summary?: string
       }>
     >()
-    const chatDeferred = createDeferred<M1WorkbenchBridgeResult<M1ChatSendResult>>()
+    const sendCliChat = vi.fn().mockImplementation(async (req: { turnId: string }) => ({
+      ok: true as const,
+      turnId: req.turnId,
+    }))
 
-    const bridge: M1WorkbenchBridge & M2WorkbenchBridge = {
+    const bridge = {
       retryM2Drawing: () => retryDeferred.promise,
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
+      ]),
+      sendCliChat,
+      onCliChatEvent: vi.fn((listener: (event: CliChatEvent) => void) => {
+        emitCliEvent = listener
+        return () => {
+          emitCliEvent = null
+        }
       }),
-      sendM1ChatMessage: () => chatDeferred.promise,
     }
 
     render(
@@ -781,7 +558,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         localProjects={DEFAULT_LOCAL_PROJECTS}
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
-          source: 'model-api',
+          source: 'local-agent',
           projectId: 'proj-plate-01',
           projectName: '安装板项目',
           baseRevision: 'v1',
@@ -831,28 +608,30 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     })
     expect(screen.queryByText(/草稿 5 图纸重试成功/)).not.toBeInTheDocument()
 
-    // 3. 切回项目 A 并解锁内置对话后发送消息，后端返回应答 -> chatPending 正确释放不卡死
+    // 3. 切回项目 A 并使用已安装的本地 CLI 发送消息，收到 done 事件后 chatPending 正确释放不卡死
     await user.click(screen.getByTestId('more-menu-btn'))
     await user.click(screen.getByTestId('menu-template-proj-plate-01'))
 
-    await user.click(screen.getByTestId('connection-capsule-btn'))
-    await user.click(screen.getByRole('button', { name: '切换 / 配置连接' }))
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-s2')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await waitFor(() => {
+      expect(screen.getByLabelText('内置对话输入框')).not.toBeDisabled()
+    })
 
     await user.type(screen.getByLabelText('内置对话输入框'), '测试重连后聊天释放')
     await user.click(screen.getByRole('button', { name: '发送' }))
     expect(screen.getByRole('button', { name: '停止' })).toBeInTheDocument()
+    const turnId = sendCliChat.mock.calls[0][0].turnId as string
 
     await act(async () => {
-      chatDeferred.resolve({
-        ok: true,
-        value: {
-          messageId: 'msg-no-epoch',
-          reply: '已收到回复',
-        },
+      emitCliEvent?.({
+        turnId,
+        engineId: 'claude-code',
+        type: 'text-delta',
+        text: '已收到回复',
+      })
+      emitCliEvent?.({
+        turnId,
+        engineId: 'claude-code',
+        type: 'done',
       })
     })
     // 发送按钮不再处于 pending 卡死状态（停止按钮消失）
@@ -1175,70 +954,6 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.queryByText(/已提交正式版本/)).not.toBeInTheDocument()
   })
 
-  it('M1-BE-02D B1 & B2：testM1ModelApiConnection 发送布尔 contextPreview 并展示字符串 sentContextSummary；sendM1ChatMessage 发送不透明 ID 并渲染标准 toolCalls', async () => {
-    const user = userEvent.setup()
-    const testSpy = vi.fn<NonNullable<M1WorkbenchBridge['testM1ModelApiConnection']>>(async () => ({
-      ok: true as const,
-      value: {
-        availableModels: ['gpt-4.1'],
-        selectedModel: 'gpt-4.1',
-        toolCallSupported: true,
-        toolRoundTripPassed: true,
-        toolRoundTripName: 'describe_project',
-        sentContextSummary: '项目 proj-plate-01 · 草稿 draft-2 · 附带 1 份任务书摘录',
-      },
-    }))
-    const sendSpy = vi.fn<NonNullable<M1WorkbenchBridge['sendM1ChatMessage']>>(async () => ({
-      ok: true as const,
-      value: {
-        messageId: 'msg-be02d-1',
-        reply: '已更新隔套草稿并等待补充公差说明。',
-        draftRevision: 'draft-3',
-        toolCalls: [
-          { name: 'updateSpacerDraft', status: 'awaitingInput' as const, taskId: 'task-88' },
-          { name: 'describe_project', status: 'succeeded' as const },
-        ],
-      },
-    }))
-
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: testSpy,
-      sendM1ChatMessage: sendSpy,
-    }
-
-    render(
-      <ProjectAgentM1Workbench
-        bridge={bridge}
-        initialOnboardingStep="connect"
-        initialDraftRevision="draft-2"
-        availableTaskbooks={TEST_TASKBOOK_FIXTURES}
-        availableObjects={TEST_OBJECT_FIXTURES}
-      />,
-    )
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-be02d')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-
-    expect(testSpy).toHaveBeenCalledTimes(1)
-    expect(testSpy.mock.calls[0][0].contextPreview).toBe(true)
-    expect(
-      await screen.findByText('项目 proj-plate-01 · 草稿 draft-2 · 附带 1 份任务书摘录'),
-    ).toBeInTheDocument()
-
-    // 进入内置建模对话并发送消息
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
-    await user.type(screen.getByLabelText('内置对话输入框'), '更新隔套长度')
-    await user.click(screen.getByRole('button', { name: '发送' }))
-
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][0].attachments).toEqual(['tb-plate-p1'])
-    expect(sendSpy.mock.calls[0][0].selectedObject).toBe('obj-right-hole')
-
-    // 气泡清晰展示后端标准 toolCalls 状态与 taskId
-    expect(await screen.findByText('updateSpacerDraft：待补充输入（任务 task-88）')).toBeInTheDocument()
-    expect(screen.getByText('describe_project：已成功')).toBeInTheDocument()
-  })
-
   it('M1-BE-02D B3：subscribeM1WorkbenchEvents 消费 snapshot_required 重置超前游标并续读后续事件', async () => {
     let pushEvent: ((event: M1WorkbenchIncomingEvent) => void) | null = null
     const subscribeSpy = vi.fn(
@@ -1535,44 +1250,41 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText('新代际权威快照活动')).toBeInTheDocument()
   })
 
-  it('P1-2：真实 sendM1ChatMessage 桥接可用但无当前项目真实引用时严禁发送硬编码示例 ID（attachments=[], selectedObject=null），注入真实项目上下文后仅发送真实 ID', async () => {
+  it('P1-2：真实 CLI 桥接可用但无当前项目真实引用时严禁发送硬编码示例 ID（selectedObject=null），注入真实项目上下文后仅发送真实 ID', async () => {
     const user = userEvent.setup()
-    const sendSpy = vi.fn<NonNullable<M1WorkbenchBridge['sendM1ChatMessage']>>(async () => ({
+    const sendCliChat = vi.fn().mockImplementation(async (req: { turnId: string }) => ({
       ok: true as const,
-      value: { messageId: 'msg-p1-2', reply: '收到' },
+      turnId: req.turnId,
     }))
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
-      sendM1ChatMessage: sendSpy,
+      ]),
+      sendCliChat,
+      onCliChatEvent: vi.fn(() => () => {}),
     }
 
-    // 场景 A：真实桥接可用、未注入夹具、无项目真实上下文 -> 严禁发送 tb-plate-p1 / obj-right-hole
+    // 场景 A：真实桥接可用、未注入夹具、无项目真实上下文 -> 严禁发送 obj-right-hole
     const { unmount } = render(
       <ProjectAgentM1Workbench bridge={bridge} initialOnboardingStep="connect" />,
     )
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-real-bridge')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     await user.type(screen.getByLabelText('内置对话输入框'), '检查当前项目')
     await user.click(screen.getByRole('button', { name: '发送' }))
 
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][0].attachments).toEqual([])
-    expect(sendSpy.mock.calls[0][0].selectedObject).toBeNull()
+    expect(sendCliChat).toHaveBeenCalledTimes(1)
+    expect(sendCliChat.mock.calls[0][0].selectedObject).toBeNull()
     unmount()
 
     // 场景 B：真实桥接可用且通过当前项目快照提供真实特征与要求锚点 -> 仅发送真实项目 ID
-    sendSpy.mockClear()
+    sendCliChat.mockClear()
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
@@ -1609,36 +1321,32 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
         }}
       />,
     )
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-real-bridge-2')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     await user.type(screen.getByLabelText('内置对话输入框'), '复核法兰盘中心孔')
     await user.click(screen.getByRole('button', { name: '发送' }))
 
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][0].attachments).toEqual(['real-doc-flange-p1'])
-    expect(sendSpy.mock.calls[0][0].selectedObject).toBe('real-obj-flange-01')
+    expect(sendCliChat).toHaveBeenCalledTimes(1)
+    expect(sendCliChat.mock.calls[0][0].selectedObject).toBe('real-obj-flange-01')
   })
 
-  it('P1-3：发送聊天前严格裁剪 history<=32，附加任务书引用超出 8 条时在 UI 给出清晰提示并阻止超限', async () => {
+  it('P1-3：附加任务书引用超出 8 条时在 UI 给出清晰提示并阻止超限', async () => {
     const user = userEvent.setup()
-    const sendSpy = vi.fn<NonNullable<M1WorkbenchBridge['sendM1ChatMessage']>>(async () => ({
-      ok: true as const,
-      value: { messageId: 'msg-p1-3', reply: 'ok' },
-    }))
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
-      sendM1ChatMessage: sendSpy,
+      ]),
+      sendCliChat: vi.fn().mockImplementation(async (req: { turnId: string }) => ({
+        ok: true as const,
+        turnId: req.turnId,
+      })),
+      onCliChatEvent: vi.fn(() => () => {}),
     }
 
     const manyTaskbooks = Array.from({ length: 10 }, (_, idx) => ({
@@ -1647,26 +1355,16 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       page: idx + 1,
       excerpt: `第 ${idx + 1} 条规范摘录`,
     }))
-    const manyMessages = Array.from({ length: 36 }, (_, idx) => ({
-      id: `hist-${idx + 1}`,
-      role: (idx % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
-      content: `历史消息 ${idx + 1}`,
-      status: 'sent' as const,
-    }))
 
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialOnboardingStep="connect"
         availableTaskbooks={manyTaskbooks}
-        initialMessages={manyMessages}
       />,
     )
 
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-p1-3')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     // 打开「+ 引用」浮层：默认已选第 1 条，再连续点击第 2..8 条（共 8 条），尝试第 9 条 -> 给出上限提示且阻止超限
     await user.click(screen.getByTestId('attach-ref-btn'))
@@ -1679,17 +1377,6 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
     expect(screen.getByText(/最多可附加 8 份任务书引用，已达到上限/)).toBeInTheDocument()
     expect(screen.getByText('附加任务书引用（8/8）')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '关闭引用选择' }))
-
-    // 发送聊天：history 裁剪为最近 32 条（历史消息 5..36），attachments 恰好 8 条
-    await user.type(screen.getByLabelText('内置对话输入框'), '按上限发送')
-    await user.click(screen.getByRole('button', { name: '发送' }))
-
-    expect(sendSpy).toHaveBeenCalledTimes(1)
-    expect(sendSpy.mock.calls[0][0].history).toHaveLength(32)
-    expect(sendSpy.mock.calls[0][0].history[0]?.content).toBe('历史消息 5')
-    expect(sendSpy.mock.calls[0][0].history[31]?.content).toBe('历史消息 36')
-    expect(sendSpy.mock.calls[0][0].attachments).toHaveLength(8)
-    expect(sendSpy.mock.calls[0][0].attachments).not.toContain('tb-doc-9')
   })
 
   it('P1-4：重试图纸在途期间收到同修订较新 drawing_ready 时，早先迟到重试成功被严格丢弃不覆盖较新图纸槽且释放 loading 状态', async () => {

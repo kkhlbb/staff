@@ -243,24 +243,23 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
         checkSetFingerprint: 'csfp-test',
       },
     }))
-    const sendM1ChatMessage = vi.fn(async () => ({
+    const sendCliChat = vi.fn(async (req: { turnId: string }) => ({
       ok: true as const,
-      value: { messageId: 'm-1', reply: 'ok' },
+      turnId: req.turnId,
     }))
-    const bridge: M1WorkbenchBridge & M3WorkbenchBridge = {
-      testM1ModelApiConnection: async () => ({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
-      sendM1ChatMessage,
+      ]),
+      sendCliChat,
       commitM3ApprovedDraft,
-    }
+    } as M1WorkbenchBridge & M3WorkbenchBridge & Record<string, unknown>
 
     render(
       <ProjectAgentM1Workbench
@@ -292,11 +291,8 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
       />,
     )
 
-    // 先解锁内置模型 API 对话
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-test-key')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    // 通过本地 CLI Agent 进入工作台并解锁内置对话
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     // 在内置对话中输入“完成”
     await user.type(screen.getByLabelText('内置对话输入框'), '完成')
@@ -305,7 +301,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     // 完成视图已打开，且未绕过人工确认调用 commitM3ApprovedDraft
     expect(screen.getByTestId('completion-view')).toBeInTheDocument()
     expect(commitM3ApprovedDraft).not.toHaveBeenCalled()
-    expect(sendM1ChatMessage).not.toHaveBeenCalled()
+    expect(sendCliChat).not.toHaveBeenCalled()
     expect(
       screen.getByText(/普通对话中的完成意图不会绕过人工确认直接提交正式版本/),
     ).toBeInTheDocument()

@@ -6,8 +6,35 @@ import { sketchStatement } from '../../src/sketch/readings'
 import { sourceRectInBounds } from '../../src/sketch/selection'
 import { EXTRACTOR_VERSION } from '../../src/document-extraction'
 import { stableId } from '../../src/document-extraction/ids'
-import { intentDraftOf, validateActorId } from './intentProject'
-import type { ProjectFileSnapshot } from '../../src/project-file/types'
+import type { ExtractionDraft } from '../../src/document-extraction/types'
+import { intentDraftId } from '../../src/intent/draft'
+import { ACTOR_ID_MAX_LENGTH } from '../../src/intent/types'
+import type { ProjectFileProject, ProjectFileSnapshot } from '../../src/project-file/types'
+
+function hasControlCharacter(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+function validateActorId(value: unknown): { ok: true; value: string } | { ok: false; message: string } {
+  if (typeof value !== 'string') return { ok: false, message: '责任人自述必须是文本' }
+  const trimmed = value.trim()
+  if (trimmed === '') return { ok: false, message: '请先填写责任人自述（你自己怎么称呼）' }
+  if (trimmed.length > ACTOR_ID_MAX_LENGTH) {
+    return { ok: false, message: `责任人自述最多 ${ACTOR_ID_MAX_LENGTH} 个字符` }
+  }
+  if (hasControlCharacter(trimmed)) {
+    return { ok: false, message: '责任人自述不能包含换行或控制字符' }
+  }
+  return { ok: true, value: trimmed }
+}
+
+function intentDraftOf(project: ProjectFileProject): ExtractionDraft | null {
+  return project.extractionDrafts.find((draft) => draft.draftId === intentDraftId(project.id)) ?? null
+}
 
 const id = z.string().trim().min(1).max(240)
 const sha = z.string().regex(/^[a-f0-9]{64}$/iu)

@@ -258,49 +258,38 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
     expect(document.activeElement).toBe(retryBtn)
   })
 
-  it('3) 模型 API 鉴权或工具往返失败后焦点自动落到「测试连接」按钮', async () => {
-    const user = userEvent.setup()
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: false,
-        error: { code: 'AUTH_FAILED', message: 'API 密钥无效' },
-      }),
-    }
-
+  it('3) 本地 Agent 向导仅保留本地 CLI 入口（不含模型 API 表单）', () => {
     render(
       <ProjectAgentM1Workbench
-        bridge={bridge}
+        bridge={{}}
         initialShowOnboarding={true}
         initialOnboardingStep="connect"
       />,
     )
 
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-invalid-key')
-    const testBtn = screen.getByRole('button', { name: '测试连接' })
-    await user.click(testBtn)
-
-    expect(await screen.findByText(/API 密钥无效/)).toBeInTheDocument()
-    expect(document.activeElement).toBe(testBtn)
+    expect(screen.queryByRole('tab', { name: /内置模型 API/ })).not.toBeInTheDocument()
+    expect(screen.getByTestId('onboarding-unified-agents')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '进入工作台' })).toBeInTheDocument()
   })
 
-  it('4) 内置聊天运行失败后焦点自动落到「重试」按钮', async () => {
+  it('4) 本地 CLI 对话运行失败后焦点自动落到「重试」按钮', async () => {
     const user = userEvent.setup()
-    const bridge: M1WorkbenchBridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code',
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
+      ]),
+      sendCliChat: vi.fn().mockResolvedValue({
+        ok: false as const,
+        code: 'UPSTREAM_TIMEOUT',
+        message: 'CLI 响应超时',
       }),
-      sendM1ChatMessage: vi.fn().mockResolvedValue({
-        ok: false,
-        error: { code: 'UPSTREAM_TIMEOUT', message: '模型响应超时' },
-      }),
+      onCliChatEvent: vi.fn(() => () => {}),
     }
 
     render(
@@ -311,10 +300,8 @@ describe('第一部分 §3 错误后焦点自动落点（5 类场景 + 不抢占
       />,
     )
 
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-valid-key')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    const startCliBtn = await screen.findByTestId('onboarding-start-cli-claude-code')
+    await user.click(startCliBtn)
 
     await user.type(screen.getByLabelText('内置对话输入框'), '把右孔向右移 1 mm')
     await user.click(screen.getByRole('button', { name: '发送' }))

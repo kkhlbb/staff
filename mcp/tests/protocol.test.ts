@@ -97,6 +97,7 @@ describe('MCP stdio 协议', () => {
       'stage_change',
       'undo_draft',
       'render_preview_png',
+      'import_step',
     ])
     for (const tool of list.tools) {
       expect(tool.inputSchema.type).toBe('object')

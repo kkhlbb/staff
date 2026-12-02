@@ -19,11 +19,7 @@ import type {
 } from '../../../transport/types'
 import {
   formatSelectedObjectReference,
-  isReplyAcceptedForScope,
   MAX_M1_CHAT_ATTACHMENTS,
-  normalizeWorkbenchBridgeError,
-  trimM1ChatAttachments,
-  trimM1ChatHistory,
   type M1ClientConnectionState,
   type M1ConnectionSource,
   type M1ExternalActivityItem,
@@ -163,7 +159,7 @@ export interface UseChatComposerOptions {
   readonly projectPath?: string | null
   readonly draftRevision: string | null
   readonly initialConnectionSource?: M1ConnectionSource
-  readonly builtinUnlocked: boolean
+  readonly builtinUnlocked?: boolean
   readonly hasRealRequirementsContext: boolean
   readonly canvasState: M2CanvasState
   readonly selectedObject: M1SelectedObjectRef | null
@@ -174,7 +170,7 @@ export interface UseChatComposerOptions {
   readonly allocateRequestId: (prefix: string) => string
   readonly syncScopeEpochFromAuthError: (error: M1WorkbenchErrorPayload) => number | null
   readonly setDraftRevision: Dispatch<SetStateAction<string | null>>
-  readonly setConnectionState: Dispatch<SetStateAction<M1ClientConnectionState>>
+  readonly setConnectionState?: Dispatch<SetStateAction<M1ClientConnectionState>>
   readonly setSidebarSection: Dispatch<SetStateAction<M2SidebarSection>>
   readonly setSidebarTab: Dispatch<SetStateAction<SidebarTab>>
   readonly setShowCompletionView: Dispatch<SetStateAction<boolean>>
@@ -191,7 +187,7 @@ export interface UseChatComposerOptions {
 }
 
 /**
- * Manages unified chat composer (CLI engines + Model API), file/taskbook attachments,
+ * Manages unified Local Agent CLI chat composer, file/taskbook attachments,
  * streaming CLI events, selected-object context, and external MCP activity timeline.
  */
 export function useChatComposer({
@@ -201,8 +197,6 @@ export function useChatComposer({
   projectName,
   projectPath = null,
   draftRevision,
-  initialConnectionSource,
-  builtinUnlocked,
   hasRealRequirementsContext,
   canvasState,
   selectedObject,
@@ -213,7 +207,6 @@ export function useChatComposer({
   allocateRequestId,
   syncScopeEpochFromAuthError,
   setDraftRevision,
-  setConnectionState,
   setSidebarSection,
   setSidebarTab,
   setShowCompletionView,
@@ -226,8 +219,6 @@ export function useChatComposer({
   retryChatButtonRef,
   clipboardWriter,
 }: UseChatComposerOptions) {
-  const probe = transport.probes.m1
-
   const externalActivities = useExternalActivities({
     transport,
     trackerRef,
@@ -241,7 +232,7 @@ export function useChatComposer({
   const [cliAgents, setCliAgents] = useState<readonly CliAgentInfo[]>(DEFAULT_CLI_AGENTS)
   const [cliAgentsLoaded, setCliAgentsLoaded] = useState(false)
   const [hasDetectedCliAgents, setHasDetectedCliAgents] = useState(transport.cliChatAvailable)
-  const [activeChatEngine, setActiveChatEngineState] = useState<ChatEngineId>('model-api')
+  const [activeChatEngine, setActiveChatEngineState] = useState<CliEngineId>('claude-code')
   const [chatNotice, setChatNotice] = useState<string | null>(null)
   const userSelectedEngineRef = useRef(false)
   const activeCliTurnIdRef = useRef<string | null>(null)
@@ -253,6 +244,7 @@ export function useChatComposer({
   }, [onCliProjectUpdated])
 
   const selectChatEngine = useCallback((engineId: ChatEngineId) => {
+    if (!isCliEngineId(engineId)) return
     userSelectedEngineRef.current = true
     setActiveChatEngineState(engineId)
     setChatNotice(null)
@@ -267,13 +259,13 @@ export function useChatComposer({
     if (detected.length > 0) {
       setHasDetectedCliAgents(true)
     }
-    if (!userSelectedEngineRef.current && initialConnectionSource !== 'model-api') {
+    if (!userSelectedEngineRef.current) {
       const firstInstalled = merged.find((agent) => agent.installed)
       if (firstInstalled) {
         setActiveChatEngineState(firstInstalled.id)
       }
     }
-  }, [transport, trackerRef, initialConnectionSource])
+  }, [transport, trackerRef])
 
   useEffect(() => {
     let active = true
@@ -287,7 +279,7 @@ export function useChatComposer({
         if (detected.length > 0) {
           setHasDetectedCliAgents(true)
         }
-        if (!userSelectedEngineRef.current && initialConnectionSource !== 'model-api') {
+        if (!userSelectedEngineRef.current) {
           const firstInstalled = merged.find((agent) => agent.installed)
           if (firstInstalled) {
             setActiveChatEngineState(firstInstalled.id)
@@ -301,17 +293,14 @@ export function useChatComposer({
     return () => {
       active = false
     }
-  }, [transport, trackerRef, initialConnectionSource])
+  }, [transport, trackerRef])
 
   const selectedCliAgent = useMemo(
-    () => (activeChatEngine === 'model-api' ? null : cliAgents.find((a) => a.id === activeChatEngine) ?? null),
+    () => cliAgents.find((a) => a.id === activeChatEngine) ?? null,
     [activeChatEngine, cliAgents],
   )
 
-  const canSendWithActiveEngine =
-    activeChatEngine === 'model-api'
-      ? builtinUnlocked
-      : Boolean(selectedCliAgent?.installed)
+  const canSendWithActiveEngine = Boolean(selectedCliAgent?.installed)
 
   const availableTaskbooks: readonly M1TaskbookReference[] = useMemo(() => {
     if (availableTaskbooksProp !== undefined) return availableTaskbooksProp
@@ -335,7 +324,7 @@ export function useChatComposer({
   const [chatInput, setChatInput] = useState('')
   const [chatPending, setChatPending] = useState(false)
   const [lastFailedTurn, setLastFailedTurn] = useState<{
-    readonly engineId: ChatEngineId
+    readonly engineId: CliEngineId
     readonly prompt: string
     readonly attachments: readonly M1TaskbookReference[]
     readonly fileAttachments: readonly CliChatAttachment[]
@@ -641,161 +630,6 @@ export function useChatComposer({
     }
   }
 
-  const dispatchModelApiChatTurn = async (params: {
-    readonly prompt: string
-    readonly attachments: readonly M1TaskbookReference[]
-    readonly fileAttachments: readonly CliChatAttachment[]
-    readonly selectedObject: M1SelectedObjectRef | null
-  }): Promise<void> => {
-    setChatNotice(null)
-    if (!builtinUnlocked) {
-      setChatNotice('内置建模对话尚未解锁，请先通过模型 API 真实工具往返测试。')
-      return
-    }
-    if (!probe.capabilities.builtinChat) {
-      setChatNotice('后端尚未接线/不可用（缺失方法：sendM1ChatMessage）。')
-      return
-    }
-
-    const tracker = trackerRef.current
-    const captured = {
-      projectId: tracker.projectId,
-      scopeEpoch: tracker.scopeEpoch,
-      writerEpoch: tracker.writerEpoch,
-    }
-    const requestId = allocateRequestId('chat')
-    tracker.activeChatRequestId = requestId
-
-    const validTaskbookIds = new Set(availableTaskbooks.map((tb) => tb.refId))
-    const validFeatureIds = new Set(canvasState.features.map((feat) => feat.objectId))
-    const filteredAttachments = params.attachments.filter((att) => validTaskbookIds.has(att.refId))
-    const { attachments: trimmedAttachmentIds, truncatedCount } = trimM1ChatAttachments(
-      filteredAttachments.map((att) => att.refId),
-    )
-    const trimmedAttachmentRefs = filteredAttachments.filter((att) =>
-      trimmedAttachmentIds.includes(att.refId),
-    )
-    const safeSelectedObject =
-      params.selectedObject && validFeatureIds.has(params.selectedObject.objectId)
-        ? params.selectedObject
-        : null
-
-    if (truncatedCount > 0) {
-      setChatNotice(
-        `附加任务书引用超出上限（最多 ${MAX_M1_CHAT_ATTACHMENTS} 条），已自动截断超出部分（${truncatedCount} 条）。`,
-      )
-    }
-
-    const userMsg: UnifiedChatMessage = {
-      id: `user-${requestId}`,
-      role: 'user',
-      content: params.prompt,
-      attachments: trimmedAttachmentRefs,
-      fileAttachments: params.fileAttachments.length > 0 ? [...params.fileAttachments] : undefined,
-      selectedObject: safeSelectedObject,
-      engineId: 'model-api',
-      status: 'sent',
-    }
-    setMessages((prev) => [...prev, userMsg])
-    setChatPending(true)
-    setLastFailedTurn(null)
-
-    const history = trimM1ChatHistory(
-      messages
-        .filter((m) => m.status !== 'failed' && m.status !== 'cancelled')
-        .map((m) => ({ role: m.role, content: m.content })),
-    )
-
-    let result
-    try {
-      result = await transport.sendChatMessage({
-        projectId: captured.projectId,
-        requestId,
-        scopeEpoch: captured.scopeEpoch,
-        writerEpoch: captured.writerEpoch,
-        prompt: params.prompt,
-        attachments: trimmedAttachmentIds,
-        ...(params.fileAttachments.length > 0
-          ? { fileAttachments: [...params.fileAttachments] }
-          : {}),
-        selectedObject: safeSelectedObject ? safeSelectedObject.objectId : null,
-        history,
-      })
-    } catch (err) {
-      result = {
-        ok: false as const,
-        error: normalizeWorkbenchBridgeError(err, '内置对话请求异常'),
-      }
-    }
-
-    const replyScopeForGuard =
-      result.ok &&
-      (tracker.strictEpochGuard ||
-        result.value.scopeEpoch !== undefined ||
-        result.value.writerEpoch !== undefined)
-        ? { scopeEpoch: result.value.scopeEpoch, writerEpoch: result.value.writerEpoch }
-        : undefined
-
-    if (
-      !tracker.mounted ||
-      tracker.activeChatRequestId !== requestId ||
-      !isReplyAcceptedForScope(tracker, captured, replyScopeForGuard)
-    ) {
-      if (tracker.mounted && tracker.activeChatRequestId === requestId) {
-        tracker.activeChatRequestId = null
-        setChatPending(false)
-        setChatNotice('收到缺失或旧代际的聊天响应，已安全丢弃。')
-      }
-      onDiscardedStale()
-      return
-    }
-
-    tracker.activeChatRequestId = null
-    setChatPending(false)
-
-    if (!result.ok) {
-      syncScopeEpochFromAuthError(result.error)
-      setLastFailedTurn({
-        engineId: 'model-api',
-        prompt: params.prompt,
-        attachments: params.attachments,
-        fileAttachments: params.fileAttachments,
-        selectedObject: params.selectedObject,
-      })
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${requestId}`,
-          role: 'assistant',
-          content: `执行失败（${result.error.code}）：${result.error.message}`,
-          engineId: 'model-api',
-          status: 'failed',
-          errorMessage: result.error.message,
-        },
-      ])
-      if (result.error.code === 'DISCONNECTED') {
-        setConnectionState('disconnected')
-      }
-      return
-    }
-
-    if (result.value.draftRevision !== undefined && result.value.draftRevision !== null) {
-      setDraftRevision(result.value.draftRevision)
-    }
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: result.value.messageId,
-        role: 'assistant',
-        content: result.value.reply,
-        toolCalls: result.value.toolCalls,
-        draftRevision: result.value.draftRevision,
-        engineId: 'model-api',
-        status: 'sent',
-      },
-    ])
-  }
-
   const handleSendChat = async (): Promise<void> => {
     const prompt = chatInput.trim()
     if (!prompt || chatPending) return
@@ -828,19 +662,9 @@ export function useChatComposer({
     setChatInput('')
     setAttachedFiles([])
 
-    if (activeChatEngine !== 'model-api') {
-      await dispatchCliChatTurn({
-        engineId: activeChatEngine,
-        prompt,
-        fileAttachments: currentFiles,
-        selectedObject: includeSelectedInChat ? selectedObject : null,
-      })
-      return
-    }
-
-    await dispatchModelApiChatTurn({
+    await dispatchCliChatTurn({
+      engineId: activeChatEngine,
       prompt,
-      attachments: attachedTaskbooks,
       fileAttachments: currentFiles,
       selectedObject: includeSelectedInChat ? selectedObject : null,
     })
@@ -848,60 +672,29 @@ export function useChatComposer({
 
   const handleStopChat = async (): Promise<void> => {
     const activeCliTurnId = activeCliTurnIdRef.current
-    if (activeCliTurnId) {
-      activeCliTurnIdRef.current = null
-      setChatPending(false)
-      setChatNotice('已停止当前对话生成。')
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === `assistant-${activeCliTurnId}`
-            ? { ...msg, status: 'cancelled', streaming: false }
-            : msg,
-        ),
-      )
-      try {
-        await transport.stopCliChat(activeCliTurnId)
-      } catch {
-        // Local stop already took effect
-      }
-      return
-    }
-
-    const tracker = trackerRef.current
-    const activeId = tracker.activeChatRequestId
-    if (!activeId) return
-
-    tracker.activeChatRequestId = null
+    if (!activeCliTurnId) return
+    activeCliTurnIdRef.current = null
     setChatPending(false)
-    setChatNotice('已停止当前对话生成，已忽略后续迟到响应。')
-
-    if (probe.capabilities.cancelChat) {
-      try {
-        await transport.cancelChatMessage({
-          projectId: tracker.projectId,
-          requestId: activeId,
-          scopeEpoch: tracker.scopeEpoch,
-        })
-      } catch {
-        // Local cancellation already took effect
-      }
+    setChatNotice('已停止当前对话生成。')
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === `assistant-${activeCliTurnId}`
+          ? { ...msg, status: 'cancelled', streaming: false }
+          : msg,
+      ),
+    )
+    try {
+      await transport.stopCliChat(activeCliTurnId)
+    } catch {
+      // Local stop already took effect
     }
   }
 
   const handleRetryChat = async (): Promise<void> => {
     if (!lastFailedTurn || chatPending) return
-    if (lastFailedTurn.engineId !== 'model-api') {
-      await dispatchCliChatTurn({
-        engineId: lastFailedTurn.engineId,
-        prompt: lastFailedTurn.prompt,
-        fileAttachments: lastFailedTurn.fileAttachments,
-        selectedObject: lastFailedTurn.selectedObject,
-      })
-      return
-    }
-    await dispatchModelApiChatTurn({
+    await dispatchCliChatTurn({
+      engineId: lastFailedTurn.engineId,
       prompt: lastFailedTurn.prompt,
-      attachments: lastFailedTurn.attachments,
       fileAttachments: lastFailedTurn.fileAttachments,
       selectedObject: lastFailedTurn.selectedObject,
     })

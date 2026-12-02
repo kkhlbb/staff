@@ -17,7 +17,6 @@ import type {
   ExportSimulationReportRequest,
   GdtStageResult,
   StagePhysicsResult,
-  Transport,
 } from '../../transport/types'
 import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
@@ -195,33 +194,21 @@ afterEach(() => {
 })
 
 describe('ProjectAgent Full Frontend Workflow E2E', () => {
-  it('1. onboarding Model API config (listM1ModelApiModels + testM1ModelApiConnection) succeeds without a bound .cunlian file and unlocks chat', async () => {
+  it('1. onboarding Local Agent CLI config (detectCliAgents + launch) succeeds without a bound .cunlian file and unlocks chat', async () => {
     const user = userEvent.setup()
 
-    const listM1ModelApiModels = vi.fn(async () => ({
-      ok: true as const,
-      value: {
-        models: ['deepseek-chat', 'deepseek-reasoner'],
+    const detectCliAgents = vi.fn().mockResolvedValue([
+      {
+        id: 'claude-code' as const,
+        label: 'Claude Code',
+        installed: true,
+        binaryPath: '/usr/local/bin/claude',
+        installHint: 'npm i -g @anthropic-ai/claude-code',
       },
-    }))
-    const testM1ModelApiConnection = vi.fn(async (req: { model: string }) => ({
+    ])
+    const sendCliChat = vi.fn(async (req: { turnId: string }) => ({
       ok: true as const,
-      value: {
-        availableModels: ['deepseek-chat', 'deepseek-reasoner'],
-        selectedModel: req.model,
-        toolCallSupported: true,
-        toolRoundTripPassed: true,
-      },
-    }))
-    const sendM1ChatMessage = vi.fn(async (req: { scopeEpoch: number; writerEpoch: number }) => ({
-      ok: true as const,
-      value: {
-        messageId: 'msg-onboard-1',
-        reply: '已完成模型 API 连通检查',
-        draftRevision: 'draft-1',
-        scopeEpoch: req.scopeEpoch,
-        writerEpoch: req.writerEpoch,
-      },
+      turnId: req.turnId,
     }))
 
     Object.defineProperty(window, 'cunlian', {
@@ -241,40 +228,21 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         onMenuAction: vi.fn(() => () => {}),
         onEditorFlush: vi.fn(() => () => {}),
         respondEditorFlush: vi.fn(),
-        listM1ModelApiModels,
-        testM1ModelApiConnection,
-        sendM1ChatMessage,
+        detectCliAgents,
+        sendCliChat,
       },
     })
 
     render(<DesktopAgentWorkspace />)
 
-    // Step 1 -> Step 2: Create project then select Model API onboarding path
+    // Step 1 -> Step 2: Create project then launch via detected Local Agent CLI
     await user.click(await screen.findByTestId('onboarding-new-project-btn'))
-    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-onboard-no-project')
-
-    // Fetch live model list without any bound .cunlian file
-    await user.click(screen.getByRole('button', { name: '刷新模型列表' }))
     await waitFor(() => {
-      expect(listM1ModelApiModels).toHaveBeenCalledTimes(1)
+      expect(detectCliAgents).toHaveBeenCalled()
     })
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
-    const modelSelect = await screen.findByRole('combobox', { name: '模型名' })
-    await user.selectOptions(modelSelect, 'deepseek-reasoner')
-
-    // Test connection -> unlocks Start Modeling button
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await waitFor(() => {
-      expect(testM1ModelApiConnection).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'deepseek-reasoner' }),
-      )
-      expect(screen.getByRole('button', { name: '开始建模' })).toBeEnabled()
-    })
-
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
-
-    // Built-in chat is now unlocked even without a bound .cunlian file
+    // Built-in CLI chat is now unlocked even without a bound .cunlian file
     const chatInput = await screen.findByRole('textbox', { name: '内置对话输入框' })
     expect(chatInput).toBeEnabled()
   })
@@ -435,29 +403,22 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         revokedPreviousWriter: true,
       },
     }))
-    const sendM1ChatMessage = vi.fn<NonNullable<M1WorkbenchBridge['sendM1ChatMessage']>>(
-      async (req) => {
-        if (req.writerEpoch !== 1) {
-          return {
-            ok: false,
-            error: {
-              code: 'WRITER_REVOKED',
-              message: `unexpected writerEpoch ${req.writerEpoch}`,
-            },
-          }
-        }
-        return {
-          ok: true,
-          value: {
-            messageId: 'msg-e2e-epoch-1',
-            reply: '已核对主壳体基准面 A 间隙',
-            draftRevision: 'draft-4',
-            scopeEpoch: req.scopeEpoch,
-            writerEpoch: req.writerEpoch,
-          },
-        }
-      },
-    )
+    let emitCliEvent: ((ev: { type: string; turnId: string; engineId: string; text?: string }) => void) | null = null
+    const sendCliChat = vi.fn(async (req: { turnId: string; projectId: string | null; prompt: string }) => {
+      queueMicrotask(() => {
+        emitCliEvent?.({
+          type: 'text-delta',
+          turnId: req.turnId,
+          engineId: 'claude-code',
+          text: '已核对主壳体基准面 A 间隙',
+        })
+        emitCliEvent?.({ type: 'done', turnId: req.turnId, engineId: 'claude-code' })
+      })
+      return {
+        ok: true as const,
+        turnId: req.turnId,
+      }
+    })
 
     Object.defineProperty(window, 'cunlian', {
       configurable: true,
@@ -487,31 +448,37 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         respondEditorFlush: vi.fn(),
         getM2PreviewSnapshot,
         requestM1ProjectAuthorization,
-        testM1ModelApiConnection: vi.fn(async () => ({
-          ok: true as const,
-          value: {
-            availableModels: ['gpt-4o-mini'],
-            selectedModel: 'gpt-4o-mini',
-            toolCallSupported: true,
-            toolRoundTripPassed: true,
+        detectCliAgents: vi.fn().mockResolvedValue([
+          {
+            id: 'claude-code' as const,
+            label: 'Claude Code',
+            installed: true,
+            binaryPath: '/usr/local/bin/claude',
+            installHint: 'npm i -g @anthropic-ai/claude-code',
           },
-        })),
+        ]),
+        sendCliChat,
+        onCliChatEvent: vi.fn((listener: (ev: { type: string; turnId: string; engineId: string; text?: string }) => void) => {
+          emitCliEvent = listener
+          return () => {
+            emitCliEvent = null
+          }
+        }),
         takeoverM1Draft,
         reconnectM1Session: vi.fn(async (req: { projectId: string }) => ({
           ok: true as const,
           value: {
             connectionState: 'connected' as const,
-            source: 'model-api' as const,
-            clientName: 'gpt-4o-mini',
+            source: 'local-agent' as const,
+            clientName: 'Claude Code',
             projectId: req.projectId,
             draftRevision: 'draft-3',
             authorizationState: 'authorized-writable' as const,
             writerEpoch: 1,
             writerOccupied: false,
-            writerOwner: '模型 API',
+            writerOwner: 'Claude Code',
           },
         })),
-        sendM1ChatMessage,
         subscribeM1WorkbenchEvents: vi.fn(
           async (_req: unknown, onEvent: (ev: M1WorkbenchIncomingEvent) => void) => {
             emitEvent = onEvent
@@ -530,15 +497,9 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       )
     })
 
-    // Open .cunlian project -> advances to Step 2 and configure Model API in onboarding
+    // Open .cunlian project -> advances to Step 2 and launch via Local Agent CLI
     await user.click(screen.getByTestId('onboarding-open-project-btn'))
-    await user.click(await screen.findByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-opened-e2e')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '开始建模' })).toBeEnabled()
-    })
-    await user.click(screen.getByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     // Disconnect and reconnect via concise「重试」banner to advance writerEpoch 0 -> 1
     act(() => {
@@ -569,7 +530,7 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     })
     expect(screen.getByLabelText('修订版本状态')).not.toHaveTextContent('draft-stale-0')
 
-    // Send chat -> must pass writerEpoch: 1 (no off-by-one WRITER_REVOKED)
+    // Send CLI chat against the opened project
     const closePopoverBtn = screen.queryByTestId('close-connection-popover-btn')
     if (closePopoverBtn) {
       await user.click(closePopoverBtn)
@@ -578,11 +539,11 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     await user.click(screen.getByRole('button', { name: /发送/ }))
 
     await waitFor(() => {
-      expect(sendM1ChatMessage).toHaveBeenCalledTimes(1)
+      expect(sendCliChat).toHaveBeenCalledTimes(1)
     })
-    expect(sendM1ChatMessage.mock.calls[0]?.[0]).toMatchObject({
+    expect(sendCliChat.mock.calls[0]?.[0]).toMatchObject({
       projectId: 'proj-opened-e2e',
-      writerEpoch: 1,
+      prompt: '校验基准面间隙',
     })
     expect(await screen.findByText('已核对主壳体基准面 A 间隙')).toBeInTheDocument()
   })
@@ -730,20 +691,17 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       if (req.format === 'step') {
         return {
           ok: true as const,
-          value: {
-            format: 'step' as const,
-            fileName: 'gearbox-v2.5.0.step',
-            byteLength: 4096,
-            savedPath: '/tmp/gearbox-v2.5.0.step',
-          },
+          format: 'step' as const,
+          fileName: 'gearbox-v2.5.0.step',
+          content: 'ISO-10303-21;',
+          byteLength: 4096,
+          savedPath: '/tmp/gearbox-v2.5.0.step',
         }
       }
       return {
         ok: false as const,
-        error: {
-          code: 'BACKEND_UNAVAILABLE',
-          message: 'delegate drawing export to desktop drawing api',
-        },
+        code: 'BACKEND_UNAVAILABLE',
+        message: 'delegate drawing export to desktop drawing api',
       }
     })
     const exportDrawingDxf2000 = vi.fn(async () => ({
@@ -819,7 +777,7 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         commitM3ApprovedDraft,
       },
     })
-    const transport: Transport = {
+    const transport = {
       ...baseTransport,
       exportAssemblyCad,
       exportSimulationReport: vi.fn(async (req: ExportSimulationReportRequest) => {

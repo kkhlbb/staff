@@ -167,8 +167,8 @@ export interface CollaborationSidebarProps {
   readonly onAddAttachedFiles?: (files: readonly CliChatAttachment[]) => void
   readonly onRemoveAttachedFile?: (nameOrPath: string) => void
 
-  readonly builtinUnlocked: boolean
-  readonly hasBuiltinChatCapability: boolean
+  readonly builtinUnlocked?: boolean
+  readonly hasBuiltinChatCapability?: boolean
   readonly messages: readonly UnifiedChatMessage[]
   readonly lastFailedTurn: unknown
   readonly chatPending: boolean
@@ -180,7 +180,7 @@ export interface CollaborationSidebarProps {
   readonly includeSelectedInChat: boolean
   readonly selectedObject: M1SelectedObjectRef | null
   readonly attachPopoverOpen: boolean
-  readonly onOpenModelApiOnboarding: () => void
+  readonly onOpenModelApiOnboarding?: () => void
   readonly onChangeChatInput: (value: string) => void
   readonly onSendChat: () => void
   readonly onStopChat: () => void
@@ -192,14 +192,14 @@ export interface CollaborationSidebarProps {
 }
 
 function formatEngineDisplayName(engineId: ChatEngineId | undefined, cliAgents: readonly CliAgentInfo[]): string {
-  if (!engineId || engineId === 'model-api') return '寸链助手'
+  if (!engineId) return '寸链助手'
   const found = cliAgents.find((a) => a.id === engineId)
-  return found ? found.label : engineId
+  return found ? found.label : engineId === 'model-api' ? '寸链助手' : engineId
 }
 
 /**
  * Right collaboration sidebar with unified tabs (`对话` / `检查` / `历史`, plus `仿真` when 3D enabled),
- * inline external MCP activity timeline, CLI/Model-API engine switcher, and drag-and-drop taskbook composer.
+ * inline external MCP activity timeline, local CLI engine switcher, and drag-and-drop taskbook composer.
  */
 export function CollaborationSidebar({
   sidebarWidth,
@@ -267,15 +267,13 @@ export function CollaborationSidebar({
   onRefreshExternalActivities,
   onSetPreviewMessage,
   cliAgents = [],
-  activeChatEngine = 'model-api',
+  activeChatEngine = 'claude-code',
   selectedCliAgent = null,
   canSendWithActiveEngine,
   onSelectChatEngine,
   attachedFiles = [],
   onAddAttachedFiles,
   onRemoveAttachedFile,
-  builtinUnlocked,
-  hasBuiltinChatCapability,
   messages,
   lastFailedTurn,
   chatPending,
@@ -287,7 +285,6 @@ export function CollaborationSidebar({
   includeSelectedInChat,
   selectedObject,
   attachPopoverOpen,
-  onOpenModelApiOnboarding,
   onChangeChatInput,
   onSendChat,
   onStopChat,
@@ -302,7 +299,9 @@ export function CollaborationSidebar({
   const dragDepthRef = useRef(0)
 
   const effectiveCanSend =
-    canSendWithActiveEngine !== undefined ? canSendWithActiveEngine : builtinUnlocked
+    canSendWithActiveEngine !== undefined
+      ? canSendWithActiveEngine
+      : Boolean(selectedCliAgent?.installed)
 
   const handleFilesSelected = (fileList: FileList | readonly File[] | null) => {
     if (!fileList || fileList.length === 0 || !onAddAttachedFiles) return
@@ -533,29 +532,7 @@ export function CollaborationSidebar({
               </div>
             ) : null}
 
-            {activeChatEngine === 'model-api' && !builtinUnlocked ? (
-              <div className="pa-notice" role="alert">
-                <p>
-                  内置对话尚未解锁：需先在「使用模型 API」中完成配置并通过真实工具往返测试，或直接在下方切换至已安装的本地 CLI 引擎。
-                </p>
-                <button
-                  type="button"
-                  className="pa-btn pa-btn-primary pa-btn-sm"
-                  onClick={onOpenModelApiOnboarding}
-                >
-                  前往配置模型 API
-                </button>
-              </div>
-            ) : null}
-
-            {activeChatEngine === 'model-api' && builtinUnlocked && !hasBuiltinChatCapability ? (
-              <div className="pa-notice" role="alert">
-                后端尚未接线/不可用（缺失方法：
-                <span className="pa-mono">sendM1ChatMessage</span>）。
-              </div>
-            ) : null}
-
-            {activeChatEngine !== 'model-api' && selectedCliAgent && !selectedCliAgent.installed ? (
+            {selectedCliAgent && !selectedCliAgent.installed ? (
               <div className="pa-notice" role="status" data-testid="cli-uninstalled-hint">
                 <p>
                   <strong>{selectedCliAgent.label} 未安装</strong>：{selectedCliAgent.installHint}
@@ -974,7 +951,6 @@ export function CollaborationSidebar({
                       {agent.installed ? `● ${agent.label}` : `○ ${agent.label} (未安装)`}
                     </option>
                   ))}
-                  <option value="model-api">模型 API</option>
                 </select>
 
                 <div className="pa-composer-toolbar-actions">

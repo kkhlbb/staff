@@ -458,33 +458,42 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     expect(screen.getByText(/名义 15 mm，范围 \[14\.75, 15\.25\] mm/)).toBeInTheDocument()
     unmount()
 
-    // --- 入口 2：内置模型 API 从空项目经真实工具往返后导入任务书走到同屏并排 ---
+    // --- 入口 2：本地 CLI Agent 从空项目经内置 CLI 对话导入任务书走到同屏并排 ---
     let pushBuiltinPreview: ((event: M2PreviewEvent) => void) | null = null
-    const builtinBridge: FullTestBridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
-          toolRoundTripName: 'describe_project',
+    let emitA01CliEvent: ((ev: { type: string; turnId: string; engineId: string; text?: string }) => void) | null = null
+    const builtinBridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
+      ]),
+      sendCliChat: vi.fn().mockImplementation(async (req: { turnId: string }) => {
+        queueMicrotask(() => {
+          emitA01CliEvent?.({
+            type: 'text-delta',
+            turnId: req.turnId,
+            engineId: 'claude-code',
+            text: '已按安装板任务书生成 80×50×8 mm 安装板、双 Ø10 孔及二维图纸。',
+          })
+          emitA01CliEvent?.({ type: 'done', turnId: req.turnId, engineId: 'claude-code' })
+        })
+        return { ok: true as const, turnId: req.turnId }
       }),
-      sendM1ChatMessage: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          messageId: 'msg-a01-1',
-          reply: '已按安装板任务书生成 80×50×8 mm 安装板、双 Ø10 孔及二维图纸。',
-          draftRevision: 'draft-1',
-          toolCalls: [{ name: 'buildAndCheck', status: 'succeeded' }],
-        },
+      onCliChatEvent: vi.fn((listener: (ev: { type: string; turnId: string; engineId: string; text?: string }) => void) => {
+        emitA01CliEvent = listener
+        return () => {
+          emitA01CliEvent = null
+        }
       }),
-      subscribeM2PreviewEvents: async (_req, listener) => {
+      subscribeM2PreviewEvents: async (_req: unknown, listener: (event: M2PreviewEvent) => void) => {
         pushBuiltinPreview = listener
-        return { ok: true, value: { subscriptionId: 'sub-a01-builtin' } }
+        return { ok: true as const, value: { subscriptionId: 'sub-a01-builtin' } }
       },
-    }
+    } as FullTestBridge & Record<string, unknown>
 
     render(
       <ProjectAgentM1Workbench
@@ -506,10 +515,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       />,
     )
 
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-test-a01')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     await user.type(screen.getByLabelText('内置对话输入框'), '按安装板任务书生成模型、图纸与边距检查')
     await user.click(screen.getByRole('button', { name: '发送' }))
@@ -554,23 +560,32 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     const d2 = buildPlateDrawing('draft-2', 61)
     const d3 = buildPlateDrawing('draft-3', 62)
 
-    const sendM1ChatMessage = vi
+    let emitA03CliEvent: ((ev: { type: string; turnId: string; engineId: string; text?: string }) => void) | null = null
+    const sendCliChat = vi
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        value: {
-          messageId: 'msg-a03',
-          reply: '已将右孔向右移 1 mm（X=61），边距范围 [13.75, 14.25] mm，通过。',
-          draftRevision: 'draft-2',
-        },
+      .mockImplementationOnce(async (req: { turnId: string }) => {
+        queueMicrotask(() => {
+          emitA03CliEvent?.({
+            type: 'text-delta',
+            turnId: req.turnId,
+            engineId: 'claude-code',
+            text: '已将右孔向右移 1 mm（X=61），边距范围 [13.75, 14.25] mm，通过。',
+          })
+          emitA03CliEvent?.({ type: 'done', turnId: req.turnId, engineId: 'claude-code' })
+        })
+        return { ok: true as const, turnId: req.turnId }
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        value: {
-          messageId: 'msg-a04',
-          reply: '右孔移至 X=62，边距范围 [12.75, 13.25] mm，最差低于要求 0.25 mm。',
-          draftRevision: 'draft-3',
-        },
+      .mockImplementationOnce(async (req: { turnId: string }) => {
+        queueMicrotask(() => {
+          emitA03CliEvent?.({
+            type: 'text-delta',
+            turnId: req.turnId,
+            engineId: 'claude-code',
+            text: '右孔移至 X=62，边距范围 [12.75, 13.25] mm，最差低于要求 0.25 mm。',
+          })
+          emitA03CliEvent?.({ type: 'done', turnId: req.turnId, engineId: 'claude-code' })
+        })
+        return { ok: true as const, turnId: req.turnId }
       })
 
     const locateM2Evidence = vi.fn().mockResolvedValue({
@@ -611,24 +626,30 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       },
     })
 
-    const bridge: FullTestBridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
+      ]),
+      sendCliChat,
+      onCliChatEvent: vi.fn((listener: (ev: { type: string; turnId: string; engineId: string; text?: string }) => void) => {
+        emitA03CliEvent = listener
+        return () => {
+          emitA03CliEvent = null
+        }
       }),
-      sendM1ChatMessage,
       locateM2Evidence,
       undoDraftChange,
-      subscribeM2PreviewEvents: async (_req, listener) => {
+      subscribeM2PreviewEvents: async (_req: unknown, listener: (event: M2PreviewEvent) => void) => {
         pushPreview = listener
-        return { ok: true, value: { subscriptionId: 'sub-a03-a04' } }
+        return { ok: true as const, value: { subscriptionId: 'sub-a03-a04' } }
       },
-    }
+    } as FullTestBridge & Record<string, unknown>
 
     render(
       <ProjectAgentM1Workbench
@@ -653,11 +674,8 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       />,
     )
 
-    // 解锁内置对话
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-a03')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    // 通过本地 CLI Agent 解锁内置对话
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     // A03 Step 1: 拉出独立工程图对比窗，3D 拾取右孔 -> 双向高亮 SVG 标注 ann-right-margin
     await user.click(screen.getByTestId('popout-compare-btn'))
@@ -692,7 +710,7 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
     await user.click(screen.getByRole('button', { name: '带入下一句话' }))
     await user.type(screen.getByLabelText('内置对话输入框'), '向右移 1 mm')
     await user.click(screen.getByRole('button', { name: '发送' }))
-    expect(sendM1ChatMessage).toHaveBeenLastCalledWith(
+    expect(sendCliChat).toHaveBeenLastCalledWith(
       expect.objectContaining({
         selectedObject: 'obj-right-hole',
         prompt: expect.stringContaining('向右移 1 mm'),
@@ -1249,23 +1267,23 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       },
     }))
 
-    const bridge: FullTestBridge = {
-      testM1ModelApiConnection: vi.fn().mockResolvedValue({
-        ok: true,
-        value: {
-          availableModels: ['gpt-4.1'],
-          selectedModel: 'gpt-4.1',
-          toolCallSupported: true,
-          toolRoundTripPassed: true,
+    const bridge = {
+      detectCliAgents: vi.fn().mockResolvedValue([
+        {
+          id: 'claude-code' as const,
+          label: 'Claude Code',
+          installed: true,
+          binaryPath: '/usr/local/bin/claude',
+          installHint: 'npm i -g @anthropic-ai/claude-code',
         },
-      }),
-      sendM1ChatMessage: vi.fn(),
-      subscribeM2PreviewEvents: async (_req, listener) => {
+      ]),
+      sendCliChat: vi.fn(),
+      subscribeM2PreviewEvents: async (_req: unknown, listener: (event: M2PreviewEvent) => void) => {
         pushPreview = listener
-        return { ok: true, value: { subscriptionId: 'sub-a11' } }
+        return { ok: true as const, value: { subscriptionId: 'sub-a11' } }
       },
       commitM3ApprovedDraft,
-    }
+    } as FullTestBridge & Record<string, unknown>
 
     render(
       <ProjectAgentM1Workbench
@@ -1286,11 +1304,8 @@ describe('M3-FE-02：A01–A12 全链路前端验收走查', () => {
       />,
     )
 
-    // 解锁内置对话，在图纸仍在生成中时说“完成”
-    await user.click(screen.getByRole('tab', { name: /内置模型 API/ }))
-    await user.type(screen.getByLabelText('密钥'), 'sk-a11')
-    await user.click(screen.getByRole('button', { name: '测试连接' }))
-    await user.click(await screen.findByRole('button', { name: '开始建模' }))
+    // 通过本地 CLI Agent 解锁内置对话，在图纸仍在生成中时说“完成”
+    await user.click(await screen.findByTestId('onboarding-start-cli-claude-code'))
 
     await user.type(screen.getByLabelText('内置对话输入框'), '完成')
     await user.click(screen.getByRole('button', { name: '发送' }))

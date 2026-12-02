@@ -5,6 +5,7 @@ import { calcChainDefinition, runCalcChain } from './calc-chain'
 import { checkRequirementDefinition, runCheckRequirement } from './check-requirement'
 import { createProjectDefinition, runCreateProject } from './create-project'
 import { describeProjectDefinition, runDescribeProject } from './describe-project'
+import { importStepTool, runImportStep } from './import-step'
 import { readTaskbookDefinition, runReadTaskbook } from './read-taskbook'
 import { renderDrawingDefinition, runRenderDrawing } from './render-drawing'
 import { renderPreviewPngDefinition, runRenderPreviewPng } from './render-preview'
@@ -38,6 +39,7 @@ export const STDIO_TOOLS: readonly ToolSpec[] = [
   { definition: stageChangeDefinition, run: runStageChange },
   { definition: undoDraftDefinition, run: runUndoDraft },
   { definition: renderPreviewPngDefinition, run: runRenderPreviewPng },
+  { definition: importStepTool, run: runImportStep },
 ]
 
 export function findTool(name: string): ToolSpec | null {

@@ -550,18 +550,6 @@ export function WorkbenchTopBar({
                           </span>
                         </button>
                       ))}
-                      <button
-                        type="button"
-                        data-testid="popover-engine-model-api"
-                        className={
-                          activeChatEngine === 'model-api'
-                            ? 'pa-btn pa-btn-active pa-btn-sm'
-                            : 'pa-btn pa-btn-ghost pa-btn-sm'
-                        }
-                        onClick={() => onQuickSelectChatEngine('model-api')}
-                      >
-                        模型 API
-                      </button>
                     </div>
                   </div>
                 ) : null}

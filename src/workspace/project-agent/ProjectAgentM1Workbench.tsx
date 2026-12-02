@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './ProjectAgentPanel.css'
 import { resolveWorkbenchTransport, type ElectronTransport } from '../../transport/electronTransport'
-import type { Transport } from '../../transport/types'
+import type { CliChatAttachment, Transport } from '../../transport/types'
 import {
   callImportStepToProject,
   hasAssemblyRuntimeMethod,
@@ -434,6 +434,33 @@ export function ProjectAgentM1Workbench({
     if (typeof transport.setFeature3dAssemblyM1 === 'function') {
       void transport.setFeature3dAssemblyM1(true).catch(() => {})
     }
+  }
+
+  const handleAddAttachedFiles = (files: readonly CliChatAttachment[]) => {
+    session.addAttachedFiles(files)
+    if (!hasAssemblyRuntimeMethod(transport, 'importStepToProject')) return
+    const stepFiles = files.filter(
+      (file): file is CliChatAttachment & { readonly path: string } =>
+        file.kind === 'step' && typeof file.path === 'string' && file.path.trim().length > 0,
+    )
+    if (stepFiles.length === 0) return
+    void (async () => {
+      for (const file of stepFiles) {
+        const res = await callImportStepToProject(transport, {
+          projectId: session.projectId,
+          stepPath: file.path,
+        })
+        if (!res) continue
+        if (res.ok) {
+          enableFeature3dForImportedStep()
+          assembly3d.applyImportedStepResult(res)
+          const label = res.fileName ?? file.name
+          session.setPreviewMessage(`已导入 STEP 模型「${label}」并刷新 3D 视口`)
+        } else if (res.code !== 'CANCELLED' && res.code !== 'BACKEND_UNAVAILABLE') {
+          session.setPreviewMessage(`导入 STEP 模型「${file.name}」失败：${res.message}`)
+        }
+      }
+    })()
   }
 
   const handleImportStep = () => {
@@ -1407,7 +1434,7 @@ export function ProjectAgentM1Workbench({
             canSendWithActiveEngine={session.canSendWithActiveEngine}
             onSelectChatEngine={session.selectChatEngine}
             attachedFiles={session.attachedFiles}
-            onAddAttachedFiles={session.addAttachedFiles}
+            onAddAttachedFiles={handleAddAttachedFiles}
             onRemoveAttachedFile={session.removeAttachedFile}
             builtinUnlocked={session.builtinUnlocked}
             hasBuiltinChatCapability={session.probe.capabilities.builtinChat}
