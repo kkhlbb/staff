@@ -75,13 +75,10 @@ export const DEFAULT_LOCAL_PROJECTS: readonly WorkbenchLocalProject[] = listBuil
   }),
 )
 
-export const DEFAULT_TASKBOOKS: readonly M1TaskbookReference[] =
-  listBuiltinTemplates()[0]?.taskbooks ?? []
-
 export const STARTER_PROMPTS = [
-  '生成 80×50×8 安装板',
-  '向右移动选中孔 1 mm',
-  '完成并复核',
+  '检查当前装配体的配合约束与干涉风险',
+  '分析关键间隙的公差贡献与 Cpk',
+  '整理当前草稿并准备复核',
 ] as const
 
 export function formatClientConnectionLabel(

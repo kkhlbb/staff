@@ -9,10 +9,12 @@ import type {
   PartDisplacementField,
   StagePhysicsResult,
 } from '../../transport/types'
+import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
 import type { MicMatrixPayloadV1 } from './assembly3dTypes'
 import {
   applyExaggeratedDisplacement,
   buildVertexColorBuffer,
+  createDefaultM4f1PhysicsFixture,
   ENGINEERING_MATERIAL_PRESETS,
   interpolatePartDisplacementField,
   mapNormalizedValueToTurboColor,
@@ -44,6 +46,27 @@ const SAMPLE_MIC_PAYLOAD: MicMatrixPayloadV1 = {
     meshNodes: 4820,
     generatedAtIso: '2026-11-26T00:00:00Z',
   },
+}
+
+function createM4f1WorkbenchFixtureProps() {
+  const m1b = createDefaultM1bAssemblyFixture()
+  const phys = createDefaultM4f1PhysicsFixture()
+  return {
+    initialAssembly3d: {
+      schemaVersion: 1 as const,
+      units: 'mm' as const,
+      parts: [],
+      features: [],
+      mates: [],
+      datums: [],
+      gdt: [],
+      measurements: [],
+      physics: phys.defaultPhysics,
+    },
+    initialPartMeshes: m1b.partMeshes,
+    initialSimulationSpec: m1b.simulationSpec,
+    initialAiPhysicsDrafts: phys.aiPhysicsDrafts,
+  }
 }
 
 describe('M4F1-FE-01: Three.js 形变热力云图、60fps 夸张动画、极简柔性配置/MIC 导入、刚体柔性对比与 AI 柔性草案', () => {
@@ -138,6 +161,7 @@ describe('M4F1-FE-01: Three.js 形变热力云图、60fps 夸张动画、极简�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        {...createM4f1WorkbenchFixtureProps()}
       />,
     )
 
@@ -215,6 +239,7 @@ describe('M4F1-FE-01: Three.js 形变热力云图、60fps 夸张动画、极简�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        {...createM4f1WorkbenchFixtureProps()}
       />,
     )
 
@@ -324,6 +349,7 @@ describe('M4F1-FE-01: Three.js 形变热力云图、60fps 夸张动画、极简�
         initialViewMode="model"
         initialSidebarSection="simulation"
         initialDraftRevision="draft-1"
+        {...createM4f1WorkbenchFixtureProps()}
       />,
     )
 
@@ -392,6 +418,7 @@ describe('M4F1-FE-01: Three.js 形变热力云图、60fps 夸张动画、极简�
         initialViewMode="model"
         initialSidebarSection="conversation"
         initialDraftRevision="draft-1"
+        {...createM4f1WorkbenchFixtureProps()}
       />,
     )
 

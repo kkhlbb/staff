@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { M3ExternalProjectEvent, M3MigrationReport } from '../../../shared/project-agent/m3-lifecycle'
+import type { M3CommitApprovedDraftResult, M3ExternalProjectEvent, M3MigrationReport } from '../../../shared/project-agent/m3-lifecycle'
 import type { M1StageResult } from '../m1StageContracts'
 import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { IPC_CHANNELS } from '../../../shared/contracts'
 import type { M2Result } from '../../../shared/project-agent/m2-preview'
+import type { ProjectFileRevision, ProjectFileSnapshot } from '../../../../src/project-file/types'
 import { toSenderInfo } from '../../ipc'
+import type { ProjectService } from '../../projectService'
 import type { SenderGuard } from '../../senderGuard'
 import type { LocalM1Authority, LocalM1Session, M1ExternalScope, M1WriterLease } from '../m1LocalAuthority'
 import { openM2DraftStore } from './draftStore'
@@ -60,8 +62,11 @@ const messages: Record<string, string> = {
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<M2Result<unknown>>
 interface Ports {
   guard: SenderGuard
-  authority: Pick<LocalM1Authority, 'resolve' | 'workbenchCut' | 'externalWorkbenchCut' | 'withExternalWriter'>
+  authority: Pick<LocalM1Authority, 'resolve' | 'workbenchCut' | 'externalWorkbenchCut' | 'withExternalWriter'> &
+    Partial<Pick<LocalM1Authority, 'preserveBinding'>>
   sessionFor(windowId: number): LocalM1Session | null
+  projectService?: Pick<ProjectService, 'getSession' | 'stage' | 'save'>
+  projectSnapshot?(windowId: number): ProjectFileSnapshot | null
   draftRoot?: string
   scopeEpoch?(windowId: number): number
   workerUrl?: URL
@@ -163,8 +168,65 @@ export function installM2PreviewChannels(ipc: { handle(channel: string, handler:
     state.m1DraftRevision = cut.snapshot.draftRevision ?? null
     state.pipeline.fileBaseRevision = cut.baseRevision ?? null
     state.pipeline.genericDraftRevision = state.m1DraftRevision
+    state.pipeline.projectPath = binding?.path ?? null
+    state.pipeline.projectSnapshot =
+      ports.projectService?.getSession(binding!.sessionId)?.snapshot ??
+      ports.projectSnapshot?.(sender.webContentsId) ??
+      null
+    state.pipeline.onProjectFileRestored = async (restoredSnapshot, nextSha256) => {
+      const projectSession = ports.projectService?.getSession(state!.session.sessionId)
+      if (!projectSession) return
+      projectSession.snapshot = restoredSnapshot
+      projectSession.fingerprint = nextSha256
+      projectSession.savedSeq = projectSession.acceptedSeq
+    }
     state.pipeline.rebind(ports.scopeEpoch?.(sender.webContentsId) ?? 1, writerEpoch)
     return { state, verify, writable: cut.writable, writerEpoch, revisionOrder: cut.snapshot.cursor }
+  }
+
+  async function persistFormalCommitToProject(state: State, result: M3CommitApprovedDraftResult) {
+    const projectService = ports.projectService
+    if (!projectService) return
+    const projectSession = projectService.getSession(state.session.sessionId)
+    if (!projectSession) return
+    if (projectSession.snapshot.fileRevisions.some(rev => rev.revisionId === result.committedRevision)) {
+      return
+    }
+    const createdAt = result.committedAtLabel ?? new Date().toISOString()
+    const parentId =
+      projectSession.snapshot.project.currentRevisionId ||
+      projectSession.snapshot.fileRevisions.at(-1)?.revisionId ||
+      null
+    const nextProject = {
+      ...structuredClone(projectSession.snapshot.project),
+      currentRevisionId: result.committedRevision,
+      updatedAt: createdAt,
+    }
+    const newRevision: ProjectFileRevision = {
+      revisionId: result.committedRevision,
+      parentId,
+      createdAt,
+      reason: result.summary || `正式版本提交 (${result.committedDraftRevision})`,
+      project: structuredClone(nextProject),
+    }
+    const nextSnapshot: ProjectFileSnapshot = {
+      ...projectSession.snapshot,
+      project: nextProject,
+      fileRevisions: [...projectSession.snapshot.fileRevisions, newRevision],
+    }
+    const staged = await projectService.stage(
+      projectSession.sessionId,
+      projectSession.acceptedSeq + 1,
+      nextSnapshot,
+    )
+    if (!staged.ok) return
+    if (projectSession.path) {
+      await projectService.save(projectSession.sessionId, {
+        editSeq: staged.value.acceptedSeq,
+        expectedFingerprint: projectSession.fingerprint,
+      })
+    }
+    state.pipeline.projectSnapshot = projectSession.snapshot
   }
 
   async function importSource(state: State, windowId: number) {
@@ -319,6 +381,7 @@ export function installM2PreviewChannels(ipc: { handle(channel: string, handler:
     state.confirms.set(request.requestId, { digest, reply, controller })
     const value = await reply.finally(() => { state.confirms.delete(request.requestId) })
     verify()
+    await persistFormalCommitToProject(state, value)
     return { ok: true, value }
   })
 
@@ -328,8 +391,9 @@ export function installM2PreviewChannels(ipc: { handle(channel: string, handler:
     if (!writable) throw Error('WRITER_REVOKED')
     await importSource(state, state.windowId)
     verify()
+    const hadSourceKey = state.pipeline.hasSourceKey
     const value = await state.pipeline.undo(request)
-    verify()
+    if (hadSourceKey) verify()
     return { ok: true, value }
   })
 

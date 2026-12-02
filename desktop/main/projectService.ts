@@ -372,8 +372,12 @@ export class ProjectService {
     // 只能通过 model:commit/link 或 main 的升级流程变更，stageDraft 不能
     // 伪造模型、篡改旧版本、自行确认 pending，或把已升级的项目退回格式 1。
     const authoritative = session.snapshot
+    const dtoProject = { ...(dto.project as unknown as Record<string, unknown>) }
+    delete dtoProject.assembly3d
+    delete dtoProject.stepAttachments
+    delete dtoProject.micMatrixAttachments
     const protectedProject = {
-      ...(dto.project as unknown as Record<string, unknown>),
+      ...dtoProject,
       sourceFormatVersion: authoritative.project.sourceFormatVersion,
       currentRevisionId: authoritative.project.currentRevisionId,
       parts: authoritative.project.parts,
@@ -386,6 +390,17 @@ export class ProjectService {
       // V3.6：提取候选与逐条决定只能经 extraction:run/decide 写入；
       // stageDraft 不能伪造“已确认”、决定时间或出处。
       extractionDrafts: authoritative.project.extractionDrafts,
+      // 3D 装配与 STEP/MIC 附件只能经 assemblyRuntime 通道事务写入，
+      // 1D stageDraft 不能覆盖或清空 3D 装配数据。
+      ...(authoritative.project.assembly3d !== undefined
+        ? { assembly3d: authoritative.project.assembly3d }
+        : {}),
+      ...(authoritative.project.stepAttachments !== undefined
+        ? { stepAttachments: authoritative.project.stepAttachments }
+        : {}),
+      ...(authoritative.project.micMatrixAttachments !== undefined
+        ? { micMatrixAttachments: authoritative.project.micMatrixAttachments }
+        : {}),
     }
     const assembled = assembleSnapshot({
       project: protectedProject,

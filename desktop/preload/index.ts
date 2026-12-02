@@ -10,6 +10,7 @@ import type {
   ImportStepToProjectResult,
   M1WorkbenchEvent,
   RunAssemblySolverResult,
+  StageAssemblyPatchResult,
   SuggestAssemblyMatesResult,
 } from '../shared/project-agent/m1-workbench'
 import {
@@ -552,6 +553,16 @@ const api: CunlianApi = {
       )) as ExportAssemblyCadResult
     } catch {
       return { ok: false, code: 'DISCONNECTED', message: 'CAD 导出连接已断开' }
+    }
+  },
+  stageAssemblyPatch: async (request) => {
+    try {
+      return (await ipcRenderer.invoke(
+        IPC_CHANNELS.stageAssemblyPatch,
+        request,
+      )) as StageAssemblyPatchResult
+    } catch {
+      return { ok: false, code: 'DISCONNECTED', message: '装配草稿保存连接已断开' }
     }
   },
 }

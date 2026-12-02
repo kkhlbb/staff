@@ -19,10 +19,12 @@ import type {
   StagePhysicsResult,
   Transport,
 } from '../../transport/types'
+import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 import type { M1WorkbenchBridge, M1WorkbenchIncomingEvent } from './m1WorkbenchBridge'
 import type { M2PreviewSnapshot } from './m2WorkbenchBridge'
+import { createDefaultM4f1PhysicsFixture } from './physics3dMath'
 import { clearWorkbenchSessionPrefs, persistWorkbenchSessionPrefs } from './workbenchTheme'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
@@ -639,6 +641,8 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
       },
     )
 
+    const m1bFixture = createDefaultM1bAssemblyFixture()
+    const physFixture = createDefaultM4f1PhysicsFixture()
     render(
       <ProjectAgentM1Workbench
         transport={{
@@ -651,6 +655,19 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
         initialViewMode="model"
         initialDraftRevision="draft-1"
         initialConnectionSnapshot={{ source: 'model-api' }}
+        initialAssembly3d={{
+          schemaVersion: 1 as const,
+          units: 'mm' as const,
+          parts: [],
+          features: [],
+          mates: [],
+          datums: [],
+          gdt: [],
+          measurements: [],
+          physics: physFixture.defaultPhysics,
+        }}
+        initialPartMeshes={m1bFixture.partMeshes}
+        initialSimulationSpec={m1bFixture.simulationSpec}
       />,
     )
 
@@ -709,25 +726,26 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     }))
     const drawing = spacerSnapshot.project.drawings[0]
 
-    const stepExport = vi.fn(async (req: { revisionId: string; expectedInputFingerprint: string }) => ({
-      ok: true as const,
-      value: {
-        generationInput: {} as never,
-        fileName: 'gearbox-v2.5.0.step',
-        byteSize: 4096,
-        sha256: '1'.repeat(64),
-        revisionId: req.revisionId,
-        inputFingerprint: req.expectedInputFingerprint,
-        geometryFingerprint: 'geo-fp',
-        kernelVersion: 'occt-1',
-        wasmSha256: 'wasm-sha',
-        generatorVersion: '1.0',
-        schema: 'AP214IS' as const,
-        unit: 'mm' as const,
-        historicalByteIdentical: null,
-        warnings: [],
-      },
-    }))
+    const exportAssemblyCad = vi.fn(async (req: { format: string }) => {
+      if (req.format === 'step') {
+        return {
+          ok: true as const,
+          value: {
+            format: 'step' as const,
+            fileName: 'gearbox-v2.5.0.step',
+            byteLength: 4096,
+            savedPath: '/tmp/gearbox-v2.5.0.step',
+          },
+        }
+      }
+      return {
+        ok: false as const,
+        error: {
+          code: 'BACKEND_UNAVAILABLE',
+          message: 'delegate drawing export to desktop drawing api',
+        },
+      }
+    })
     const exportDrawingDxf2000 = vi.fn(async () => ({
       ok: true as const,
       value: {
@@ -765,7 +783,7 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
             recovery: 'none' as const,
           },
         })),
-        stepExport,
+        exportAssemblyCad,
         exportDrawingDxf2000,
         exportDrawingPdf,
       },
@@ -803,6 +821,7 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     })
     const transport: Transport = {
       ...baseTransport,
+      exportAssemblyCad,
       exportSimulationReport: vi.fn(async (req: ExportSimulationReportRequest) => {
         const withRev = req as ExportSimulationReportRequest & { revision?: string }
         exportedReportCalls.push(withRev)
@@ -895,7 +914,9 @@ describe('ProjectAgent Full Frontend Workflow E2E', () => {
     }
 
     await runCadExport('topbar-export-cad-step')
-    await waitFor(() => expect(stepExport).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(exportAssemblyCad).toHaveBeenCalledWith(expect.objectContaining({ format: 'step' })),
+    )
 
     await runCadExport('topbar-export-cad-dxf-2000')
     await waitFor(() => expect(exportDrawingDxf2000).toHaveBeenCalledTimes(1))

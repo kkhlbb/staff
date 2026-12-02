@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type KeyboardEvent,
+  type SetStateAction,
+} from 'react'
 import { flushSync } from 'react-dom'
+import type { WorkbenchSidebarSection } from '../assembly3dTypes'
 import { focusRecoveryElement } from '../focusRecovery'
 import type { M2DrawingFailureNotice, M2SidebarSection } from '../m2WorkbenchBridge'
 import {
@@ -15,7 +24,7 @@ export type OnboardingStep = 'project' | 'connect'
 export interface UseWorkbenchShellOptions {
   readonly initialShowOnboarding: boolean
   readonly initialOnboardingStep?: OnboardingStep
-  readonly initialSidebarSection: M2SidebarSection
+  readonly initialSidebarSection: WorkbenchSidebarSection
   readonly initialSidebarTab?: SidebarTab
 }
 
@@ -59,7 +68,16 @@ export function useWorkbenchShell({
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(initialOnboardingStep)
   const [onboardingChoice, setOnboardingChoice] = useState<OnboardingChoice>('local-agent')
   const [skippedConnection, setSkippedConnection] = useState(false)
-  const [sidebarSection, setSidebarSection] = useState<M2SidebarSection>(initialSidebarSection)
+  const [activeSidebarSection, setActiveSidebarSection] =
+    useState<WorkbenchSidebarSection>(initialSidebarSection)
+  const sidebarSection: M2SidebarSection =
+    activeSidebarSection === 'simulation' ? 'conversation' : activeSidebarSection
+  const setSidebarSection: Dispatch<SetStateAction<M2SidebarSection>> = useCallback((next) => {
+    setActiveSidebarSection((prev) => {
+      const prevM2: M2SidebarSection = prev === 'simulation' ? 'conversation' : prev
+      return typeof next === 'function' ? next(prevM2) : next
+    })
+  }, [])
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>(initialSidebarTab)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [connectionPopoverOpen, setConnectionPopoverOpen] = useState(false)
@@ -160,6 +178,8 @@ export function useWorkbenchShell({
     setOnboardingChoice,
     skippedConnection,
     setSkippedConnection,
+    activeSidebarSection,
+    setActiveSidebarSection,
     sidebarSection,
     setSidebarSection,
     sidebarTab,

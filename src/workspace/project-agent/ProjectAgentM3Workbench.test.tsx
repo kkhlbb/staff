@@ -5,11 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 import type { M1WorkbenchBridge } from './m1WorkbenchBridge'
 import {
+  DEFAULT_M2_FEATURES,
   DEFAULT_M2_REQUIREMENTS,
   type M2CheckItem,
   type M2PreviewEvent,
   type M2WorkbenchBridge,
 } from './m2WorkbenchBridge'
+import { DEFAULT_LOCAL_PROJECTS } from './workbenchHelpers'
 import type {
   M3CommitApprovedDraftResult,
   M3ExternalProjectEvent,
@@ -178,11 +180,13 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialBaseRevision="v1"
         initialDraftRevision="draft-4"
         initialPreviewSnapshot={{
           currentRevision: 'draft-4',
+          features: DEFAULT_M2_FEATURES,
           checks: mixedChecks,
           checksInProgress: true,
         }}
@@ -320,6 +324,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialBaseRevision="v1"
         initialDraftRevision="draft-3"
@@ -415,6 +420,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialShowCompletionView={true}
         initialBaseRevision="v1"
@@ -545,6 +551,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialProjectId="proj-plate-01"
         initialProjectName="安装板项目"
@@ -650,6 +657,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialSidebarSection="history"
         initialBaseRevision="v1"
@@ -715,6 +723,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialSidebarSection="history"
         initialProjectId="sample-spacer-01"
@@ -849,6 +858,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialShowCompletionView={true}
         initialProjectId="proj-a"
@@ -972,6 +982,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialShowCompletionView={true}
         initialProjectId="proj-a"
@@ -1116,6 +1127,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialProjectId="proj-a"
         initialProjectName="项目 A"
@@ -1189,6 +1201,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialShowCompletionView={true}
         initialBaseRevision="v1"
@@ -1281,6 +1294,7 @@ describe('ProjectAgentM1Workbench (M3-FE-01 完成视图、一次性确认提交
     render(
       <ProjectAgentM1Workbench
         bridge={bridge}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialShowOnboarding={false}
         initialSidebarSection="history"
         initialProjectId="proj-plate-01"

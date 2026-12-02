@@ -10,11 +10,13 @@ import {
   buildAssemblyMateFromDraft,
   callEvaluateAssemblyGeometry,
   callRunAssemblySolver,
+  callStageAssemblyPatch,
   callSuggestAssemblyMates,
   hasAssemblyRuntimeMethod,
   normalizeRuntimeDrawing,
   normalizeRuntimeMateDrafts,
   type ImportStepToProjectSuccess,
+  type StageAssemblyPatchRequest,
 } from '../assemblyRuntimeAdapter'
 import { resolvePartDisplayColor } from '../assemblyTreeModel'
 import {
@@ -660,6 +662,25 @@ export function useAssembly3dM1b({
     )
   }, [])
 
+  const persistAssemblyPatch = useCallback(
+    async (
+      patch: Omit<StageAssemblyPatchRequest, 'projectId' | 'projectPath'>,
+    ) => {
+      if (!hasAssemblyRuntimeMethod(transport, 'stageAssemblyPatch')) return null
+      const res = await callStageAssemblyPatch(transport, {
+        projectId,
+        projectPath,
+        ...patch,
+      })
+      if (res?.ok && res.draftRevision) {
+        latestDraftRevisionRef.current = res.draftRevision
+        onDraftRevisionUpdated?.(res.draftRevision)
+      }
+      return res
+    },
+    [transport, projectId, projectPath, onDraftRevisionUpdated],
+  )
+
   const stageDatumToTransport = useCallback(
     async (
       items: readonly { readonly value: DatumDefinition; readonly evidence: readonly EvidenceRef[] }[],
@@ -1034,6 +1055,7 @@ export function useAssembly3dM1b({
       setAssemblyModel(nextAssembly)
       const label = featureLabelById.get(featureId) ?? featureId
       onSetContextFeedback(`已将「${label}」设为装配基准 ${letter}。`)
+      void persistAssemblyPatch({ datums: nextDatums })
       void stageDatumToTransport(
         [
           {
@@ -1056,6 +1078,7 @@ export function useAssembly3dM1b({
       featureKindById,
       featureLabelById,
       onSetContextFeedback,
+      persistAssemblyPatch,
       stageDatumToTransport,
       scheduleSimulationRefresh,
       toleranceOverrides,
@@ -1121,6 +1144,7 @@ export function useAssembly3dM1b({
                 ? '同轴'
                 : '距离/对齐'
           onSetContextFeedback(`已建立${mateLabel}配合：${labels[0]} ↔ ${labels[1]}。`)
+          void persistAssemblyPatch({ mates: nextAssembly.mates })
           scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
           return
         }
@@ -1139,6 +1163,7 @@ export function useAssembly3dM1b({
           }
           setAssemblyModel(nextAssembly)
           onSetContextFeedback(`已设为 3D 封闭环测量目标：${labels[0]} 与 ${labels[1]}。`)
+          void persistAssemblyPatch({ measurements: nextAssembly.measurements })
           scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
           return
         }
@@ -1158,6 +1183,7 @@ export function useAssembly3dM1b({
       assignDatum,
       onSetContextFeedback,
       onBringTextToChat,
+      persistAssemblyPatch,
       scheduleSimulationRefresh,
       toleranceOverrides,
       gdtControls,
@@ -1185,8 +1211,9 @@ export function useAssembly3dM1b({
     setMateDraftsFeedback(
       `已确认并应用 ${toApply.length} 条 AI 建议配合（${toApply.map((m) => m.mateTypeLabel).join('、')}）。`,
     )
+    void persistAssemblyPatch({ mates: nextAssembly.mates })
     scheduleSimulationRefresh(toleranceOverrides, gdtControls, datums, undefined, nextAssembly)
-  }, [aiMateDrafts, scheduleSimulationRefresh, toleranceOverrides, gdtControls, datums])
+  }, [aiMateDrafts, persistAssemblyPatch, scheduleSimulationRefresh, toleranceOverrides, gdtControls, datums])
 
   const createGdtControl = useCallback(
     (control: GdtFeatureControl) => {
@@ -1200,6 +1227,7 @@ export function useAssembly3dM1b({
       const summary = formatFcfCells(control, datums, featureKindById.get(control.featureId)).summaryText
       const label = featureLabelById.get(control.featureId) ?? control.featureId
       onSetContextFeedback(`已为「${label}」贴附 GD&T 框格 ${summary}。`)
+      void persistAssemblyPatch({ gdt: nextControls })
       void stageGdtToTransport(
         [
           {
@@ -1223,6 +1251,7 @@ export function useAssembly3dM1b({
       featureKindById,
       featureLabelById,
       onSetContextFeedback,
+      persistAssemblyPatch,
       stageGdtToTransport,
       scheduleSimulationRefresh,
       toleranceOverrides,
@@ -1260,6 +1289,7 @@ export function useAssembly3dM1b({
         gdt: nextControls,
       }
       setAssemblyModel(nextAssembly)
+      void persistAssemblyPatch({ gdt: nextControls })
       if (updatedControl) {
         const controlToStage: GdtFeatureControl = updatedControl
         const label = featureLabelById.get(controlToStage.featureId) ?? controlToStage.featureId
@@ -1294,6 +1324,7 @@ export function useAssembly3dM1b({
     [
       gdtControls,
       featureLabelById,
+      persistAssemblyPatch,
       stageGdtToTransport,
       onSetContextFeedback,
       toleranceOverrides,
@@ -1312,9 +1343,10 @@ export function useAssembly3dM1b({
       }
       setAssemblyModel(nextAssembly)
       setEditingGdtId((prev) => (prev === gdtId ? null : prev))
+      void persistAssemblyPatch({ gdt: nextControls })
       scheduleSimulationRefresh(toleranceOverrides, nextControls, datums, undefined, nextAssembly)
     },
-    [gdtControls, toleranceOverrides, datums, scheduleSimulationRefresh],
+    [gdtControls, persistAssemblyPatch, toleranceOverrides, datums, scheduleSimulationRefresh],
   )
 
   const toggleGdtDraft = useCallback((draftId: string) => {
@@ -1384,6 +1416,11 @@ export function useAssembly3dM1b({
     setHoveredGdtDraft(null)
     setGdtDraftsFeedback(`已确认并应用 ${toApply.length} 条 AI 建议基准/GD&T 草案。`)
 
+    void persistAssemblyPatch({
+      ...(datumItemsToStage.length > 0 ? { datums: nextDatums } : {}),
+      ...(gdtItemsToStage.length > 0 ? { gdt: nextControls } : {}),
+    })
+
     void (async () => {
       if (datumItemsToStage.length > 0) {
         await stageDatumToTransport(datumItemsToStage, setGdtDraftsFeedback)
@@ -1398,6 +1435,7 @@ export function useAssembly3dM1b({
     aiGdtDrafts,
     datums,
     gdtControls,
+    persistAssemblyPatch,
     stageDatumToTransport,
     stageGdtToTransport,
     scheduleSimulationRefresh,

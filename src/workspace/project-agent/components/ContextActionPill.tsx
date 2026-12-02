@@ -28,7 +28,7 @@ import type { M2ModelFeatureItem } from '../m2WorkbenchBridge'
 export interface ContextActionPillProps {
   readonly selectedFeature: M2ModelFeatureItem | null
   readonly selectedFeatures?: readonly M2ModelFeatureItem[]
-  readonly sidebarMode: 'external' | 'builtin'
+  readonly sidebarMode?: 'external' | 'builtin'
   readonly contextActionFeedback: string | null
   readonly onBringIntoNextPrompt: () => void
   readonly onCopyToExternalSession: () => void
@@ -70,7 +70,6 @@ const MODIFIER_OPTIONS: readonly GdtMaterialModifier[] = ['RFS', 'MMC', 'LMC']
 export function ContextActionPill({
   selectedFeature,
   selectedFeatures,
-  sidebarMode,
   contextActionFeedback,
   onBringIntoNextPrompt,
   onCopyToExternalSession,
@@ -726,43 +725,21 @@ export function ContextActionPill({
         </div>
 
         <div className="pa-sel-acts">
-          {sidebarMode === 'builtin' ? (
-            <>
-              <button
-                type="button"
-                className="pa-text-act pa-text-act-accent"
-                onClick={onBringIntoNextPrompt}
-              >
-                带入下一句话
-              </button>
-              <button
-                type="button"
-                className="pa-text-act"
-                title="复制对象引用到外部会话"
-                onClick={onCopyToExternalSession}
-              >
-                复制到外部会话
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="pa-text-act pa-text-act-accent"
-                onClick={onCopyToExternalSession}
-              >
-                复制到外部会话
-              </button>
-              <button
-                type="button"
-                className="pa-text-act"
-                title="带入内置对话的下一句话"
-                onClick={onBringIntoNextPrompt}
-              >
-                带入下一句话
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            className="pa-text-act pa-text-act-accent"
+            onClick={onBringIntoNextPrompt}
+          >
+            带入下一句话
+          </button>
+          <button
+            type="button"
+            className="pa-text-act"
+            title="复制对象引用到外部会话"
+            onClick={onCopyToExternalSession}
+          >
+            复制到外部会话
+          </button>
           <button
             type="button"
             className="pa-text-act"

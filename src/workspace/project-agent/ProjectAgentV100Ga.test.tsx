@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { version as pkgVersion } from '../../../package.json'
 import { createElectronTransport } from '../../transport/electronTransport'
 import type { ExportSimulationReportRequest, Transport } from '../../transport/types'
+import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
 import type { DatumDefinition, GdtFeatureControl, PickedFeatureGeometryKind } from './assembly3dTypes'
 import {
   formatFcfCells,
@@ -208,6 +209,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
       },
     ]
 
+    const fixture = createDefaultM1bAssemblyFixture()
     render(
       <ProjectAgentM1Workbench
         bridge={{}}
@@ -215,6 +217,8 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-v100"
+        initialPartMeshes={fixture.partMeshes}
+        initialSimulationSpec={fixture.simulationSpec}
         initialGdtControls={advancedControls}
       />,
     )
@@ -314,6 +318,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
     unmount()
 
     // 2) 工作台右侧仿真区 + 顶部「更多 ⋯」菜单入口集成验证
+    const simFixture = createDefaultM1bAssemblyFixture()
     render(
       <ProjectAgentM1Workbench
         transport={transportWithReport}
@@ -322,6 +327,8 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
         initialViewMode="model"
         initialSidebarSection="simulation"
         initialDraftRevision="draft-v100"
+        initialPartMeshes={simFixture.partMeshes}
+        initialSimulationSpec={simFixture.simulationSpec}
       />,
     )
 
@@ -385,6 +392,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
         initialShowOnboarding={true}
         initialViewMode="split"
         forceNarrowViewport={false}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
       />,
     )
 
@@ -531,6 +539,7 @@ describe('V100-FE-01: 5 类进阶 GD&T 3D 框格（含双层复合框格）+ 一
         feature3dAssemblyM1={true}
         initialShowOnboarding={false}
         initialViewMode="model"
+        localProjects={DEFAULT_LOCAL_PROJECTS}
       />,
     )
 

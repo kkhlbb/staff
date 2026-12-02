@@ -425,3 +425,18 @@ it('passes compliant physics, MIC, stackup, and FEA sidecar operations to preloa
   expect(bridge.detectFeaSidecars).toHaveBeenCalledTimes(1)
   expect(bridge.exportSimulationReport).toHaveBeenCalledExactlyOnceWith(reportReq)
 })
+
+it('forwards stageAssemblyPatch to preload and returns BACKEND_UNAVAILABLE when absent', async () => {
+  const patchReq = { projectId: 'proj-3d', mates: [], measurements: [] }
+  const missing = createElectronTransport({ bridge: {} })
+  await expect(missing.stageAssemblyPatch!(patchReq)).resolves.toMatchObject({
+    ok: false,
+    code: 'BACKEND_UNAVAILABLE',
+  })
+
+  const patchRes = { ok: true, assembly: null, draftRevision: 'draft-5', saved: true }
+  const stageAssemblyPatch = vi.fn().mockResolvedValue(patchRes)
+  const present = createElectronTransport({ bridge: { stageAssemblyPatch } })
+  await expect(present.stageAssemblyPatch!(patchReq)).resolves.toEqual(patchRes)
+  expect(stageAssemblyPatch).toHaveBeenCalledExactlyOnceWith(patchReq)
+})

@@ -65,7 +65,7 @@ export function configureFeatureFlagsStore(userDataDir: string): void {
  * Resolution priority:
  * 1. Explicit env var `FEATURE_3D_ASSEMBLY_M1` (`'true'`/`'1'` or `'false'`/`'0'`)
  * 2. Persisted user preference (`feature-flags.json` in `userData`)
- * 3. Default `false`
+ * 3. Default `true`
  */
 export function is3dAssemblyM1Enabled(): boolean {
   const envFlag = parseEnvBoolean(process.env.FEATURE_3D_ASSEMBLY_M1)
@@ -75,7 +75,7 @@ export function is3dAssemblyM1Enabled(): boolean {
   if (persisted3dAssemblyM1 !== undefined) {
     return persisted3dAssemblyM1
   }
-  return false
+  return true
 }
 
 export function getFeatureFlags(): FeatureFlagsValue {

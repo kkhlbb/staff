@@ -5,6 +5,7 @@ import {
 } from '../assembly3dMath'
 import type {
   AssemblyPhysicsSpec,
+  CompliantSimulationSummary,
   DatumDefinition,
   GdtFeatureControl,
   GdtMaterialModifier,
@@ -25,6 +26,8 @@ export interface SimulationWhatIfPanelProps {
   readonly includeCompliant?: boolean
   readonly onToggleIncludeCompliant?: (next: boolean) => void
   readonly physicsSpec?: AssemblyPhysicsSpec
+  /** Optional external FEA plugin solver name when an external sidecar (e.g. calculix) produced the compliant result. */
+  readonly feaPluginSolver?: string | null
   readonly onChangeContributorTolerance: (contributorId: string, nextTolMm: number) => void
   readonly onUpdateGdtControl?: (
     gdtId: string,
@@ -74,6 +77,55 @@ function formatStatusLabel(
   return { text: '超差风险', toneClass: 'pa-tone-danger', riskKind: 'out-of-spec' }
 }
 
+type CompliantEngineKind = 'analytical' | 'mic-matrix' | 'analytical+mic' | 'external-fea'
+
+interface CompliantEngineNotice {
+  readonly kind: CompliantEngineKind
+  readonly badge: string
+  readonly note: string
+}
+
+function resolveCompliantEngineNotice(
+  physicsSpec: AssemblyPhysicsSpec | undefined,
+  compliantSummary: CompliantSimulationSummary | undefined,
+  feaPluginSolver: string | null | undefined,
+): CompliantEngineNotice {
+  const trimmedSolver = feaPluginSolver?.trim()
+  if (trimmedSolver) {
+    return {
+      kind: 'external-fea',
+      badge: `外部 FEA 插件 (${trimmedSolver})`,
+      note: '当前由本机外部 FEA 插件求解（非内置 3D FEM）',
+    }
+  }
+  const hasMic =
+    Boolean(physicsSpec?.micMatrixRef) ||
+    Boolean(compliantSummary?.flexContributionItems.some((item) => item.kind === 'mic-matrix'))
+  const hasAnalytical =
+    Boolean(physicsSpec?.compliantModels && physicsSpec.compliantModels.length > 0) ||
+    Boolean(compliantSummary?.flexContributionItems.some((item) => item.kind !== 'mic-matrix'))
+
+  if (hasMic && hasAnalytical) {
+    return {
+      kind: 'analytical+mic',
+      badge: '解析力学 + MIC 矩阵',
+      note: '内置梁/板/热膨胀解析模型与导入 MIC 柔度矩阵耦合（非内置 3D FEM）',
+    }
+  }
+  if (hasMic) {
+    return {
+      kind: 'mic-matrix',
+      badge: '导入 MIC 柔度矩阵',
+      note: '基于外部导入的 MIC 柔度影响系数矩阵计算（非内置 3D FEM）',
+    }
+  }
+  return {
+    kind: 'analytical',
+    badge: '内置解析力学模型',
+    note: '内置梁/板/热膨胀解析柔度模型（非内置 3D FEM；复杂形变需导入 MIC 矩阵或外部 FEA 插件）',
+  }
+}
+
 /**
  * Right-sidebar 3D closed-loop simulation diagnostics & live What-If panel:
  * - KPI cards: Nominal, ±3σ interval, Cp / Cpk, predicted PPM
@@ -91,6 +143,7 @@ export function SimulationWhatIfPanel({
   includeCompliant,
   onToggleIncludeCompliant,
   physicsSpec,
+  feaPluginSolver = null,
   onChangeContributorTolerance,
   onUpdateGdtControl,
   onHoverContributor,
@@ -117,6 +170,16 @@ export function SimulationWhatIfPanel({
         compliantSummary.flexDeltaCpk !== 0 ||
         onToggleIncludeCompliant),
   )
+  const showCompliantEngineNotice = Boolean(
+    effectiveIncludeCompliant &&
+      (hasCompliantComparison ||
+        Boolean(physicsSpec?.micMatrixRef) ||
+        Boolean(physicsSpec?.compliantModels && physicsSpec.compliantModels.length > 0) ||
+        Boolean(feaPluginSolver?.trim())),
+  )
+  const compliantEngineNotice = showCompliantEngineNotice
+    ? resolveCompliantEngineNotice(physicsSpec, compliantSummary, feaPluginSolver)
+    : null
   const unifiedPareto = buildUnifiedParetoItems(result, {
     includeCompliant: effectiveIncludeCompliant,
     gdtControls,
@@ -272,6 +335,23 @@ export function SimulationWhatIfPanel({
                 {compliantSummary.flexDeltaCpk.toFixed(2)}
               </span>
             ) : null}
+          </div>
+        ) : null}
+
+        {compliantEngineNotice ? (
+          <div
+            className="pa-notice pa-sim-engine-notice"
+            role="note"
+            data-testid="compliant-engine-notice"
+            data-engine-kind={compliantEngineNotice.kind}
+          >
+            <span
+              className="pa-pill pa-tone-action"
+              data-testid="compliant-engine-badge"
+            >
+              {compliantEngineNotice.badge}
+            </span>{' '}
+            <span className="pa-muted">{compliantEngineNotice.note}</span>
           </div>
         ) : null}
 

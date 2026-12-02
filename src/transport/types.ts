@@ -10,6 +10,8 @@ import type {
   ImportStepToProjectResult,
   RunAssemblySolverRequest,
   RunAssemblySolverResult,
+  StageAssemblyPatchRequest,
+  StageAssemblyPatchResult,
   SuggestAssemblyMatesRequest,
   SuggestAssemblyMatesResult,
 } from '../../desktop/shared/contracts'
@@ -24,6 +26,8 @@ export type {
   ImportStepToProjectResult,
   RunAssemblySolverRequest,
   RunAssemblySolverResult,
+  StageAssemblyPatchRequest,
+  StageAssemblyPatchResult,
   SuggestAssemblyMatesRequest,
   SuggestAssemblyMatesResult,
 }
@@ -379,6 +383,7 @@ export interface Transport {
   suggestAssemblyMates?(request?: SuggestAssemblyMatesRequest): Promise<SuggestAssemblyMatesResult>
   runAssemblySolver?(request: RunAssemblySolverRequest): Promise<RunAssemblySolverResult>
   exportAssemblyCad?(request: ExportAssemblyCadRequest): Promise<ExportAssemblyCadResult>
+  stageAssemblyPatch?(request: StageAssemblyPatchRequest): Promise<StageAssemblyPatchResult>
 }
 
 export type DesktopTransport = Transport & PreloadTransport

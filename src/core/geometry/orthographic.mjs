@@ -59,7 +59,9 @@ function projectView(oc, shapes, { id, towardViewer, horizontal, u, v }) {
       })
     }
   }
-  return { id, u, v, geometry }
+  const view = { id, u, v, geometry }
+  const boundingDimensions = computeViewBoundingDimensions(view)
+  return boundingDimensions ? { ...view, boundingDimensions } : view
 }
 
 // All inputs are added before Hide so foreground parts also occlude other parts.
@@ -74,19 +76,68 @@ export function projectAssembly(oc, entries) {
   return { algorithm: 'OCCT HLRBRep_Algo', views: views.map(view => projectView(oc, shapes, view)) }
 }
 
-function extents({ geometry }) {
+function computeBounds(geometry) {
   const min = [Infinity, Infinity]
   const max = [-Infinity, -Infinity]
-  for (const { points } of geometry) {
-    for (const [x, y] of points) {
+  for (const edge of geometry ?? []) {
+    for (const point of edge?.points ?? []) {
+      const [x, y] = point
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
       min[0] = Math.min(min[0], x)
       min[1] = Math.min(min[1], y)
       max[0] = Math.max(max[0], x)
       max[1] = Math.max(max[1], y)
     }
   }
-  if (!Number.isFinite(min[0])) throw new Error('HLR view contains no drawing edges')
+  if (!Number.isFinite(min[0]) || !Number.isFinite(min[1])) return null
   return { min, max, width: max[0] - min[0], height: max[1] - min[1] }
+}
+
+export function computeViewBoundingDimensions(view) {
+  const bounds = computeBounds(view?.geometry)
+  if (!bounds) return null
+  const { min, max, width, height } = bounds
+  const id = view?.id ?? 'view'
+  const u = view?.u ?? '+X'
+  const v = view?.v ?? '+Y'
+  const dimensions = []
+  if (width > 1e-6) {
+    dimensions.push({
+      id: `${id}-overall-width`,
+      viewId: id,
+      kind: 'overall-width',
+      axis: u,
+      valueMm: width,
+      from: [min[0], min[1]],
+      to: [max[0], min[1]],
+    })
+  }
+  if (height > 1e-6) {
+    dimensions.push({
+      id: `${id}-overall-height`,
+      viewId: id,
+      kind: 'overall-height',
+      axis: v,
+      valueMm: height,
+      from: [max[0], min[1]],
+      to: [max[0], max[1]],
+    })
+  }
+  return {
+    viewId: id,
+    u,
+    v,
+    bounds: { min, max },
+    widthMm: width,
+    heightMm: height,
+    dimensions,
+  }
+}
+
+function extents({ geometry }) {
+  const bounds = computeBounds(geometry)
+  if (!bounds) throw new Error('HLR view contains no drawing edges')
+  return bounds
 }
 
 export function exportOrthographic(projection, dxfVersion) {

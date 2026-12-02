@@ -96,6 +96,8 @@ import {
   type RunAssemblySolverResult,
   type SimulationRequest,
   type SimulationResult,
+  type StageAssemblyPatchRequest,
+  type StageAssemblyPatchResult,
   type SuggestAssemblyMatesRequest,
   type SuggestAssemblyMatesResult,
   type Transport,
@@ -1076,6 +1078,27 @@ export function createElectronTransport(
       }
     },
 
+    async stageAssemblyPatch(
+      request: StageAssemblyPatchRequest,
+    ): Promise<StageAssemblyPatchResult> {
+      const fn = primaryRecord?.stageAssemblyPatch
+      if (typeof fn !== 'function') {
+        return {
+          ok: false,
+          code: 'BACKEND_UNAVAILABLE',
+          message: '后端尚未接线/不可用（缺失方法：stageAssemblyPatch）',
+        }
+      }
+      try {
+        return await (
+          fn as (req: StageAssemblyPatchRequest) => Promise<StageAssemblyPatchResult>
+        ).call(primaryRecord, request)
+      } catch (err) {
+        const normalized = normalizeWorkbenchBridgeError(err, '装配草稿保存异常')
+        return { ok: false, code: normalized.code, message: normalized.message }
+      }
+    },
+
     async reconnectSession(request) {
       if (!probes.m1.capabilities.reconnect || !probes.m1.bridge.reconnectM1Session) {
         return unavailableResult<M1ConnectionStatusSnapshot>('reconnectM1Session')
@@ -1431,6 +1454,7 @@ export function resolveWorkbenchTransport(
       suggestAssemblyMates: generic.suggestAssemblyMates?.bind(generic),
       runAssemblySolver: generic.runAssemblySolver?.bind(generic),
       exportAssemblyCad: generic.exportAssemblyCad?.bind(generic),
+      stageAssemblyPatch: generic.stageAssemblyPatch?.bind(generic),
     }
   }
   return createElectronTransport(options)

@@ -16,6 +16,8 @@ import {
   type ImportStepToProjectResult,
   type RunAssemblySolverRequest,
   type RunAssemblySolverResult,
+  type StageAssemblyPatchRequest,
+  type StageAssemblyPatchResult,
   type SuggestAssemblyMatesRequest,
   type SuggestAssemblyMatesResult,
 } from '../../shared/contracts'
@@ -168,6 +170,167 @@ const exportCadRequestSchema = z
     format: z.enum(['step', 'dxf-r12', 'dxf-2000', 'svg', 'pdf']),
   })
   .strict()
+
+const stageAssemblyPatchRequestSchema = z
+  .object({
+    projectId: z.string().min(1).max(240).optional(),
+    projectPath: z.string().min(1).max(4096).nullable().optional(),
+    mates: z.array(z.unknown()).optional(),
+    measurements: z.array(z.unknown()).optional(),
+    datums: z.array(z.unknown()).optional(),
+    gdt: z.array(z.unknown()).optional(),
+    physics: z.unknown().optional(),
+    micAttachments: z.array(z.unknown()).optional(),
+  })
+  .strict()
+
+const DEFAULT_BILATERAL_TOL_MM = 0.05
+
+function dominantAxisDof(feature: PersistentFeature): 'tx' | 'ty' | 'tz' {
+  if (feature.kind === 'face') {
+    const [nx, ny, nz] = feature.normal
+    const ax = Math.abs(nx)
+    const ay = Math.abs(ny)
+    const az = Math.abs(nz)
+    if (ax >= ay && ax >= az) return 'tx'
+    if (ay >= az) return 'ty'
+    return 'tz'
+  }
+  if (feature.kind === 'cylindrical-hole-axis' || feature.kind === 'cone') {
+    const [dx, dy, dz] = feature.axis
+    const ax = Math.abs(dx)
+    const ay = Math.abs(dy)
+    const az = Math.abs(dz)
+    // Perturb transverse to cylinder/cone axis so coaxiality / center-distance responds
+    if (ax >= ay && ax >= az) return 'ty'
+    return 'tx'
+  }
+  return 'tz'
+}
+
+function deriveToleranceParameters(
+  assembly: AssemblyModelV1,
+  toleranceOverrides?: Readonly<Record<string, number>>,
+): ToleranceParameter[] {
+  const featureById = new Map(assembly.features.map((f) => [f.id, f]))
+  const gdtByFeatureId = new Map<string, number>()
+  for (const control of assembly.gdt) {
+    if (control.toleranceQ > 0 && !gdtByFeatureId.has(control.featureId)) {
+      gdtByFeatureId.set(control.featureId, control.toleranceQ / 10_000 / 2)
+    }
+  }
+  const datumTolByFeatureId = new Map<string, number>()
+  for (const datum of assembly.datums) {
+    if (datum.sizeToleranceQ && !datumTolByFeatureId.has(datum.featureId)) {
+      const halfMm = (datum.sizeToleranceQ.upperQ - datum.sizeToleranceQ.lowerQ) / 2 / 10_000
+      if (halfMm > 0) datumTolByFeatureId.set(datum.featureId, halfMm)
+    }
+  }
+
+  const candidateFeatureIds: string[] = []
+  const seen = new Set<string>()
+  const pushFeature = (fid: string) => {
+    if (seen.has(fid) || !featureById.has(fid)) return
+    seen.add(fid)
+    candidateFeatureIds.push(fid)
+  }
+
+  for (const m of assembly.measurements) {
+    pushFeature(m.featureIds[0])
+    pushFeature(m.featureIds[1])
+  }
+  for (const mate of assembly.mates) {
+    if (mate.kind === '3-2-1') {
+      for (const [f0, f1] of mate.contactPairs) {
+        pushFeature(f0)
+        pushFeature(f1)
+      }
+    } else {
+      pushFeature(mate.featureIds[0])
+      pushFeature(mate.featureIds[1])
+    }
+  }
+  for (const g of assembly.gdt) {
+    pushFeature(g.featureId)
+  }
+  for (const d of assembly.datums) {
+    pushFeature(d.featureId)
+  }
+
+  const parameters: ToleranceParameter[] = []
+  for (const featureId of candidateFeatureIds) {
+    if (parameters.length >= 128) break
+    const feature = featureById.get(featureId)
+    if (!feature) continue
+    const dof = dominantAxisDof(feature)
+    const id = `tol:${feature.id}:${dof}`
+
+    let tolMm =
+      gdtByFeatureId.get(feature.id) ??
+      datumTolByFeatureId.get(feature.id) ??
+      DEFAULT_BILATERAL_TOL_MM
+
+    if (toleranceOverrides) {
+      const overrideVal =
+        toleranceOverrides[id] ??
+        toleranceOverrides[feature.id] ??
+        toleranceOverrides[feature.partId]
+      if (typeof overrideVal === 'number' && Number.isFinite(overrideVal) && overrideVal > 0) {
+        tolMm = overrideVal
+      }
+    }
+
+    const halfQ = Math.max(1, Math.round(tolMm * 10_000))
+    const sigmaQ = Math.max(1, Math.round(halfQ / 3))
+    parameters.push({
+      id,
+      partId: feature.partId,
+      featureId: feature.id,
+      dof,
+      sigmaQ,
+      lowerQ: -halfQ,
+      upperQ: halfQ,
+    })
+  }
+  return parameters
+}
+
+function isNativeIncremental(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const rec = value as Record<string, unknown>
+  return (
+    typeof rec.baselineRevision === 'string' &&
+    rec.baselineRevision.length > 0 &&
+    (rec.parameter !== undefined ||
+      (Array.isArray(rec.edits) && rec.edits.length > 0) ||
+      rec.physics !== undefined)
+  )
+}
+
+function extractWhatIfFromIncremental(value: unknown): {
+  toleranceOverrides?: Record<string, number>
+  physicsWhatIf?: Record<string, unknown>
+} {
+  if (!value || typeof value !== 'object') return {}
+  const rec = value as Record<string, unknown>
+  const result: {
+    toleranceOverrides?: Record<string, number>
+    physicsWhatIf?: Record<string, unknown>
+  } = {}
+  if (rec.toleranceOverrides && typeof rec.toleranceOverrides === 'object') {
+    const cleaned: Record<string, number> = {}
+    for (const [k, v] of Object.entries(rec.toleranceOverrides as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        cleaned[k] = v
+      }
+    }
+    if (Object.keys(cleaned).length > 0) result.toleranceOverrides = cleaned
+  }
+  if (rec.physicsWhatIf && typeof rec.physicsWhatIf === 'object') {
+    result.physicsWhatIf = rec.physicsWhatIf as Record<string, unknown>
+  }
+  return result
+}
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
@@ -587,6 +750,7 @@ export interface AssemblyRuntimeService {
   suggestAssemblyMates(windowId: number, req?: SuggestAssemblyMatesRequest): Promise<SuggestAssemblyMatesResult>
   runAssemblySolver(windowId: number, req: RunAssemblySolverRequest): Promise<RunAssemblySolverResult>
   exportAssemblyCad(windowId: number, req: ExportAssemblyCadRequest): Promise<ExportAssemblyCadResult>
+  stageAssemblyPatch(windowId: number, req: StageAssemblyPatchRequest): Promise<StageAssemblyPatchResult>
   dispose(): Promise<void>
 }
 
@@ -844,6 +1008,9 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
     windowId: number,
     req: RunAssemblySolverRequest,
   ): Promise<RunAssemblySolverResult> {
+    const nativeIncremental = isNativeIncremental(req.incremental)
+    const whatIf = nativeIncremental ? {} : extractWhatIfFromIncremental(req.incremental)
+
     let snapshot: ProjectFileSnapshot | null = null
     let assembly: AssemblyModelV1 | null = null
 
@@ -859,7 +1026,7 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
       assembly = parsed.data
       const resolved = await resolveSnapshot(windowId, req)
       if (resolved.ok) snapshot = resolved.snapshot
-    } else if (req.incremental === undefined) {
+    } else if (!nativeIncremental) {
       const resolved = await resolveSnapshot(windowId, req)
       if (!resolved.ok) return resolved
       snapshot = resolved.snapshot
@@ -871,7 +1038,7 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
 
     const micPayloads = snapshot ? collectMicPayloads(snapshot) : undefined
 
-    if (req.incremental !== undefined) {
+    if (nativeIncremental) {
       try {
         const inputs = {
           incremental: req.incremental,
@@ -898,13 +1065,19 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
       return { ok: false, code: 'NO_ASSEMBLY', message: '当前项目没有可求解的 3D 装配体' }
     }
 
-    const effectiveAssembly: AssemblyModelV1 =
+    const reqPhysicsPatch =
       req.physics !== undefined && req.physics !== null && typeof req.physics === 'object'
+        ? (req.physics as NonNullable<AssemblyModelV1['physics']>)
+        : undefined
+    const whatIfPhysicsPatch = whatIf.physicsWhatIf as NonNullable<AssemblyModelV1['physics']> | undefined
+    const effectiveAssembly: AssemblyModelV1 =
+      reqPhysicsPatch || whatIfPhysicsPatch
         ? {
             ...assembly,
             physics: {
               ...assembly.physics,
-              ...(req.physics as NonNullable<AssemblyModelV1['physics']>),
+              ...(reqPhysicsPatch ?? {}),
+              ...(whatIfPhysicsPatch ?? {}),
             },
           }
         : assembly
@@ -929,7 +1102,10 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
 
       const samples = req.samples ?? 10_000
       const seed = req.seed ?? 42
-      const parameters: ToleranceParameter[] = []
+      const parameters: ToleranceParameter[] = deriveToleranceParameters(
+        effectiveAssembly,
+        whatIf.toleranceOverrides,
+      )
       const gdtDistribution: 'normal' | undefined =
         samples < 10_000 || effectiveAssembly.gdt.length > 0 ? 'normal' : undefined
 
@@ -958,6 +1134,142 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
       }
     } catch (error) {
       return { ok: false, code: 'SOLVER_FAILED', message: errorMessage(error, '3D 装配公差求解失败') }
+    }
+  }
+
+  async function stageAssemblyPatch(
+    windowId: number,
+    req: StageAssemblyPatchRequest,
+  ): Promise<StageAssemblyPatchResult> {
+    const session = ports.controller.sessionFor(windowId)
+    if (!session) {
+      return { ok: false, code: 'NO_PROJECT', message: '当前没有活动项目会话' }
+    }
+
+    const current = session.snapshot
+    const baseAssembly: AssemblyModelV1 = current.project.assembly3d ?? {
+      schemaVersion: 1,
+      units: 'mm',
+      parts: [],
+      features: [],
+      mates: [],
+      datums: [],
+      gdt: [],
+      measurements: [],
+    }
+
+    let nextMicAttachments = [...(current.project.micMatrixAttachments ?? [])]
+    let nextBlobs = [...current.blobs]
+    let nextAttachments = [...current.attachments]
+    let latestMicId: string | undefined
+
+    if (Array.isArray(req.micAttachments) && req.micAttachments.length > 0) {
+      for (const rawItem of req.micAttachments) {
+        if (!rawItem || typeof rawItem !== 'object') continue
+        const rec = rawItem as Record<string, unknown>
+        if ('payload' in rec && rec.payload !== undefined) {
+          const jsonText = JSON.stringify(rec.payload)
+          const bytes = new Uint8Array(Buffer.from(jsonText, 'utf8'))
+          const sha256 = createHash('sha256').update(bytes).digest('hex')
+          const fileName =
+            typeof rec.fileName === 'string' && rec.fileName.trim() ? rec.fileName.trim() : 'mic-matrix.json'
+          const id =
+            typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `mic:${sha256.slice(0, 16)}`
+          const blobKey = `mic-${sha256.slice(0, 24)}`
+          nextMicAttachments = [...nextMicAttachments.filter((a) => a.id !== id), { id, blobKey, fileName }]
+          nextBlobs = [
+            ...nextBlobs.filter((b) => b.blobKey !== blobKey),
+            { blobKey, projectId: current.project.id, sha256, byteSize: bytes.byteLength },
+          ]
+          nextAttachments = [...nextAttachments.filter((a) => a.blobKey !== blobKey), { blobKey, bytes }]
+          latestMicId = id
+        } else if (
+          typeof rec.id === 'string' &&
+          typeof rec.blobKey === 'string' &&
+          typeof rec.fileName === 'string'
+        ) {
+          nextMicAttachments = [
+            ...nextMicAttachments.filter((a) => a.id !== rec.id),
+            { id: rec.id, blobKey: rec.blobKey, fileName: rec.fileName },
+          ]
+          latestMicId = rec.id
+        }
+      }
+    }
+
+    const mergedPhysics =
+      req.physics === null
+        ? undefined
+        : req.physics !== undefined && typeof req.physics === 'object'
+          ? {
+              ...(baseAssembly.physics ?? {}),
+              ...(req.physics as NonNullable<AssemblyModelV1['physics']>),
+              ...(latestMicId && !(req.physics as Record<string, unknown>).micMatrixRef
+                ? { micMatrixRef: latestMicId }
+                : {}),
+            }
+          : latestMicId
+            ? { ...(baseAssembly.physics ?? {}), enabled: true, micMatrixRef: latestMicId }
+            : baseAssembly.physics
+
+    const candidateAssembly: Record<string, unknown> = {
+      ...baseAssembly,
+      ...(req.mates !== undefined ? { mates: req.mates } : {}),
+      ...(req.measurements !== undefined ? { measurements: req.measurements } : {}),
+      ...(req.datums !== undefined ? { datums: req.datums } : {}),
+      ...(req.gdt !== undefined ? { gdt: req.gdt } : {}),
+    }
+    if (mergedPhysics !== undefined) {
+      candidateAssembly.physics = mergedPhysics
+    } else {
+      delete candidateAssembly.physics
+    }
+
+    const parsed = assemblyModelV1Schema.safeParse(candidateAssembly)
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: 'INVALID_ASSEMBLY',
+        message: parsed.error.issues[0]?.message ?? '装配补丁结构无效',
+      }
+    }
+
+    const nextSnapshot: ProjectFileSnapshot = {
+      ...current,
+      project: {
+        ...current.project,
+        updatedAt: new Date().toISOString(),
+        assembly3d: parsed.data,
+        ...(nextMicAttachments.length > 0 ? { micMatrixAttachments: nextMicAttachments } : {}),
+      },
+      blobs: nextBlobs,
+      attachments: nextAttachments,
+    }
+
+    const nextSeq = session.acceptedSeq + 1
+    const staged = await ports.projectService.stage(session.sessionId, nextSeq, nextSnapshot)
+    if (!staged.ok) {
+      return {
+        ok: false,
+        code: staged.error.code,
+        message: staged.error.message,
+      }
+    }
+
+    let saved = false
+    if (session.path) {
+      const saveResult = await ports.projectService.save(session.sessionId, {
+        editSeq: staged.value.acceptedSeq,
+        expectedFingerprint: session.fingerprint,
+      })
+      saved = saveResult.ok
+    }
+
+    return {
+      ok: true,
+      assembly: parsed.data,
+      draftRevision: `draft-${staged.value.acceptedSeq}`,
+      saved,
     }
   }
 
@@ -1075,6 +1387,7 @@ export function createAssemblyRuntimeService(ports: AssemblyRuntimePorts): Assem
     suggestAssemblyMates,
     runAssemblySolver,
     exportAssemblyCad,
+    stageAssemblyPatch,
     dispose,
   }
 }
@@ -1140,6 +1453,15 @@ export function installAssemblyRuntimeChannels(
     const parsed = exportCadRequestSchema.safeParse(raw)
     if (!parsed.success) return { ok: false, code: 'INVALID_REQUEST', message: 'CAD 导出请求格式无效' }
     return service.exportAssemblyCad(sender.webContentsId, parsed.data)
+  })
+
+  ipc.handle(IPC_CHANNELS.stageAssemblyPatch, async (event, raw, ...extra) => {
+    const sender = verify(event)
+    if (!sender) return { ok: false, code: 'FORBIDDEN_SENDER', message: '当前调用方没有 IPC 权限' }
+    if (extra.length > 0) return { ok: false, code: 'INVALID_REQUEST', message: '参数数量无效' }
+    const parsed = stageAssemblyPatchRequestSchema.safeParse(raw)
+    if (!parsed.success) return { ok: false, code: 'INVALID_REQUEST', message: '装配草稿补丁请求格式无效' }
+    return service.stageAssemblyPatch(sender.webContentsId, parsed.data)
   })
 
   return service

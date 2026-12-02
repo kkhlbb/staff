@@ -218,3 +218,103 @@ describe('Simulation interference risk vs insufficient clearance', () => {
     expect(screen.queryByTestId('sim-interference-alert')).not.toBeInTheDocument()
   })
 })
+
+describe('SimulationWhatIfPanel compliant engine capability notice (ISSUE-14)', () => {
+  const baseCompliantResult = (
+    kinds: Array<'beam-bending' | 'plate-clamping' | 'thermal-expansion' | 'mic-matrix'>,
+  ): SimulationDiagnosticResult => ({
+    loopId: 'loop-compliant-notice',
+    title: '柔性装配间隙',
+    nominalMm: 0.2,
+    meanMm: 0.19,
+    sigmaMm: 0.02,
+    threeSigmaLowMm: 0.13,
+    threeSigmaHighMm: 0.25,
+    lslMm: 0.05,
+    uslMm: 0.35,
+    cp: 2.5,
+    cpk: 2.33,
+    ppm: 0,
+    status: 'pass',
+    sampleCount: 2000,
+    histogram: [],
+    pareto: [],
+    computeMs: 2.0,
+    source: 'transport',
+    includeCompliant: true,
+    compliantSummary: {
+      rigidBaseline: { cpk: 2.5, ppm: 0, threeSigmaIntervalMm: [0.14, 0.26] },
+      compliantResult: { cpk: 2.33, ppm: 0, threeSigmaIntervalMm: [0.13, 0.25] },
+      flexDeltaCpk: -0.17,
+      flexContributionItems: kinds.map((kind, i) => ({
+        modelId: `m-${i}`,
+        kind,
+        label: `模型 ${i}`,
+        varianceSharePct: 100 / kinds.length,
+      })),
+    },
+  })
+
+  it('displays analytical compliance engine notice (not built-in 3D FEM) when analytical model is active', () => {
+    render(
+      <SimulationWhatIfPanel
+        result={baseCompliantResult(['beam-bending'])}
+        includeCompliant={true}
+        defaultExpanded={true}
+        onChangeContributorTolerance={vi.fn()}
+      />,
+    )
+
+    const notice = screen.getByTestId('compliant-engine-notice')
+    expect(notice).toHaveAttribute('data-engine-kind', 'analytical')
+    expect(screen.getByTestId('compliant-engine-badge')).toHaveTextContent('内置解析力学模型')
+    expect(notice).toHaveTextContent('非内置 3D FEM')
+  })
+
+  it('displays imported MIC matrix notice when only MIC matrix is active', () => {
+    render(
+      <SimulationWhatIfPanel
+        result={baseCompliantResult(['mic-matrix'])}
+        includeCompliant={true}
+        physicsSpec={{ micMatrixRef: 'mic-1' }}
+        defaultExpanded={true}
+        onChangeContributorTolerance={vi.fn()}
+      />,
+    )
+
+    const notice = screen.getByTestId('compliant-engine-notice')
+    expect(notice).toHaveAttribute('data-engine-kind', 'mic-matrix')
+    expect(screen.getByTestId('compliant-engine-badge')).toHaveTextContent('导入 MIC 柔度矩阵')
+    expect(notice).toHaveTextContent('非内置 3D FEM')
+  })
+
+  it('displays external FEA plugin notice when feaPluginSolver is provided', () => {
+    render(
+      <SimulationWhatIfPanel
+        result={baseCompliantResult(['beam-bending'])}
+        includeCompliant={true}
+        feaPluginSolver="calculix"
+        defaultExpanded={true}
+        onChangeContributorTolerance={vi.fn()}
+      />,
+    )
+
+    const notice = screen.getByTestId('compliant-engine-notice')
+    expect(notice).toHaveAttribute('data-engine-kind', 'external-fea')
+    expect(screen.getByTestId('compliant-engine-badge')).toHaveTextContent('外部 FEA 插件 (calculix)')
+  })
+
+  it('hides compliant engine notice when compliant mode is toggled off', () => {
+    render(
+      <SimulationWhatIfPanel
+        result={baseCompliantResult(['beam-bending'])}
+        includeCompliant={false}
+        onToggleIncludeCompliant={vi.fn()}
+        defaultExpanded={true}
+        onChangeContributorTolerance={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByTestId('compliant-engine-notice')).not.toBeInTheDocument()
+  })
+})

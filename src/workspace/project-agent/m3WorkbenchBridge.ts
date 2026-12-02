@@ -331,7 +331,15 @@ export function evaluateCompletionReadiness(params: {
     areArtifactsRevisionAligned(params.model, params.drawing, targetDraftRevision) &&
     !hasSameRevisionDrawingFailure
 
-  const currentFingerprint = artifactsAligned ? modelFp : null
+  const bothSlotsEmpty = params.model.status === 'empty' && params.drawing.status === 'empty'
+  const threeDOnlyReady =
+    modelReady && params.drawing.status === 'empty' && !hasSameRevisionDrawingFailure
+  const artifactsSatisfied =
+    Boolean(targetDraftRevision) &&
+    !hasSameRevisionDrawingFailure &&
+    (bothSlotsEmpty || threeDOnlyReady || (modelReady && drawingReady && artifactsAligned))
+
+  const currentFingerprint = artifactsAligned ? modelFp : threeDOnlyReady ? modelFp : null
   const counts = summarizeCheckCounts(params.checks, params.checksInProgress)
   const isChecking = params.checksInProgress || counts.checking > 0
 
@@ -339,7 +347,11 @@ export function evaluateCompletionReadiness(params: {
     params.model.status === 'building' ||
     params.drawing.status === 'building' ||
     isChecking ||
-    (!hasSameRevisionDrawingFailure && modelReady && !drawingReady && params.drawing.status !== 'failed') ||
+    (!hasSameRevisionDrawingFailure &&
+      modelReady &&
+      !drawingReady &&
+      params.drawing.status !== 'failed' &&
+      params.drawing.status !== 'empty') ||
     (!hasSameRevisionDrawingFailure && modelReady && drawingReady && !artifactsAligned)
 
   const failedOrUncheckedChecks = params.checks.filter((item) => item.status !== 'pass')
@@ -399,14 +411,11 @@ export function evaluateCompletionReadiness(params: {
     blockReasons.push(
       `当前草稿（${targetDraftRevision}）存在图纸生成失败记录，请先重试图纸并待同修订就绪后再提交正式版本。`,
     )
-  } else if (!modelReady || !drawingReady || !artifactsAligned) {
+  } else if (Boolean(targetDraftRevision) && !artifactsSatisfied) {
     blockReasons.push('同修订模型与二维图纸尚未全部就绪或修订指纹不一致。')
   }
   if (isChecking) {
     blockReasons.push('仍有条款正在检查中，请等待检查完成。')
-  }
-  if (params.checks.length === 0 || requiredChecks.length === 0) {
-    blockReasons.push('当前草稿缺少必需条款检查通过记录，禁止提交正式版本。')
   }
   if (blockingChecks.length > 0) {
     blockReasons.push(
@@ -426,13 +435,9 @@ export function evaluateCompletionReadiness(params: {
 
   const canSaveFormal =
     Boolean(targetDraftRevision) &&
-    modelReady &&
-    drawingReady &&
-    artifactsAligned &&
+    artifactsSatisfied &&
     !hasSameRevisionDrawingFailure &&
     !isChecking &&
-    params.checks.length > 0 &&
-    requiredChecks.length > 0 &&
     blockingChecks.length === 0 &&
     blockingRequirements.length === 0 &&
     staleOrUnboundRequiredChecks.length === 0

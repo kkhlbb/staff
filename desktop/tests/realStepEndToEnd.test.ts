@@ -20,6 +20,7 @@ import {
   type ExportAssemblyCadResult,
   type ImportStepToProjectResult,
   type RunAssemblySolverResult,
+  type StageAssemblyPatchResult,
   type SuggestAssemblyMatesResult,
 } from '../shared/contracts'
 import type { M2DrawingVector } from '../shared/project-agent/m2-preview'
@@ -318,27 +319,45 @@ describe('Zero-Mock Real OCCT + Solver + MCP + CAD Export End-to-End', () => {
         ],
       }
 
-      // Persist the mated + GD&T assembly into the active session & disk .cunlian file
+      // Persist the mated + GD&T assembly via stageAssemblyPatch IPC (ISSUE-03)
+      const patched = (await harness.ipc.invoke(IPC_CHANNELS.stageAssemblyPatch, {
+        mates: appliedMates,
+        datums: assemblyWithMatesAndGdt.datums,
+        gdt: assemblyWithMatesAndGdt.gdt,
+        measurements: assemblyWithMatesAndGdt.measurements,
+      })) as unknown as StageAssemblyPatchResult
+      if (!patched.ok) throw new Error(`stageAssemblyPatch failed: ${patched.code} ${patched.message}`)
+      expect(patched.ok).toBe(true)
+      expect(patched.saved).toBe(true)
+
+      // Verify ISSUE-01: 1D stageFromDto cannot clobber assembly3d or stepAttachments
       const session = harness.controller.sessionFor(1)
       expect(session).not.toBeNull()
       if (!session) throw new Error('Expected active session')
-      const nextSeq = session.acceptedSeq + 1
-      const staged = await harness.projectService.stage(session.sessionId, nextSeq, {
+      const dtoWithout3d = {
         ...session.snapshot,
         project: {
           ...session.snapshot.project,
-          updatedAt: new Date().toISOString(),
-          assembly3d: assemblyWithMatesAndGdt,
+          name: 'Renamed 1D Draft',
+          assembly3d: undefined,
+          stepAttachments: undefined,
         },
-      })
-      expect(staged.ok).toBe(true)
-      if (!staged.ok) throw new Error(`stage failed: ${staged.error.code}`)
-      const saved = await harness.projectService.save(session.sessionId, {
-        editSeq: staged.value.acceptedSeq,
+      }
+      const dtoOnly = { ...dtoWithout3d }
+      delete (dtoOnly as Record<string, unknown>).attachments
+      const staged1d = await harness.projectService.stageFromDto(
+        session.sessionId,
+        session.acceptedSeq + 1,
+        dtoOnly,
+      )
+      expect(staged1d.ok).toBe(true)
+      expect(session.snapshot.project.assembly3d?.mates).toHaveLength(appliedMates.length)
+      expect(session.snapshot.project.stepAttachments?.length).toBeGreaterThan(0)
+      const savedAfter1d = await harness.projectService.save(session.sessionId, {
+        editSeq: session.acceptedSeq,
         expectedFingerprint: session.fingerprint,
       })
-      expect(saved.ok).toBe(true)
-      if (!saved.ok) throw new Error(`save failed: ${saved.error.code}`)
+      expect(savedAfter1d.ok).toBe(true)
 
       const solvedBefore = (await harness.ipc.invoke(IPC_CHANNELS.runAssemblySolver, {
         projectPath,
@@ -347,6 +366,36 @@ describe('Zero-Mock Real OCCT + Solver + MCP + CAD Export End-to-End', () => {
       })) as unknown as RunAssemblySolverResult
       if (!solvedBefore.ok) throw new Error(`runAssemblySolver failed: ${solvedBefore.code} ${solvedBefore.message}`)
       expect(solvedBefore.ok).toBe(true)
+
+      // Verify ISSUE-04: derived parameters + What-If toleranceOverrides succeed without Stale simulation baseline
+      const mvBeforeRaw = solvedBefore.multivariate as {
+        status: string
+        measurements?: Array<{
+          sigma: number
+          histogram?: { counts: number[] }
+          contributions?: Array<{ parameterId: string; fraction: number }>
+        }>
+      } | null
+      expect(mvBeforeRaw?.measurements?.[0]?.histogram?.counts.length).toBeGreaterThan(0)
+      expect(mvBeforeRaw?.measurements?.[0]?.contributions?.length).toBeGreaterThan(0)
+      const firstParamId = mvBeforeRaw!.measurements![0]!.contributions![0]!.parameterId
+      const solvedWhatIf = (await harness.ipc.invoke(IPC_CHANNELS.runAssemblySolver, {
+        projectPath,
+        samples: 1000,
+        seed: 42,
+        incremental: { toleranceOverrides: { [firstParamId]: 0.25 } },
+      })) as unknown as RunAssemblySolverResult
+      if (!solvedWhatIf.ok) {
+        throw new Error(`What-If runAssemblySolver failed: ${solvedWhatIf.code} ${solvedWhatIf.message}`)
+      }
+      const mvWhatIf = solvedWhatIf.multivariate as {
+        status: string
+        measurements?: Array<{ sigma: number }>
+      } | null
+      expect(mvWhatIf?.status).toBe('ok')
+      expect(mvWhatIf?.measurements?.[0]?.sigma).toBeGreaterThan(
+        mvBeforeRaw!.measurements![0]!.sigma,
+      )
 
       const se3Before = solvedBefore.se3 as RuntimeSe3Solution | null
       const mvBefore = solvedBefore.multivariate as RuntimeMultivariateResult | null

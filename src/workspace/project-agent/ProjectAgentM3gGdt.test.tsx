@@ -15,6 +15,18 @@ import {
 } from './gdt3dMath'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 
+function createM3gWorkbenchFixtureProps() {
+  const m1b = createDefaultM1bAssemblyFixture()
+  const gdt = createDefaultM3gGdtFixture()
+  return {
+    initialPartMeshes: m1b.partMeshes,
+    initialSimulationSpec: m1b.simulationSpec,
+    initialDatums: gdt.datums,
+    initialGdtControls: gdt.gdtControls,
+    initialAiGdtDrafts: gdt.aiGdtDrafts,
+  }
+}
+
 describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上下文建标与就地微调、AI 草案与四向同步高亮', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -155,6 +167,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
       />,
     )
 
@@ -207,6 +220,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
       />,
     )
 
@@ -259,6 +273,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialViewMode="model"
         initialSidebarSection="simulation"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
       />,
     )
 
@@ -299,6 +314,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialViewMode="split"
         initialSidebarSection="conversation"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
         initialPreviewSnapshot={{
           drawing: {
             status: 'ready',
@@ -432,6 +448,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialViewMode="model"
         initialSidebarSection="simulation"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
       />,
     )
 
@@ -495,6 +512,7 @@ describe('M3G-FE-01: 3D CSS2D GD&T 框格、智能防遮挡/全部展开、上�
         initialSidebarSection="conversation"
         initialBaseRevision="rev-base-1"
         initialDraftRevision="draft-1"
+        {...createM3gWorkbenchFixtureProps()}
       />,
     )
 

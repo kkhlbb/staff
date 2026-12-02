@@ -82,8 +82,15 @@ describe('CliChatBridge', () => {
     expect(prompt).toContain('将隔套长度改为 12.5mm')
 
     expect(buildCliCommandArgs('claude-code', 'hello', 'sess-1')).toEqual([
-      '-p', 'hello', '--output-format', 'stream-json', '--verbose', '--resume', 'sess-1', '--allowedTools', 'mcp__cunlian-local__*',
+      '-p', 'hello', '--output-format', 'stream-json', '--verbose', '--resume', 'sess-1', '--allowedTools', 'mcp__cunlian-local__*,Read',
     ])
+    const unsavedPrompt = buildCliPrompt({
+      turnId: 't-unsaved',
+      engineId: 'claude-code',
+      prompt: '检查当前草稿',
+      projectPath: null,
+    })
+    expect(unsavedPrompt).toContain('UNSAVED IN MEMORY')
     expect(buildCliCommandArgs('antigravity', 'hello', 'conv-2')).toEqual([
       '-p', 'hello', '--output-format', 'stream-json', '--conversation', 'conv-2',
     ])

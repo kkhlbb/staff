@@ -8,7 +8,7 @@ import {
   persistWorkbenchTheme,
   readStoredWorkbenchTheme,
 } from './workbenchTheme'
-import type { M2CheckItem } from './m2WorkbenchBridge'
+import { DEFAULT_M2_FEATURES, type M2CheckItem } from './m2WorkbenchBridge'
 
 describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露、双主题、悬浮引用条与零参数表红线）', () => {
   afterEach(() => {
@@ -123,6 +123,7 @@ describe('寸链 v2 GUI 工作台专项验收（极简工作流、渐进披露�
         bridge={{}}
         initialShowOnboarding={false}
         initialDraftRevision="draft-8"
+        initialPreviewSnapshot={{ features: DEFAULT_M2_FEATURES }}
         clipboardWriter={(text) => {
           copied.push(text)
         }}

@@ -1,16 +1,36 @@
 import type { IpcErrorCode, IpcErrorPayload, IpcResult } from '../../../desktop/shared/contracts'
-import type { EntryReply, EntryScope } from '../../../desktop/shared/project-agent/m1-entry-1933.ts'
+import type {
+  EntryReply,
+  EntryScope,
+  entryRequests,
+} from '../../../desktop/shared/project-agent/m1-entry-1933.ts'
 import type { M1ContextFields } from '../../../desktop/shared/project-agent/m1-fields.ts'
 import {
   isM1AuthorizationRequest,
   type M1AuthorizationRequest,
 } from '../../../desktop/shared/project-agent/m1-local-authorization-2002.ts'
-import type {
-  M1GetContextRequest,
-  M1ReadCapabilitiesInput,
-  M1ReadPreloadTransport,
-  M1ReadProjectEventsRequest,
-} from './m1ReadPreloadAdapter'
+import type { Infer } from '../../../desktop/shared/project-agent/schema.ts'
+
+export type M1GetContextRequest = Infer<typeof entryRequests.getContext>
+export type M1ReadProjectEventsRequest = Infer<typeof entryRequests.readProjectEvents>
+
+export interface M1ReadCapabilitiesInput {
+  readonly trustedInjectionOnly?: boolean
+  readonly productionAuthorizationMapped?: boolean
+  readonly subscriptionsAvailable?: boolean
+  readonly productionApiConnected?: boolean
+  readonly formalSaveEnabled?: boolean
+}
+
+export interface M1ReadPreloadTransport {
+  readonly getM1ProjectContext: (
+    request: M1GetContextRequest,
+  ) => Promise<IpcResult<EntryReply<'getContext'>>>
+  readonly readM1ProjectEvents: (
+    request: M1ReadProjectEventsRequest,
+  ) => Promise<IpcResult<EntryReply<'readProjectEvents'>>>
+  readonly getM1ReadCapabilities?: () => M1ReadCapabilitiesInput | undefined
+}
 
 /**
  * Local bridge error codes.

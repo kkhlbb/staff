@@ -7,6 +7,8 @@ import type {
   EvidenceRef,
   GdtContributionItem,
   GdtValidationWarning,
+  HistogramBin,
+  ParetoContributionItem,
   PartDisplacementField,
   PartMesh,
   SimulationDiagnosticResult,
@@ -92,6 +94,24 @@ export interface ExportAssemblyCadSuccess {
   readonly byteLength: number
 }
 
+export interface StageAssemblyPatchRequest {
+  readonly projectId?: string
+  readonly projectPath?: string | null
+  readonly mates?: readonly unknown[]
+  readonly measurements?: readonly unknown[]
+  readonly datums?: readonly unknown[]
+  readonly gdt?: readonly unknown[]
+  readonly physics?: unknown
+  readonly micAttachments?: readonly unknown[]
+}
+
+export interface StageAssemblyPatchSuccess {
+  readonly ok: true
+  readonly assembly: AssemblyModelV1 | null
+  readonly draftRevision: string | null
+  readonly saved: boolean
+}
+
 export interface AssemblyRuntimeFailure {
   readonly ok: false
   readonly code: string
@@ -115,6 +135,9 @@ export interface AssemblyRuntimeTransportExtensions {
   ): Promise<unknown>
   exportAssemblyCad?(
     req: ExportAssemblyCadRequest,
+  ): Promise<unknown>
+  stageAssemblyPatch?(
+    req: StageAssemblyPatchRequest,
   ): Promise<unknown>
 }
 
@@ -304,6 +327,32 @@ export async function callExportAssemblyCad(
     return {
       ok: false,
       code: 'EXPORT_CAD_EXCEPTION',
+      message: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+export async function callStageAssemblyPatch(
+  transport: unknown,
+  req: StageAssemblyPatchRequest,
+): Promise<AssemblyRuntimeResult<StageAssemblyPatchSuccess> | null> {
+  const ext = asRuntimeExtensions(transport)
+  if (typeof ext?.stageAssemblyPatch !== 'function') return null
+  try {
+    const raw = await ext.stageAssemblyPatch(req)
+    const unwrapped = unwrapOkPayload(raw)
+    if (!unwrapped.ok) return unwrapped
+    const data = unwrapped.data
+    return {
+      ok: true,
+      assembly: (data.assembly as AssemblyModelV1 | null | undefined) ?? null,
+      draftRevision: typeof data.draftRevision === 'string' ? data.draftRevision : null,
+      saved: data.saved === true,
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'STAGE_ASSEMBLY_PATCH_EXCEPTION',
       message: err instanceof Error ? err.message : String(err),
     }
   }
@@ -586,18 +635,35 @@ export function applyAssemblySolverResult(
   const se3 = solver.se3 ?? null
   const multi = solver.multivariate ?? null
   const compliant = solver.compliant ?? null
+  const firstMeasurement =
+    Array.isArray(multi?.measurements) && multi.measurements.length > 0
+      ? asRecord(multi.measurements[0])
+      : null
+
+  const threeSigmaObj = asRecord(firstMeasurement?.threeSigma)
+  const multiThreeSigmaMin = readFiniteNumber(threeSigmaObj, 'min')
+  const multiThreeSigmaMax = readFiniteNumber(threeSigmaObj, 'max')
+  const multiThreeSigmaInterval: readonly [number, number] | null =
+    multiThreeSigmaMin !== null && multiThreeSigmaMax !== null
+      ? [multiThreeSigmaMin, multiThreeSigmaMax]
+      : null
 
   const interval =
     readInterval(gdtMetrics, 'threeSigmaIntervalMm') ??
+    multiThreeSigmaInterval ??
     readInterval(se3, 'threeSigmaIntervalMm') ??
     readInterval(multi, 'threeSigmaIntervalMm')
 
+  const nominalMm = readFiniteNumber(firstMeasurement, 'nominal') ?? base.nominalMm
+
   const meanMm =
+    readFiniteNumber(firstMeasurement, 'mean') ??
     readFiniteNumber(se3, 'meanMm') ??
     readFiniteNumber(multi, 'meanMm') ??
     (interval ? (interval[0] + interval[1]) / 2 : base.meanMm)
 
   const sigmaMm =
+    readFiniteNumber(firstMeasurement, 'sigma') ??
     readFiniteNumber(se3, 'sigmaMm') ??
     readFiniteNumber(se3, 'stdDevMm') ??
     readFiniteNumber(multi, 'sigmaMm') ??
@@ -607,22 +673,91 @@ export function applyAssemblySolverResult(
   const threeSigmaHighMm = interval ? interval[1] : meanMm + 3 * sigmaMm
 
   const cpk =
+    readFiniteNumber(firstMeasurement, 'cpk') ??
     readFiniteNumber(gdtMetrics, 'cpk') ??
     readFiniteNumber(se3, 'cpk') ??
     readFiniteNumber(multi, 'cpk') ??
     base.cpk
 
   const cp =
+    readFiniteNumber(firstMeasurement, 'cp') ??
     readFiniteNumber(gdtMetrics, 'cp') ??
     readFiniteNumber(se3, 'cp') ??
     readFiniteNumber(multi, 'cp') ??
     base.cp
 
   const ppm =
+    readFiniteNumber(firstMeasurement, 'ppm') ??
     readFiniteNumber(gdtMetrics, 'ppm') ??
     readFiniteNumber(se3, 'ppm') ??
     readFiniteNumber(multi, 'ppm') ??
     base.ppm
+
+  const sampleCount = readFiniteNumber(multi, 'samples') ?? base.sampleCount
+
+  const loopId =
+    typeof firstMeasurement?.measurementId === 'string' && firstMeasurement.measurementId
+      ? firstMeasurement.measurementId
+      : base.loopId
+
+  // Extract real histogram from multivariate.measurements[0].histogram
+  let histogram: readonly HistogramBin[] = base.histogram
+  const rawHist = asRecord(firstMeasurement?.histogram)
+  if (rawHist && Array.isArray(rawHist.counts) && rawHist.counts.length > 0) {
+    const counts = rawHist.counts.map((c) => (typeof c === 'number' && Number.isFinite(c) ? c : 0))
+    const hMin = readFiniteNumber(rawHist, 'min') ?? threeSigmaLowMm
+    const hMax = readFiniteNumber(rawHist, 'max') ?? threeSigmaHighMm
+    const hWidth =
+      readFiniteNumber(rawHist, 'width') ??
+      (counts.length > 0 ? Math.max(1e-9, (hMax - hMin) / counts.length) : 1)
+    const maxBinCount = Math.max(1, ...counts)
+    const hasSpecLimits = base.uslMm > base.lslMm
+    histogram = counts.map((count, idx) => {
+      const startMm = hMin + idx * hWidth
+      const endMm = startMm + hWidth
+      const mid = (startMm + endMm) / 2
+      return {
+        startMm,
+        endMm,
+        count,
+        ratio: count / maxBinCount,
+        outOfSpec: hasSpecLimits ? mid < base.lslMm || mid > base.uslMm : false,
+      }
+    })
+  }
+
+  // Extract real pareto from multivariate.measurements[0].contributions
+  let pareto: readonly ParetoContributionItem[] = base.pareto
+  if (Array.isArray(firstMeasurement?.contributions) && firstMeasurement.contributions.length > 0) {
+    const prevByContributorId = new Map(base.pareto.map((p) => [p.contributorId, p]))
+    const prevByFeatureId = new Map(base.pareto.map((p) => [p.featureId, p]))
+    const parsedPareto: ParetoContributionItem[] = []
+    for (const rawItem of firstMeasurement.contributions) {
+      const rec = asRecord(rawItem)
+      if (!rec) continue
+      const parameterId = typeof rec.parameterId === 'string' ? rec.parameterId : ''
+      const partId = typeof rec.partId === 'string' ? rec.partId : ''
+      const featureId = typeof rec.featureId === 'string' ? rec.featureId : ''
+      const fraction = readFiniteNumber(rec, 'fraction') ?? 0
+      if (!parameterId) continue
+      const existing = prevByContributorId.get(parameterId) ?? prevByFeatureId.get(featureId)
+      parsedPareto.push({
+        contributorId: parameterId,
+        label: existing?.label ?? (partId && featureId ? `${partId} · ${featureId}` : parameterId),
+        partId: existing?.partId ?? partId,
+        featureId: existing?.featureId ?? featureId,
+        currentTolMm: existing?.currentTolMm ?? 0.05,
+        minTolMm: existing?.minTolMm ?? 0.005,
+        maxTolMm: existing?.maxTolMm ?? 0.5,
+        stepMm: existing?.stepMm ?? 0.005,
+        formatPrefix: existing?.formatPrefix ?? '±',
+        varianceSharePercent: Math.round(Math.max(0, Math.min(1, fraction)) * 1000) / 10,
+      })
+    }
+    if (parsedPareto.length > 0) {
+      pareto = parsedPareto
+    }
+  }
 
   const interferenceProbability =
     readFiniteNumber(se3, 'interferenceProbability') ??
@@ -656,6 +791,8 @@ export function applyAssemblySolverResult(
 
   const simulationResult: SimulationDiagnosticResult = {
     ...base,
+    loopId,
+    nominalMm,
     meanMm,
     sigmaMm,
     threeSigmaLowMm,
@@ -664,6 +801,9 @@ export function applyAssemblySolverResult(
     cpk,
     ppm,
     status,
+    sampleCount,
+    histogram,
+    pareto,
     ...(interferenceProbability !== undefined ? { interferenceProbability } : {}),
     hasInterferenceRisk:
       threeSigmaLowMm < 0 || (interferenceProbability !== undefined && interferenceProbability > 0),

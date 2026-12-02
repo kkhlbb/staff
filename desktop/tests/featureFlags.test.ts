@@ -32,14 +32,14 @@ describe('FEATURE_3D_ASSEMBLY_M1 persistent preference & IPC', () => {
     return dir
   }
 
-  it('defaults to false when neither env var nor persisted preference is set', () => {
+  it('defaults to true when neither env var nor persisted preference is set', () => {
     vi.stubEnv('FEATURE_3D_ASSEMBLY_M1', '')
     const dir = createTempUserData()
     configureFeatureFlagsStore(dir)
 
-    expect(is3dAssemblyM1Enabled()).toBe(false)
-    expect(desktopGdtEnabled()).toBe(false)
-    expect(getFeatureFlags()).toEqual({ FEATURE_3D_ASSEMBLY_M1: false })
+    expect(is3dAssemblyM1Enabled()).toBe(true)
+    expect(desktopGdtEnabled()).toBe(true)
+    expect(getFeatureFlags()).toEqual({ FEATURE_3D_ASSEMBLY_M1: true })
   })
 
   it('persists toggle immediately to userData JSON and survives simulated restart', () => {
@@ -47,28 +47,28 @@ describe('FEATURE_3D_ASSEMBLY_M1 persistent preference & IPC', () => {
     const dir = createTempUserData()
     configureFeatureFlagsStore(dir)
 
-    expect(is3dAssemblyM1Enabled()).toBe(false)
-
-    const updated = setFeature3dAssemblyM1(true)
-    expect(updated).toEqual({ FEATURE_3D_ASSEMBLY_M1: true })
     expect(is3dAssemblyM1Enabled()).toBe(true)
-    expect(desktopGdtEnabled()).toBe(true)
+
+    const disabled = setFeature3dAssemblyM1(false)
+    expect(disabled).toEqual({ FEATURE_3D_ASSEMBLY_M1: false })
+    expect(is3dAssemblyM1Enabled()).toBe(false)
+    expect(desktopGdtEnabled()).toBe(false)
 
     const diskContent = JSON.parse(readFileSync(path.join(dir, 'feature-flags.json'), 'utf8'))
-    expect(diskContent).toEqual({ FEATURE_3D_ASSEMBLY_M1: true })
+    expect(diskContent).toEqual({ FEATURE_3D_ASSEMBLY_M1: false })
 
     // Simulate process restart by resetting memory and re-hydrating from same userData dir
     resetFeatureFlagsForTests()
-    expect(is3dAssemblyM1Enabled()).toBe(false)
-    configureFeatureFlagsStore(dir)
     expect(is3dAssemblyM1Enabled()).toBe(true)
-    expect(desktopGdtEnabled()).toBe(true)
+    configureFeatureFlagsStore(dir)
+    expect(is3dAssemblyM1Enabled()).toBe(false)
+    expect(desktopGdtEnabled()).toBe(false)
 
-    // Turning back off also persists
-    setFeature3dAssemblyM1(false)
+    // Turning back on also persists
+    setFeature3dAssemblyM1(true)
     resetFeatureFlagsForTests()
     configureFeatureFlagsStore(dir)
-    expect(is3dAssemblyM1Enabled()).toBe(false)
+    expect(is3dAssemblyM1Enabled()).toBe(true)
   })
 
   it('gives explicit env var priority over persisted user preference', () => {
@@ -131,16 +131,16 @@ describe('FEATURE_3D_ASSEMBLY_M1 persistent preference & IPC', () => {
 
     expect(await getHandler(trustedEvent, {})).toEqual({
       ok: true,
+      value: { FEATURE_3D_ASSEMBLY_M1: true },
+    })
+    expect(await setHandler(trustedEvent, { enabled: false })).toEqual({
+      ok: true,
       value: { FEATURE_3D_ASSEMBLY_M1: false },
     })
-    expect(await setHandler(trustedEvent, { enabled: true })).toEqual({
-      ok: true,
-      value: { FEATURE_3D_ASSEMBLY_M1: true },
-    })
-    expect(is3dAssemblyM1Enabled()).toBe(true)
+    expect(is3dAssemblyM1Enabled()).toBe(false)
     expect(await getHandler(trustedEvent, {})).toEqual({
       ok: true,
-      value: { FEATURE_3D_ASSEMBLY_M1: true },
+      value: { FEATURE_3D_ASSEMBLY_M1: false },
     })
 
     // Reject invalid payload & untrusted sender

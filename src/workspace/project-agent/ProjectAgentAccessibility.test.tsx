@@ -6,10 +6,11 @@ import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 import { getArtifactStatusMeta } from './M2CenterCanvas'
 import { focusRecoveryElement, isEditableFocusTarget } from './focusRecovery'
 import type { M1WorkbenchBridge, M1WorkbenchIncomingEvent } from './m1WorkbenchBridge'
-import type {
-  M2CheckItem,
-  M2PreviewEvent,
-  M2WorkbenchBridge,
+import {
+  DEFAULT_M2_FEATURES,
+  type M2CheckItem,
+  type M2PreviewEvent,
+  type M2WorkbenchBridge,
 } from './m2WorkbenchBridge'
 
 describe('focusRecovery 与产物状态纯函数', () => {
@@ -478,6 +479,7 @@ describe('第一部分 §3 文字+图形状态标识、窄屏降级与键盘全�
         bridge={{}}
         initialShowOnboarding={false}
         initialDraftRevision="draft-2"
+        initialPreviewSnapshot={{ features: DEFAULT_M2_FEATURES }}
       />,
     )
 

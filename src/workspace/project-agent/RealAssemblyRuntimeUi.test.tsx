@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElectronTransport } from '../../transport/electronTransport'
 import type { CliChatEvent } from '../../transport/types'
 import { createDefaultM1bAssemblyFixture } from './assembly3dMath'
+import { applyAssemblySolverResult } from './assemblyRuntimeAdapter'
 import type { AssemblyModelV1 } from './assembly3dTypes'
 import { ExportHistoryModal } from './components/ExportHistoryModal'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
@@ -136,12 +137,19 @@ describe('Tracks 2, 3 & 4: Real OCCT geometry, solver, mate drafts, CAD export &
         ppm: 12,
       },
     })
+    const stageAssemblyPatch = vi.fn().mockResolvedValue({
+      ok: true,
+      assembly,
+      draftRevision: 'draft-2',
+      saved: true,
+    })
 
     const baseTransport = createElectronTransport({ feature3dAssemblyM1: true })
     const transport = Object.assign({}, baseTransport, {
       evaluateAssemblyGeometry,
       suggestAssemblyMates,
       runAssemblySolver,
+      stageAssemblyPatch,
     })
 
     render(
@@ -166,6 +174,12 @@ describe('Tracks 2, 3 & 4: Real OCCT geometry, solver, mate drafts, CAD export &
 
     await waitFor(() => {
       expect(runAssemblySolver).toHaveBeenCalled()
+      expect(stageAssemblyPatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'proj-real-step',
+          mates: expect.arrayContaining([expect.objectContaining({ id: 'mate-real-1' })]),
+        }),
+      )
     })
 
     const solverCallArg = runAssemblySolver.mock.calls[0]?.[0] as { assembly?: AssemblyModelV1 }
@@ -302,5 +316,50 @@ describe('Tracks 2, 3 & 4: Real OCCT geometry, solver, mate drafts, CAD export &
       expect(evaluateAssemblyGeometry.mock.calls.length).toBeGreaterThan(evalCallsBefore)
       expect(runAssemblySolver.mock.calls.length).toBeGreaterThan(solverCallsBefore)
     })
+  })
+
+  it('ISSUE-04: applyAssemblySolverResult extracts multivariate.measurements[0] metrics, histogram, and pareto', () => {
+    const applied = applyAssemblySolverResult(null, {
+      ok: true,
+      multivariate: {
+        status: 'ok',
+        samples: 2000,
+        measurements: [
+          {
+            measurementId: 'meas-stack-height',
+            kind: 'gap',
+            unit: 'mm',
+            nominal: 13.0,
+            mean: 13.002,
+            sigma: 0.025,
+            threeSigma: { min: 12.927, max: 13.077 },
+            cp: 1.8,
+            cpk: 1.72,
+            ppm: 4,
+            histogram: { min: 12.9, max: 13.1, width: 0.05, counts: [120, 880, 860, 140] },
+            contributions: [
+              { parameterId: 'tol:f1:tz', partId: 'part-1', featureId: 'f1', variance: 0.0004, fraction: 0.64 },
+              { parameterId: 'tol:f2:tz', partId: 'part-2', featureId: 'f2', variance: 0.000225, fraction: 0.36 },
+            ],
+          },
+        ],
+      },
+    })
+
+    const sim = applied.simulationResult
+    expect(sim.loopId).toBe('meas-stack-height')
+    expect(sim.meanMm).toBeCloseTo(13.002, 4)
+    expect(sim.sigmaMm).toBeCloseTo(0.025, 4)
+    expect(sim.threeSigmaLowMm).toBeCloseTo(12.927, 4)
+    expect(sim.threeSigmaHighMm).toBeCloseTo(13.077, 4)
+    expect(sim.cp).toBeCloseTo(1.8, 4)
+    expect(sim.cpk).toBeCloseTo(1.72, 4)
+    expect(sim.ppm).toBe(4)
+    expect(sim.sampleCount).toBe(2000)
+    expect(sim.histogram).toHaveLength(4)
+    expect(sim.histogram[1]?.ratio).toBe(1)
+    expect(sim.pareto).toHaveLength(2)
+    expect(sim.pareto[0]?.contributorId).toBe('tol:f1:tz')
+    expect(sim.pareto[0]?.varianceSharePercent).toBe(64)
   })
 })

@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
 import {
+  DEFAULT_M2_ANNOTATIONS,
+  DEFAULT_M2_CHECKS,
+  DEFAULT_M2_FEATURES,
   DEFAULT_M2_REQUIREMENTS,
   type M2CheckItem,
   type M2PreviewEvent,
@@ -13,6 +16,8 @@ import type { M3WorkbenchBridge } from './m3WorkbenchBridge'
 
 const READY_DRAFT2_SNAPSHOT = {
   currentRevision: 'draft-2',
+  features: DEFAULT_M2_FEATURES,
+  annotations: DEFAULT_M2_ANNOTATIONS,
   model: {
     status: 'ready' as const,
     revision: 'draft-2',
@@ -120,6 +125,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         bridge={{}}
         initialShowOnboarding={false}
         initialDraftRevision="draft-2"
+        initialPreviewSnapshot={{ features: DEFAULT_M2_FEATURES }}
         forceNarrowViewport={false}
         clipboardWriter={(text) => {
           copied.push(text)
@@ -476,6 +482,12 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         bridge={{}}
         initialShowOnboarding={false}
         initialSidebarSection="checks"
+        initialPreviewSnapshot={{
+          features: DEFAULT_M2_FEATURES,
+          annotations: DEFAULT_M2_ANNOTATIONS,
+          checks: DEFAULT_M2_CHECKS,
+          requirements: DEFAULT_M2_REQUIREMENTS,
+        }}
         forceNarrowViewport={false}
       />,
     )
@@ -666,6 +678,7 @@ describe('ProjectAgentM1Workbench (M2-FE-01 双视图联动、对象上下文与
         initialBaseRevision="v1"
         initialDraftRevision="draft-9"
         initialViewMode="model"
+        initialPreviewSnapshot={{ requirements: DEFAULT_M2_REQUIREMENTS }}
         forceNarrowViewport={false}
       />,
     )

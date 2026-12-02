@@ -11,8 +11,6 @@ import {
   hasAssemblyRuntimeMethod,
   type AssemblyCadExportFormat,
 } from '../assemblyRuntimeAdapter'
-import { selectSpacerStepInputFromSnapshot } from '../../../cad/selectSpacerStepInput'
-import { SPACER_PART_ID } from '../../../drawing/types'
 import type { M2HistoryEntry } from '../m2WorkbenchBridge'
 import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import {
@@ -122,7 +120,7 @@ export function buildExportHistoryVersions(params: {
       isoDate,
       timeLabel,
       isDraft: true,
-      files: ['STEP', 'DWG', 'HTML'],
+      files: ['HTML', 'CSV', 'JSON'],
     })
   }
 
@@ -137,7 +135,7 @@ export function buildExportHistoryVersions(params: {
       isoDate,
       timeLabel,
       isDraft: false,
-      files: ['STEP', 'DWG', 'PDF', 'JSON'],
+      files: ['HTML', 'CSV', 'JSON', 'PDF'],
     })
   }
 
@@ -153,7 +151,7 @@ export function buildExportHistoryVersions(params: {
       isoDate,
       timeLabel,
       isDraft: /^draft/i.test(entry.revision),
-      files: ['STEP', 'DWG', 'PDF'],
+      files: ['HTML', 'CSV', 'JSON', 'PDF'],
     })
   }
 
@@ -166,7 +164,7 @@ export function buildExportHistoryVersions(params: {
       isoDate: toIsoDate(now),
       timeLabel: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
       isDraft: Boolean(params.draftRevision),
-      files: ['STEP', 'DWG', 'PDF', 'HTML'],
+      files: ['HTML', 'CSV', 'JSON', 'PDF'],
     })
   }
 
@@ -184,7 +182,7 @@ const EXPORT_MENU_OPTIONS: readonly {
   readonly bold?: boolean
   readonly separatorBefore?: boolean
 }[] = [
-  { id: 'bundle', label: '全部打包导出', ext: '.zip', testId: 'topbar-export-bundle-zip', bold: true },
+  { id: 'bundle', label: '全部打包导出（仿真报告）', ext: '.zip', testId: 'topbar-export-bundle-zip', bold: true },
   { id: 'html', label: '导出离线报告', ext: '.html', testId: 'topbar-export-report-html', separatorBefore: true },
   { id: 'pdf', label: '导出工程图 / 报告', ext: '.pdf', testId: 'topbar-export-report-pdf' },
   { id: 'csv', label: '导出尺寸链数据', ext: '.csv', testId: 'topbar-export-report-csv' },
@@ -323,9 +321,9 @@ async function executeDesktopCadExport(params: {
         if (exported.content && !exported.savedPath) {
           triggerBrowserBlobDownload(
             exported.fileName,
-            exported.content,
             getCadMimeType(cadFormat),
-            false,
+            exported.content,
+            cadFormat === 'pdf',
           )
         }
         return {
@@ -398,58 +396,10 @@ async function executeDesktopCadExport(params: {
   }
 
   if (params.optionId === 'step') {
-    const candidateRevisionIds = [
-      params.selectedRevision,
-      session.snapshot.project.currentRevisionId ?? '',
-      session.snapshot.fileRevisions.at(-1)?.revisionId ?? '',
-    ].filter((id, idx, arr) => id.length > 0 && arr.indexOf(id) === idx)
-
-    let selectedInput: ReturnType<typeof selectSpacerStepInputFromSnapshot> | null = null
-    let lastError = '当前项目尚无可导出的正式历史参数版本'
-    for (const revId of candidateRevisionIds) {
-      try {
-        selectedInput = selectSpacerStepInputFromSnapshot(session.snapshot, revId, SPACER_PART_ID)
-        break
-      } catch (err) {
-        lastError = err instanceof Error ? err.message : lastError
-      }
-    }
-
-    if (!selectedInput) {
-      return {
-        ok: false,
-        message: `无法导出 STEP：${lastError}`,
-      }
-    }
-
-    const jobId =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `step-${Date.now()}`
-    try {
-      const result = await api.stepExport!({
-        sessionId: session.sessionId,
-        baseEditSeq: session.editSeq,
-        revisionId: selectedInput.revisionId,
-        partId: selectedInput.partId,
-        expectedInputFingerprint: selectedInput.inputFingerprint,
-        jobId,
-      })
-      if (!result.ok) {
-        return {
-          ok: false,
-          message: `STEP 导出失败（${result.error.code}）：${result.error.message}`,
-        }
-      }
-      return {
-        ok: true,
-        message: `已导出 ${result.value.fileName}（${result.value.byteSize} 字节 · SHA-256 ${result.value.sha256.slice(0, 12)}…）`,
-      }
-    } catch (err) {
-      return {
-        ok: false,
-        message: `STEP 导出异常：${err instanceof Error ? err.message : String(err)}`,
-      }
+    return {
+      ok: false,
+      message:
+        '当前桌面环境未启用三维装配 STEP 导出接口（exportAssemblyCad），请打开三维装配 .cunlian 项目后导出 STEP。',
     }
   }
 

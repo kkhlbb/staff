@@ -270,7 +270,7 @@ describe('m3WorkbenchBridge (M3-FE-01 窄接口探测与纯逻辑守卫)', () =>
       },
     ]
 
-    // 1. checks 为空数组 -> 严禁放行
+    // 1. 真实 .cunlian 项目无 MP-01/MP-02 PDF（checks 为空且无未确认必需要求）-> 允许正式提交
     const emptyChecks = evaluateCompletionReadiness({
       draftRevision: 'draft-8',
       model: validDraft8Model,
@@ -279,8 +279,37 @@ describe('m3WorkbenchBridge (M3-FE-01 窄接口探测与纯逻辑守卫)', () =>
       checksInProgress: false,
       features: DEFAULT_M2_FEATURES,
     })
-    expect(emptyChecks.canSaveFormal).toBe(false)
-    expect(emptyChecks.blockReasons.some((r) => r.includes('缺少必需条款检查通过记录'))).toBe(true)
+    expect(emptyChecks.canSaveFormal).toBe(true)
+
+    // 1b. 真实 .cunlian 项目（双槽 empty 或仅 3D 模型就绪、无阻塞检查）-> 允许正式提交
+    const emptySlotSlot: M2ArtifactSlotState = {
+      status: 'empty',
+      revision: null,
+      revisionOrder: null,
+      isDraft: true,
+      fingerprint: null,
+    }
+    const realProjectEmptySlots = evaluateCompletionReadiness({
+      draftRevision: 'draft-8',
+      model: emptySlotSlot,
+      drawing: emptySlotSlot,
+      checks: [],
+      checksInProgress: false,
+      features: [],
+    })
+    expect(realProjectEmptySlots.canSaveFormal).toBe(true)
+    expect(realProjectEmptySlots.isGenerating).toBe(false)
+
+    const threeDOnlyProject = evaluateCompletionReadiness({
+      draftRevision: 'draft-8',
+      model: validDraft8Model,
+      drawing: emptySlotSlot,
+      checks: [],
+      checksInProgress: false,
+      features: [],
+    })
+    expect(threeDOnlyProject.canSaveFormal).toBe(true)
+    expect(threeDOnlyProject.isGenerating).toBe(false)
 
     // 2. 两槽为草稿 7 时传入目标草稿 8 -> 必须阻断
     const draft7Model: M2ArtifactSlotState = {

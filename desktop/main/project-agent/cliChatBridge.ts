@@ -131,6 +131,10 @@ export function buildCliPrompt(req: CliChatRequest): string {
   const headerLines: string[] = ['[Cunlian Context]']
   if (req.projectPath) {
     headerLines.push(`Project File (.cunlian): ${req.projectPath}`)
+  } else {
+    headerLines.push(
+      'Project File (.cunlian): UNSAVED IN MEMORY (no .cunlian path on disk yet; ask the user to save first or use create_project before staging disk edits)',
+    )
   }
   if (req.projectId) {
     headerLines.push(`Project ID: ${req.projectId}`)
@@ -167,7 +171,7 @@ export function buildCliCommandArgs(
         '--verbose',
         ...(normalizedSession ? ['--resume', normalizedSession] : []),
         '--allowedTools',
-        'mcp__cunlian-local__*',
+        'mcp__cunlian-local__*,Read',
       ]
     case 'antigravity':
       return [

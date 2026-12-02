@@ -1,10 +1,17 @@
 import { M1_LOCAL_ERRORS } from '../../desktop/main/project-agent/m1LocalTransport'
 import type { LocalM1Client } from '../localClient'
 import { createStdioServer } from '../stdio'
+import { assembly3dDefinition, runAssembly3d } from '../tools/assembly-3d'
+import { calcChainDefinition, runCalcChain } from '../tools/calc-chain'
+import { checkRequirementDefinition, runCheckRequirement } from '../tools/check-requirement'
 import { createProjectDefinition, runCreateProject } from '../tools/create-project'
 import { describeProjectDefinition, runDescribeProject } from '../tools/describe-project'
 import type { ToolSpec } from '../tools/index'
+import { readTaskbookDefinition, runReadTaskbook } from '../tools/read-taskbook'
+import { renderDrawingDefinition, runRenderDrawing } from '../tools/render-drawing'
+import { renderPreviewPngDefinition, runRenderPreviewPng } from '../tools/render-preview'
 import { runStageChange, stageChangeDefinition } from '../tools/stage-draft'
+import { runUndoDraft, undoDraftDefinition } from '../tools/undo-draft'
 import { ToolInputError } from './args'
 import catalog from '../../cloud/contracts/mcp-gdt-tools.json' with { type: 'json' }
 import compliantCatalog from '../../cloud/contracts/mcp-compliant-tools.json' with { type: 'json' }
@@ -94,6 +101,13 @@ function toolsFor(client: LocalM1Client): ToolSpec[] {
     arbitraryPathTool(client, { definition: createProjectDefinition, run: runCreateProject }),
     arbitraryPathTool(client, { definition: describeProjectDefinition, run: runDescribeProject }),
     arbitraryPathTool(client, { definition: stageChangeDefinition, run: runStageChange }),
+    { definition: readTaskbookDefinition, run: runReadTaskbook },
+    { definition: calcChainDefinition, run: runCalcChain },
+    { definition: checkRequirementDefinition, run: runCheckRequirement },
+    { definition: renderDrawingDefinition, run: runRenderDrawing },
+    { definition: renderPreviewPngDefinition, run: runRenderPreviewPng },
+    { definition: undoDraftDefinition, run: runUndoDraft },
+    { definition: assembly3dDefinition, run: runAssembly3d },
     define('authorizeProject', '按项目 ID 请求用户在寸链桌面确认读取已打开的项目。', project),
     define('getContext', '读取获准项目的草稿、写入状态和外部活动。', project),
     define('getExternalActivities', '读取获准项目的外部活动和草稿修订。', project),
@@ -113,7 +127,7 @@ export function createLocalBridgeServer(client: LocalM1Client, version: () => Pr
   return createStdioServer({
     name: 'cunlian-local',
     version,
-    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、读取项目及暂存草稿修改；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
+    instructions: '支持在任意合法绝对路径新建 .cunlian 项目、读取项目与任务书 PDF、计算尺寸链、校验条款、渲染工程图与 PNG 预览、分析 3D 装配、暂存草稿修改及撤销检查点；已打开窗口的项目也可按项目 ID 协作。正式版本提交必须由人工在寸链桌面确认。',
     tools: () => [
       ...toolsFor(client),
       ...featureTools.filter(tool => client.supports(tool.name)).map(tool => ({

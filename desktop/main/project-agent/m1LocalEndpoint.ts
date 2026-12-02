@@ -37,6 +37,7 @@ interface EndpointPorts {
   mountingPlateRevision?(scope: M1ExternalScope, lease: M1WriterLease): Promise<string | undefined>
   moveRightHoleX?(scope: M1ExternalScope, lease: M1WriterLease, request: MoveRightHole):
     Promise<{ revision: string; jobId: string }>
+  stageDraftAtPath?(params: unknown): Promise<Record<string, unknown>>
   diagnostic?(code: string): void
 }
 type Peer = {
@@ -184,7 +185,7 @@ export async function startM1LocalEndpoint(ports: EndpointPorts) {
       return authority.describeProjectAtPath(params)
     }
     if (method === 'stage_change') {
-      return authority.stageDraftAtPath(params)
+      return ports.stageDraftAtPath ? ports.stageDraftAtPath(params) : authority.stageDraftAtPath(params)
     }
     if (method === 'authorizeProject') {
       if (!project(params) || params.projectId.length > 256) throw Error('INVALID_REQUEST')

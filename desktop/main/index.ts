@@ -740,6 +740,7 @@ function installIpcHandlers(): void {
   const m1Authority = new LocalM1Authority({
     root: path.join(app.getPath('userData'), 'm1-local'),
     sessionFor: localM1SessionFor,
+    autoAcquireLocalWriter: true,
     onExternalDraft: (windowId, result, lease) => {
       void m2PreviewForClose?.externalDraft(windowId, result, lease.writerEpoch).catch(() => {})
     },
@@ -760,7 +761,49 @@ function installIpcHandlers(): void {
     },
   })
   m1AuthorityForClose = m1Authority
-  if (app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32')) {
+  const reloadProjectSessionFromDisk = async (
+    windowId: number,
+    projectPath: string,
+    options: { notifyRenderer?: boolean } = {},
+  ): Promise<boolean> => {
+    const activeSession = controller.sessionFor(windowId)
+    if (!activeSession || activeSession.path !== projectPath) return false
+    const bytes = new Uint8Array(await fsp.readFile(projectPath))
+    const nextFingerprint = createHash('sha256').update(bytes).digest('hex')
+    if (activeSession.fingerprint === nextFingerprint) return false
+    const decoded = await decodeProjectFile(bytes)
+    if (!decoded.ok) return false
+    const previousSession = localM1SessionFor(windowId)
+    const applyReload = () => {
+      activeSession.snapshot = decoded.value.snapshot
+      activeSession.fingerprint = nextFingerprint
+      activeSession.savedSeq = activeSession.acceptedSeq
+    }
+    if (previousSession) {
+      await m1Authority.preserveBinding(previousSession, async (advance) => {
+        applyReload()
+        const nextSession = localM1SessionFor(windowId)
+        if (nextSession) await advance(nextSession).catch(() => {})
+      })
+    } else {
+      applyReload()
+    }
+    if (options.notifyRenderer) {
+      const handle = windows.get(windowId)
+      if (handle && !handle.window.isDestroyed()) {
+        handle.window.webContents.send(IPC_EVENTS.cliChatEvent, {
+          turnId: 'external-project-reload',
+          engineId: 'claude-code',
+          type: 'project-updated',
+        })
+      }
+    }
+    return true
+  }
+  const localEndpointEnabled =
+    (app.isPackaged || process.env.CUNLIAN_ENABLE_DEV_ENDPOINT === '1') &&
+    (process.platform === 'darwin' || process.platform === 'win32')
+  if (localEndpointEnabled) {
     let confirming = false
     const peerHelper = localM1PeerHelper(process.resourcesPath)
     localAgentEndpoint = Promise.resolve().then(() => startM1LocalEndpoint({
@@ -769,6 +812,43 @@ function installIpcHandlers(): void {
       authority: m1Authority,
       mountingPlateRevision: (scope, lease) => m2PreviewForClose!.mountingPlateRevision(scope, lease),
       moveRightHoleX: (scope, lease, request) => m2PreviewForClose!.moveRightHoleX(scope, lease, request),
+      async stageDraftAtPath(params) {
+        const targetPath =
+          params && typeof params === 'object' && typeof (params as { path?: unknown }).path === 'string'
+            ? (params as { path: string }).path
+            : null
+        const matchedWindowId = targetPath
+          ? [...windows.keys()].find((id) => controller.sessionFor(id)?.path === targetPath) ?? null
+          : null
+        const previousSession = matchedWindowId !== null ? localM1SessionFor(matchedWindowId) : null
+        if (matchedWindowId === null || !previousSession || !targetPath) {
+          return m1Authority.stageDraftAtPath(params)
+        }
+        return m1Authority.preserveBinding(previousSession, async (advance) => {
+          const result = await m1Authority.stageDraftAtPath(params)
+          const activeSession = controller.sessionFor(matchedWindowId)
+          if (activeSession && activeSession.path === targetPath) {
+            const bytes = new Uint8Array(await fsp.readFile(targetPath))
+            const decoded = await decodeProjectFile(bytes)
+            if (decoded.ok) {
+              activeSession.snapshot = decoded.value.snapshot
+              activeSession.fingerprint = createHash('sha256').update(bytes).digest('hex')
+              activeSession.savedSeq = activeSession.acceptedSeq
+              const nextSession = localM1SessionFor(matchedWindowId)
+              if (nextSession) await advance(nextSession).catch(() => {})
+              const handle = windows.get(matchedWindowId)
+              if (handle && !handle.window.isDestroyed()) {
+                handle.window.webContents.send(IPC_EVENTS.cliChatEvent, {
+                  turnId: 'mcp-stage-change',
+                  engineId: 'claude-code',
+                  type: 'project-updated',
+                })
+              }
+            }
+          }
+          return result
+        })
+      },
       selectWindow(projectId) {
         const candidates = [...windows].filter(([id, { window }]) =>
           !window.isDestroyed() && localM1SessionFor(id)?.projectId === projectId)
@@ -874,14 +954,7 @@ function installIpcHandlers(): void {
   const modelRuntime = new RealModelRuntime({ rootDir: path.join(app.getPath('userData'), 'workspace'), keychain: modelKeyStore })
   const cliChatBridge = new CliChatBridge({
     onProjectFileChanged: async ({ windowId, projectPath }) => {
-      const activeSession = controller.sessionFor(windowId)
-      if (!activeSession || activeSession.path !== projectPath) return
-      const bytes = new Uint8Array(await fsp.readFile(projectPath))
-      const decoded = await decodeProjectFile(bytes)
-      if (!decoded.ok) return
-      activeSession.snapshot = decoded.value.snapshot
-      activeSession.fingerprint = createHash('sha256').update(bytes).digest('hex')
-      activeSession.savedSeq = activeSession.acceptedSeq
+      await reloadProjectSessionFromDisk(windowId, projectPath, { notifyRenderer: false })
     },
   })
   m1WorkbenchForClose = installM1WorkbenchChannels(ipcMain, {
@@ -899,7 +972,7 @@ function installIpcHandlers(): void {
     },
     endpoint: async () => localAgentEndpoint,
     async installInfo() {
-      if (!app.isPackaged || (process.platform !== 'darwin' && process.platform !== 'win32')) throw Error('LOCAL_ENDPOINT_UNAVAILABLE')
+      if (!localEndpointEnabled) throw Error('LOCAL_ENDPOINT_UNAVAILABLE')
       const info = getLocalAgentInstallInfo(process.execPath, process.resourcesPath)
       await fsp.access(info.bridgeCommand, process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK).catch(() => { throw Error('LOCAL_ENDPOINT_UNAVAILABLE') })
       return info
@@ -1018,6 +1091,8 @@ function installIpcHandlers(): void {
     scopeEpoch: windowId => m1WorkbenchForClose?.scopeEpoch(windowId) ?? 1,
     workerUrl: pathToFileURL(path.join(m2WorkerDirectory, 'm2-geometry-worker.mjs')),
     guard, authority: m1Authority, sessionFor: localM1SessionFor,
+    projectService,
+    projectSnapshot: windowId => controller.sessionFor(windowId)?.snapshot ?? null,
     projectName: windowId => controller.sessionFor(windowId)?.snapshot.project.name,
     eventForWindow(windowId) {
       const owner = windows.get(windowId)?.window

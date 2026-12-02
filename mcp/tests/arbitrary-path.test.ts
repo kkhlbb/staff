@@ -146,12 +146,68 @@ describe('MCP arbitrary-path project creation, read, and draft staging', () => {
       fileRevisionCount: 1,
     })
 
+    const mateResult = await runStageChange({
+      path: targetPath,
+      operation: 'stage_mate',
+      mates: [
+        {
+          id: 'mate-mcp-1',
+          kind: 'face-contact',
+          featureIds: ['base-top', 'base-hole'],
+          constrainedDofs: ['tz'],
+        },
+      ],
+    })
+    expect(mateResult).toMatchObject({
+      ok: true,
+      operation: 'stage_mate',
+      draftStaged: true,
+      formalVersionCommitted: false,
+      fileRevisionCount: 1,
+    })
+
+    const measurementResult = await runStageChange({
+      path: targetPath,
+      operation: 'stage_measurement',
+      measurements: [
+        {
+          id: 'meas-mcp-1',
+          kind: 'gap',
+          featureIds: ['base-top', 'base-hole'],
+        },
+      ],
+    })
+    expect(measurementResult).toMatchObject({
+      ok: true,
+      operation: 'stage_measurement',
+      draftStaged: true,
+      formalVersionCommitted: false,
+      fileRevisionCount: 1,
+    })
+
+    await expect(
+      runStageChange({
+        path: targetPath,
+        operation: 'stage_mate',
+        mates: [
+          {
+            id: 'mate-bad',
+            kind: 'face-contact',
+            featureIds: ['nonexistent-feature', 'base-top'],
+            constrainedDofs: ['tz'],
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS', detail: 'INVALID_MATE' })
+
     const decoded = await decodeProjectFile(new Uint8Array(await readFile(targetPath)))
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
     expect(decoded.value.snapshot.project.assembly3d?.datums).toHaveLength(1)
     expect(decoded.value.snapshot.project.assembly3d?.gdt).toHaveLength(1)
     expect(decoded.value.snapshot.project.assembly3d?.physics?.enabled).toBe(true)
+    expect(decoded.value.snapshot.project.assembly3d?.mates.some((m) => m.id === 'mate-mcp-1')).toBe(true)
+    expect(decoded.value.snapshot.project.assembly3d?.measurements.some((m) => m.id === 'meas-mcp-1')).toBe(true)
     expect(decoded.value.snapshot.fileRevisions).toHaveLength(1)
   })
 
@@ -215,6 +271,20 @@ describe('MCP arbitrary-path project creation, read, and draft staging', () => {
       JSON.parse((await server.handleFrame(JSON.stringify({ jsonrpc: '2.0', id, method, params })))!).result
 
     await rpc(1, 'initialize', { clientInfo: { name: 'offline-agent' } })
+    const listed = await rpc(10, 'tools/list', {})
+    const toolNames = (listed.tools as Array<{ name: string }>).map((t) => t.name)
+    for (const coreTool of [
+      'read_taskbook',
+      'calc_chain',
+      'check_requirement',
+      'render_drawing',
+      'render_preview_png',
+      'undo_draft',
+      'analyze_assembly_3d',
+    ]) {
+      expect(toolNames).toContain(coreTool)
+    }
+
     const created = await rpc(2, 'tools/call', {
       name: 'create_project',
       arguments: { path: targetPath, name: '离线桥接项目', template: 'chain-demo' },

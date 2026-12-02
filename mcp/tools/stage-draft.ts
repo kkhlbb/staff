@@ -12,6 +12,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { formatMm } from '../../src/domain/units'
 import {
+  assemblyModelV1Schema,
   datumDefinitionSchema,
   gdtFeatureControlEditSchema,
 } from '../../src/project-file/assembly3d'
@@ -64,12 +65,27 @@ const updateDraftPayloadSchema = z.strictObject({
 
 const stageDatumItemsSchema = z.array(datumDefinitionSchema).min(1).max(64)
 const stageGdtItemsSchema = z.array(gdtFeatureControlEditSchema).min(1).max(64)
+const stageMateItemsSchema = assemblyModelV1Schema.shape.mates.min(1).max(64)
+const stageMeasurementItemsSchema = assemblyModelV1Schema.shape.measurements.min(1).max(64)
+
+function upsertAssemblyItems<T extends { id: string }>(existing: readonly T[], incoming: readonly T[]): T[] {
+  const entries = new Map(existing.map((item) => [item.id, item]))
+  const seen = new Set<string>()
+  for (const item of incoming) {
+    if (seen.has(item.id)) {
+      throw new Error(`重复的实体 ID：${item.id}`)
+    }
+    seen.add(item.id)
+    entries.set(item.id, item)
+  }
+  return [...entries.values()]
+}
 
 export const stageChangeDefinition = {
   name: 'stage_change',
   title: '在任意 .cunlian 路径上暂存草稿修改',
   description:
-    '对任意合法绝对 `.cunlian` 项目文件暂存草稿变更（支持 update_draft、stage_datum、stage_gdt、stage_physics）。仅修改草稿/工作态，绝不提交或推进正式版本；正式版本提交必须由人工在桌面端确认。',
+    '对任意合法绝对 `.cunlian` 项目文件暂存草稿变更（支持 update_draft、stage_datum、stage_gdt、stage_physics、stage_mate、stage_measurement）。仅修改草稿/工作态，绝不提交或推进正式版本；正式版本提交必须由人工在桌面端确认。',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
@@ -77,7 +93,7 @@ export const stageChangeDefinition = {
       path: { type: 'string', description: '目标 .cunlian 项目文件的绝对路径。' },
       operation: {
         type: 'string',
-        enum: ['update_draft', 'stage_datum', 'stage_gdt', 'stage_physics'],
+        enum: ['update_draft', 'stage_datum', 'stage_gdt', 'stage_physics', 'stage_mate', 'stage_measurement'],
         description: '草稿修改操作类型。严禁正式版本提交。',
       },
       draft: {
@@ -95,6 +111,14 @@ export const stageChangeDefinition = {
       physics: {
         type: 'object',
         description: 'operation=stage_physics 时必填：待暂存的柔性/物理参数补丁。',
+      },
+      mates: {
+        type: 'array',
+        description: 'operation=stage_mate 时必填：待暂存的 3D 装配配合数组（写入 assembly3d.mates，按 id 合并更新）。',
+      },
+      measurements: {
+        type: 'array',
+        description: 'operation=stage_measurement 时必填：待暂存的 3D 测量环数组（写入 assembly3d.measurements，按 id 合并更新）。',
       },
     },
     required: ['path', 'operation'],
@@ -183,11 +207,13 @@ export async function runStageChange(rawArguments: unknown): Promise<Record<stri
     operation !== 'update_draft' &&
     operation !== 'stage_datum' &&
     operation !== 'stage_gdt' &&
-    operation !== 'stage_physics'
+    operation !== 'stage_physics' &&
+    operation !== 'stage_mate' &&
+    operation !== 'stage_measurement'
   ) {
     throw new ToolInputError(
       'INVALID_ARGUMENTS',
-      'operation 只接受 update_draft / stage_datum / stage_gdt / stage_physics',
+      'operation 只接受 update_draft / stage_datum / stage_gdt / stage_physics / stage_mate / stage_measurement',
       operation,
     )
   }
@@ -373,6 +399,56 @@ export async function runStageChange(rawArguments: unknown): Promise<Record<stri
         'INVALID_ARGUMENTS',
         error instanceof Error ? error.message : '物理参数不合法',
         'INVALID_PHYSICS',
+      )
+    }
+  } else if (operation === 'stage_mate') {
+    if (!snapshot.project.assembly3d) {
+      throw new ToolInputError('INVALID_ARGUMENTS', '项目文件不包含 3D 装配，无法暂存配合', 'ASSEMBLY_REQUIRED')
+    }
+    const parsed = stageMateItemsSchema.safeParse(args.mates)
+    if (!parsed.success) {
+      throw new ToolInputError(
+        'INVALID_ARGUMENTS',
+        `mates 参数不合法：${parsed.error.issues[0]?.message ?? '格式错误'}`,
+        parsed.error.issues[0]?.path.join('.') ?? null,
+      )
+    }
+    try {
+      const nextMates = upsertAssemblyItems(snapshot.project.assembly3d.mates, parsed.data)
+      snapshot.project.assembly3d = assemblyModelV1Schema.parse({
+        ...snapshot.project.assembly3d,
+        mates: nextMates,
+      })
+    } catch (error) {
+      throw new ToolInputError(
+        'INVALID_ARGUMENTS',
+        error instanceof Error ? error.message : '3D 配合定义不合法',
+        'INVALID_MATE',
+      )
+    }
+  } else if (operation === 'stage_measurement') {
+    if (!snapshot.project.assembly3d) {
+      throw new ToolInputError('INVALID_ARGUMENTS', '项目文件不包含 3D 装配，无法暂存测量项', 'ASSEMBLY_REQUIRED')
+    }
+    const parsed = stageMeasurementItemsSchema.safeParse(args.measurements)
+    if (!parsed.success) {
+      throw new ToolInputError(
+        'INVALID_ARGUMENTS',
+        `measurements 参数不合法：${parsed.error.issues[0]?.message ?? '格式错误'}`,
+        parsed.error.issues[0]?.path.join('.') ?? null,
+      )
+    }
+    try {
+      const nextMeasurements = upsertAssemblyItems(snapshot.project.assembly3d.measurements, parsed.data)
+      snapshot.project.assembly3d = assemblyModelV1Schema.parse({
+        ...snapshot.project.assembly3d,
+        measurements: nextMeasurements,
+      })
+    } catch (error) {
+      throw new ToolInputError(
+        'INVALID_ARGUMENTS',
+        error instanceof Error ? error.message : '3D 测量定义不合法',
+        'INVALID_MEASUREMENT',
       )
     }
   }

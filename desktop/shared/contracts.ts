@@ -26,6 +26,8 @@ import type {
   AssemblyCadExportFormat,
   ExportAssemblyCadRequest,
   ExportAssemblyCadResult,
+  StageAssemblyPatchRequest,
+  StageAssemblyPatchResult,
 } from './project-agent/m1-workbench'
 export type {
   CliEngineId,
@@ -46,6 +48,8 @@ export type {
   AssemblyCadExportFormat,
   ExportAssemblyCadRequest,
   ExportAssemblyCadResult,
+  StageAssemblyPatchRequest,
+  StageAssemblyPatchResult,
 }
 import type { M1AuthorizationRequest } from './project-agent/m1-local-authorization-2002.ts'
 import type { EntryScope } from './project-agent/m1-entry-1933.ts'
@@ -154,6 +158,7 @@ export const IPC_CHANNELS = {
   suggestAssemblyMates: 'assembly:suggest-mates',
   runAssemblySolver: 'assembly:run-solver',
   exportAssemblyCad: 'assembly:export-cad',
+  stageAssemblyPatch: 'assembly:stage-patch',
   m1RequestAuthorization: 'm1-project:request-authorization',
   m1RevokeAuthorization: 'm1-project:revoke-authorization',
   m1GetProjectContext: 'm1-project:context',
@@ -1840,6 +1845,7 @@ export interface CunlianApi extends M1WorkbenchApi, M2PreviewApi, Required<M3Wor
   suggestAssemblyMates(request?: SuggestAssemblyMatesRequest): Promise<SuggestAssemblyMatesResult>
   runAssemblySolver(request: RunAssemblySolverRequest): Promise<RunAssemblySolverResult>
   exportAssemblyCad(request: ExportAssemblyCadRequest): Promise<ExportAssemblyCadResult>
+  stageAssemblyPatch(request: StageAssemblyPatchRequest): Promise<StageAssemblyPatchResult>
 }
 
 /** 应用与 IPC 协议的稳定标识，测试与契约文档共用。 */

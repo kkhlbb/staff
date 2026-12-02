@@ -236,6 +236,17 @@ describe('ExportHistoryModal & ReportExportMenu (Cut 3 regression)', () => {
     }
 
     const baseTransport = createElectronTransport({ bridge: {} })
+    const transportWithCad: Transport = {
+      ...baseTransport,
+      exportAssemblyCad: vi.fn(async (req) => ({
+        ok: true as const,
+        fileName: `assembly.${req.format === 'pdf' ? 'pdf' : req.format === 'step' ? 'step' : req.format === 'svg' ? 'svg' : 'dxf'}`,
+        format: req.format,
+        content: req.format === 'pdf' ? btoa('%PDF-1.4') : 'ISO-10303-21;',
+        savedPath: null,
+        byteLength: 64,
+      })),
+    }
     const onExportComplete = vi.fn()
     const onClose = vi.fn()
 
@@ -245,7 +256,38 @@ describe('ExportHistoryModal & ReportExportMenu (Cut 3 regression)', () => {
         onClose={onClose}
         desktopApi={desktopApi}
         formalVersions={[
-          { revision: revId, committedAtLabel: '2026-11-29 10:00', summary: '隔套正式版', isCurrent: true },
+          { revision: revId, committedAtLabel: '2026-11-29 10:00', summary: '装配正式版', isCurrent: true },
+        ]}
+        reportExport={{
+          transport: transportWithCad,
+          projectId: snapshot.project.id,
+          projectName: snapshot.project.name,
+          baseRevision: revId,
+          onExportComplete,
+        }}
+      />,
+    )
+
+    // Honest version card chips: never claim unsupported DWG
+    expect(screen.queryByText('DWG')).not.toBeInTheDocument()
+
+    const clickOption = async (testId: string) => {
+      await user.click(screen.getByTestId('export-action-dropdown-btn'))
+      await user.click(screen.getByTestId(testId))
+    }
+
+    await clickOption('topbar-export-cad-step')
+    await waitFor(() => expect(transportWithCad.exportAssemblyCad).toHaveBeenCalledWith(expect.objectContaining({ format: 'step' })))
+    expect(onExportComplete).toHaveBeenLastCalledWith(expect.stringContaining('assembly.step'))
+
+    // Without exportAssemblyCad, desktop drawing exports still work and legacy spacer STEP fallback is gone
+    rerender(
+      <ExportHistoryModal
+        open={true}
+        onClose={onClose}
+        desktopApi={desktopApi}
+        formalVersions={[
+          { revision: revId, committedAtLabel: '2026-11-29 10:00', summary: '装配正式版', isCurrent: true },
         ]}
         reportExport={{
           transport: baseTransport,
@@ -257,14 +299,11 @@ describe('ExportHistoryModal & ReportExportMenu (Cut 3 regression)', () => {
       />,
     )
 
-    const clickOption = async (testId: string) => {
-      await user.click(screen.getByTestId('export-action-dropdown-btn'))
-      await user.click(screen.getByTestId(testId))
-    }
-
     await clickOption('topbar-export-cad-step')
-    await waitFor(() => expect(desktopApi.stepExport).toHaveBeenCalledTimes(1))
-    expect(onExportComplete).toHaveBeenLastCalledWith(expect.stringContaining('spacer.step'))
+    await waitFor(() => {
+      expect(onExportComplete).toHaveBeenLastCalledWith(expect.stringContaining('exportAssemblyCad'))
+    })
+    expect(desktopApi.stepExport).not.toHaveBeenCalled()
 
     await clickOption('topbar-export-cad-svg')
     await waitFor(() => expect(desktopApi.exportDrawingSvg).toHaveBeenCalledTimes(1))

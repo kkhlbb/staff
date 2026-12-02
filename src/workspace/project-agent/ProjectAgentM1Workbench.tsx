@@ -38,10 +38,9 @@ import type {
   M3ReopenRestoreStatus,
   M3UncommittedDraftItem,
 } from './m3WorkbenchBridge'
-import {
-  DEFAULT_LOCAL_PROJECTS,
-  type WorkbenchChatMessage,
-  type WorkbenchLocalProject,
+import type {
+  WorkbenchChatMessage,
+  WorkbenchLocalProject,
 } from './workbenchHelpers'
 import { useAssembly3dM1b } from './hooks/useAssembly3dM1b'
 import { usePhysicsM4f1 } from './hooks/usePhysicsM4f1'
@@ -163,7 +162,7 @@ export function ProjectAgentM1Workbench({
   onRequestDesktopProjectForReadonlyAuth,
   autoRequestReadonlyAuth = false,
   onAutoReadonlyAuthConsumed,
-  localProjects = DEFAULT_LOCAL_PROJECTS,
+  localProjects = [],
   initialRecentProjects,
   availableObjects: availableObjectsProp,
   availableTaskbooks: availableTaskbooksProp,
@@ -195,9 +194,6 @@ export function ProjectAgentM1Workbench({
   initialGdtControls,
   initialSimulationSpec,
 }: ProjectAgentM1WorkbenchProps) {
-  const [simulationTabActive, setSimulationTabActive] = useState(
-    initialSidebarSection === 'simulation',
-  )
   const [feature3dUserOverride, setFeature3dUserOverride] = useState<boolean | undefined>(undefined)
   const [feature3dPending, setFeature3dPending] = useState(false)
   const [onboardingProjectPending, setOnboardingProjectPending] = useState<
@@ -268,8 +264,7 @@ export function ProjectAgentM1Workbench({
     onDraftRevisionUpdated: viewport.syncDraftRevision,
     onRuntimeDrawingUpdated: viewport.applyRuntimeDrawingVector,
     onBringTextToChat: (promptText) => {
-      setSimulationTabActive(false)
-      session.setSidebarSection('conversation')
+      session.setActiveSidebarSection('conversation')
       session.setSidebarTab('builtin')
       session.setChatInput((prev) => (prev.trim().length > 0 ? `${prev}\n${promptText}` : promptText))
     },
@@ -333,16 +328,20 @@ export function ProjectAgentM1Workbench({
     viewport.canvasState.annotations,
   ])
 
+  useEffect(() => {
+    if (initialSidebarSection === 'simulation') {
+      session.setActiveSidebarSection('simulation')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const activeSidebarSection: WorkbenchSidebarSection =
-    assembly3d.feature3dAssemblyM1 && simulationTabActive ? 'simulation' : session.sidebarSection
+    !assembly3d.feature3dAssemblyM1 && session.activeSidebarSection === 'simulation'
+      ? 'conversation'
+      : session.activeSidebarSection
 
   const handleSelectSidebarSection = (nextSection: WorkbenchSidebarSection) => {
-    if (nextSection === 'simulation') {
-      setSimulationTabActive(true)
-      return
-    }
-    setSimulationTabActive(false)
-    session.setSidebarSection(nextSection)
+    session.setActiveSidebarSection(nextSection)
   }
 
   const reportExportProps = useMemo(
@@ -668,7 +667,7 @@ export function ProjectAgentM1Workbench({
     }
     setOnboardingProjectFeedback({
       ok: false,
-      message: '当前处于浏览器预览模式，无法调用本机选择器打开 .cunlian 文件；请选择下方内置示例模板继续。',
+      message: '当前处于浏览器预览模式，无法调用本机选择器打开 .cunlian 文件；请在桌面客户端中使用此功能。',
     })
   }
 
@@ -730,7 +729,7 @@ export function ProjectAgentM1Workbench({
       }
       setOnboardingProjectFeedback({
         ok: false,
-        message: '当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面端使用此功能或选择下方内置示例模板。',
+        message: '当前处于浏览器预览模式，无法调用桌面选择器执行 STEP 装配导入；请在桌面客户端中使用此功能。',
       })
     }
     const hasLiveImportStepBridge =
@@ -773,6 +772,68 @@ export function ProjectAgentM1Workbench({
 
   const handleOpenRecentProject = (item: RecentProjectRecord) => {
     setOnboardingProjectFeedback(null)
+    if (onOpenDesktopProject) {
+      setOnboardingProjectPending('open')
+      void onOpenDesktopProject({ fromOnboarding: true }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          rememberRecentProject({
+            projectId: res.projectId || item.projectId,
+            projectName: item.projectName,
+            filePath: item.filePath ?? null,
+            baseRevision: item.baseRevision,
+            draftRevision: item.draftRevision,
+          })
+          persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+          setCanDismissOnboarding(true)
+          const msg = `已打开最近项目「${item.projectName}」（${res.projectId}）。`
+          session.setPreviewMessage(msg)
+          setOnboardingProjectFeedback({ ok: true, message: msg })
+          session.setShowOnboarding(false)
+        } else if (res.cancelled) {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `打开最近项目「${item.projectName}」失败：${res.message}`,
+          })
+        }
+      })
+      return
+    }
+    const nativeOpenProject = typeof window !== 'undefined' ? window.cunlian?.openProject : undefined
+    if (typeof nativeOpenProject === 'function') {
+      setOnboardingProjectPending('open')
+      void nativeOpenProject({ recentId: item.projectId }).then((res) => {
+        setOnboardingProjectPending(null)
+        if (res.ok) {
+          rememberRecentProject({
+            projectId: res.value.snapshot.project.id,
+            projectName: res.value.snapshot.project.name,
+            filePath: res.value.path ?? item.filePath ?? null,
+            baseRevision: res.value.fingerprint ?? item.baseRevision,
+            draftRevision: null,
+          })
+          persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+          setCanDismissOnboarding(true)
+          session.handleOpenLocalProject({
+            projectId: res.value.snapshot.project.id,
+            projectName: res.value.snapshot.project.name,
+            baseRevision: res.value.fingerprint ?? 'v1',
+            draftRevision: null,
+          })
+          session.setPreviewMessage(`已打开最近项目「${res.value.snapshot.project.name}」。`)
+        } else if (res.error.code === 'CANCELLED') {
+          setOnboardingProjectFeedback({ ok: false, message: '已取消打开本地 .cunlian 项目。' })
+        } else {
+          setOnboardingProjectFeedback({
+            ok: false,
+            message: `打开最近项目「${item.projectName}」失败：${res.error.message}`,
+          })
+        }
+      })
+      return
+    }
     rememberRecentProject({
       projectId: item.projectId,
       projectName: item.projectName,
@@ -915,7 +976,6 @@ export function ProjectAgentM1Workbench({
             onConnectAndStartCliChat={(engineId) => {
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
               setCanDismissOnboarding(true)
-              setSimulationTabActive(false)
               session.handleConnectAndStartChat(engineId)
             }}
             apiProviderId={session.apiProviderId}
@@ -963,7 +1023,6 @@ export function ProjectAgentM1Workbench({
             onStartBuiltinModeling={() => {
               persistWorkbenchSessionPrefs({ skippedOnboarding: true })
               setCanDismissOnboarding(true)
-              setSimulationTabActive(false)
               session.handleConnectAndStartChat('model-api')
             }}
             recentProjects={recentProjects}
@@ -1003,7 +1062,6 @@ export function ProjectAgentM1Workbench({
             cliAgents={session.cliAgents}
             activeChatEngine={session.activeChatEngine}
             onQuickSelectChatEngine={(engineId) => {
-              setSimulationTabActive(false)
               session.handleConnectAndStartChat(engineId)
             }}
             hasSaveableResult={session.hasSaveableResult}
@@ -1021,7 +1079,12 @@ export function ProjectAgentM1Workbench({
               session.setMoreMenuOpen(false)
             }}
             onOpenProjectFile={handleOpenCunlianProject}
-            localProjects={localProjects}
+            localProjects={
+              onOpenDesktopProject ||
+              (typeof window !== 'undefined' && typeof window.cunlian?.openProject === 'function')
+                ? []
+                : localProjects
+            }
             onOpenLocalProject={handleOpenLocalProjectWithHistory}
             onImportStep={handleImportStep}
             onCreateNewBlock={handleNewProject}
@@ -1226,7 +1289,6 @@ export function ProjectAgentM1Workbench({
             chatInputRef={session.chatInputRef}
             retryChatButtonRef={session.retryChatButtonRef}
             sidebarSection={activeSidebarSection}
-            sidebarTab={session.sidebarTab}
             onSelectSidebarSection={handleSelectSidebarSection}
             checksSummaryCounts={viewport.checksSummaryCounts}
             feature3dAssemblyM1={assembly3d.feature3dAssemblyM1}

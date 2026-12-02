@@ -124,7 +124,7 @@ const ADDED_FUNCTIONS = [
   // 手绘草图入口：图片导入 + 图上框选读数（仍只增不改旧函数）。
   'importSketchImage', 'ingestSketchReadings',
   // 3D 装配实时内核通道（OCCT + Solver + Mate Drafts + Orthographic/STEP Export）。
-  'importStepToProject', 'evaluateAssemblyGeometry', 'suggestAssemblyMates', 'runAssemblySolver', 'exportAssemblyCad',
+  'importStepToProject', 'evaluateAssemblyGeometry', 'suggestAssemblyMates', 'runAssemblySolver', 'exportAssemblyCad', 'stageAssemblyPatch',
 ] as const
 
 describe('B2/C preload 契约', () => {

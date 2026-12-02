@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ProjectAgentM1Workbench } from './ProjectAgentM1Workbench'
+import { DEFAULT_LOCAL_PROJECTS } from './workbenchHelpers'
 import type {
   M1ChatSendResult,
   M1ConnectionStatusSnapshot,
@@ -598,6 +599,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={false}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'local-agent',
@@ -776,6 +778,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={false}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'model-api',
@@ -1011,6 +1014,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
       <ProjectAgentM1Workbench
         bridge={bridge}
         initialShowOnboarding={false}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialConnectionSnapshot={{
           connectionState: 'disconnected',
           source: 'local-agent',
@@ -1095,6 +1099,7 @@ describe('ProjectAgentM1Workbench (M1-FE-02)', () => {
           authorizationState: 'authorized-readonly',
           writerEpoch: 1,
         }}
+        localProjects={DEFAULT_LOCAL_PROJECTS}
         initialPreviewSnapshot={{
           currentRevision: 'draft-5',
           model: {

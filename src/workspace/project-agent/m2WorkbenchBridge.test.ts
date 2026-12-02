@@ -5,6 +5,9 @@ import {
   areArtifactsRevisionAligned,
   computeNaturalCompletionSummary,
   createInitialM2CanvasState,
+  DEFAULT_M2_ANNOTATIONS,
+  DEFAULT_M2_CHECKS,
+  DEFAULT_M2_FEATURES,
   DEFAULT_M2_REQUIREMENTS,
   formatPartialDrawingFailureMessage,
   formatRevisionDisplay,
@@ -133,6 +136,9 @@ describe('m2WorkbenchBridge pure helpers & reducers', () => {
       projectId: 'proj-1',
       initialBaseRevision: 'v7',
       initialDraftRevision: 'draft-8',
+      initialPreviewSnapshot: {
+        checks: DEFAULT_M2_CHECKS,
+      },
     })
     state = reduceM2PreviewEvent(state, {
       projectId: 'proj-1',
@@ -173,6 +179,9 @@ describe('m2WorkbenchBridge pure helpers & reducers', () => {
       projectId: 'proj-1',
       initialBaseRevision: 'v1',
       initialDraftRevision: 'draft-2',
+      initialPreviewSnapshot: {
+        features: DEFAULT_M2_FEATURES,
+      },
     })
     state = {
       ...state,
@@ -334,6 +343,8 @@ describe('m2WorkbenchBridge pure helpers & reducers', () => {
       initialDraftRevision: 'draft-2',
       initialPreviewSnapshot: {
         currentRevision: 'draft-2',
+        features: DEFAULT_M2_FEATURES,
+        annotations: DEFAULT_M2_ANNOTATIONS,
         model: {
           status: 'ready',
           revision: 'draft-2',

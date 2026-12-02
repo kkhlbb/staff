@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectOpenValue, SnapshotDto } from '../../../desktop/shared/contracts'
 import { DesktopAgentWorkspace } from './DesktopAgentWorkspace'
+import { recordRecentProject } from './components/OnboardingWizard'
 import { clearWorkbenchSessionPrefs } from './workbenchTheme'
 
 const originalCunlianDescriptor = Object.getOwnPropertyDescriptor(window, 'cunlian')
@@ -214,9 +215,39 @@ describe('DesktopAgentWorkspace：项目选择、会话重连与精简连接向�
     await user.click(screen.getByRole('button', { name: '进入工作台' }))
 
     await user.click(screen.getByTestId('more-menu-btn'))
-    await user.click(screen.getByTestId('menu-template-proj-plate-01'))
-    expect(screen.getByRole('heading', { name: '安装板项目' })).toBeInTheDocument()
+    expect(screen.queryByText('内置示例模板')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('menu-template-proj-plate-01')).not.toBeInTheDocument()
     expect(openProject).not.toHaveBeenCalled()
+  })
+
+  it('引导页点击最近项目时调用桌面原生 openProject 而非纯内存切换', async () => {
+    const user = userEvent.setup()
+    recordRecentProject({
+      projectId: 'proj-recent-desktop',
+      projectName: '齿轮箱外壳.cunlian',
+      filePath: '/tmp/gearbox.cunlian',
+      baseRevision: 'v2',
+      draftRevision: null,
+    })
+    const { openProject } = installDesktopCunlianMock({
+      openProject: async () => ({
+        ok: true as const,
+        value: makeOpenValue({
+          sessionId: 'sess-recent-1',
+          projectId: 'proj-recent-desktop',
+          projectName: '齿轮箱外壳',
+        }),
+      }),
+    })
+
+    render(<DesktopAgentWorkspace />)
+
+    const recentBtn = await screen.findByTestId('onboarding-recent-item-proj-recent-desktop')
+    await user.click(recentBtn)
+
+    await waitFor(() => {
+      expect(openProject).toHaveBeenCalledTimes(1)
+    })
   })
 })
 

@@ -35,7 +35,6 @@ import {
   formatActivityStatusLabel,
   formatQuestionReason,
   STARTER_PROMPTS,
-  type SidebarTab,
 } from '../workbenchHelpers'
 import {
   classifyAttachmentKind,
@@ -55,7 +54,6 @@ export interface CollaborationSidebarProps {
   readonly retryChatButtonRef: RefObject<HTMLButtonElement | null>
 
   readonly sidebarSection: WorkbenchSidebarSection
-  readonly sidebarTab: SidebarTab
   readonly onSelectSidebarSection: (section: WorkbenchSidebarSection) => void
   readonly checksSummaryCounts: {
     readonly total: number

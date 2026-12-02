@@ -51,6 +51,12 @@ interface Ports {
   onExternalDraft?(windowId: number, result: M1StageResult, lease: M1WriterLease): void
   serviceFactory?(root: string): M1InternalService
   confirm(windowId: number, projectId: string, projectPath: string): Promise<'approve' | 'deny' | 'cancel'>
+  /**
+   * When true, the desktop app's own local window automatically acquires and preserves
+   * its local write grant for the active bound session whenever no external client holds
+   * the lease, avoiding self-auth / WRITER_REVOKED friction on single-user desktop sessions.
+   */
+  autoAcquireLocalWriter?: boolean
 }
 const same = (a: LocalM1Session | null, b: LocalM1Session | null) => a === null || b === null ? a === b :
   a.sessionId === b.sessionId && a.projectId === b.projectId && a.path === b.path && a.fingerprint === b.fingerprint
@@ -153,7 +159,16 @@ export class LocalM1Authority {
       throw Error('AUTH_REQUIRED')
     }
     this.pending.delete(sender.webContentsId)
-    this.grants.set(sender.webContentsId, { windowId: sender.webContentsId, session, key, caller, service })
+    const grant: Grant = { windowId: sender.webContentsId, session, key, caller, service }
+    this.grants.set(sender.webContentsId, grant)
+    if (this.ports.autoAcquireLocalWriter && !this.writers.has(key)) {
+      try {
+        await this.acquireLocalWriteGrantForAnchor(grant)
+      } catch (error) {
+        // Keep read-only authorization intact if an external client acquired the lease concurrently.
+        if (!(error instanceof Error && error.message === 'WRITER_HELD')) throw error
+      }
+    }
     return { projectId: session.projectId, authorizationRef: caller.authorizationRef, requestGeneration: request.requestGeneration }
   }
   async revokeRequested(sender: SenderInfo, request: unknown) {
@@ -356,8 +371,106 @@ export class LocalM1Authority {
   private gdtAnalyzer?: ReturnType<typeof createGdtAnalyzer>
   private compliantAnalyzer?: ReturnType<typeof createCompliantAnalyzer>
 
+  private async acquireLocalWriteGrantForAnchor(anchor: Grant, checkRequest?: () => void): Promise<M1WriterLease> {
+    const existing = this.writers.get(anchor.key)
+    if (existing) {
+      if (existing.anchor === anchor) return existing.lease
+      throw Error('WRITER_HELD')
+    }
+    const verify = this.verifyWriterBinding(anchor, undefined, checkRequest)
+    const before = await verify()
+    before.seal()
+    const cut = await anchor.service.context(anchor.session.projectId, anchor.caller)
+    const caller: Caller = {
+      ...anchor.caller,
+      callerId: `writer:${randomUUID()}`,
+      authorizationRef: randomUUID(),
+      canWrite: true,
+    }
+    const approvedBinding: VerifyM1Binding = async () => {
+      const current = await verify()
+      if (current.baseRevision !== before.baseRevision) throw Error('AUTH_REQUIRED')
+      return current
+    }
+    const result = await anchor.service.acquire(
+      anchor.session.projectId,
+      caller,
+      {
+        version: '0.1.0-m0',
+        requestId: randomUUID(),
+        projectId: anchor.session.projectId,
+        authorizationRef: caller.authorizationRef,
+        expectedWriterEpoch: cut.snapshot.writerEpoch,
+      },
+      false,
+      approvedBinding,
+    )
+    if (!this.hasGrant(anchor)) {
+      await anchor.service.retireWriter(anchor.session.projectId, caller)
+      throw Error('AUTH_REQUIRED')
+    }
+    const currentWriter = this.writers.get(anchor.key)
+    if (currentWriter && currentWriter.anchor !== anchor) {
+      await anchor.service.retireWriter(anchor.session.projectId, caller)
+      throw Error('WRITER_HELD')
+    }
+    const lease = Object.freeze(result) as M1WriterLease
+    this.writers.set(anchor.key, { anchor, caller, lease })
+    return lease
+  }
+
+  /**
+   * Ensure the desktop app's own local window holds a valid write grant for its active
+   * bound session when no external client holds the lease. Preserves an existing local
+   * grant and throws WRITER_HELD if an external client currently owns the lease.
+   */
+  async ensureLocalWindowWriteGrant(
+    sender: SenderInfo,
+    projectId: string,
+    checkRequest?: () => void,
+  ): Promise<M1WriterLease> {
+    const current = this.ports.sessionFor(sender.webContentsId)
+    if (!current || current.projectId !== projectId) throw Error('AUTH_REQUIRED')
+    checkRequest?.()
+    let resolved = await this.resolve(sender, current)
+    if (!resolved) {
+      if (!this.ports.autoAcquireLocalWriter) throw Error('AUTH_REQUIRED')
+      const session = { ...current }
+      const isCurrent = () =>
+        !this.saving.has(session.sessionId) && same(session, this.ports.sessionFor(sender.webContentsId))
+      const version = await this.bindings.observe(session)
+      if (!isCurrent()) throw Error('AUTH_REQUIRED')
+      const key = await this.bindings.confirm(version, isCurrent)
+      if (!isCurrent()) throw Error('AUTH_REQUIRED')
+      const local = await this.localIdentity()
+      const caller: Caller = {
+        projectId: session.projectId,
+        userId: `local-principal:${local.localPrincipalId}`,
+        callerId: `window:${randomUUID()}`,
+        authorizationRef: randomUUID(),
+        canWrite: false,
+      }
+      const service = this.service(key)
+      await service.context(session.projectId, caller)
+      if (!isCurrent()) {
+        await service.revoke(session.projectId, caller)
+        throw Error('AUTH_REQUIRED')
+      }
+      this.grants.set(sender.webContentsId, { windowId: sender.webContentsId, session, key, caller, service })
+      resolved = { ...caller }
+    }
+    checkRequest?.()
+    const grant = this.grants.get(sender.webContentsId)
+    if (!grant || grant.caller.authorizationRef !== resolved.authorizationRef) throw Error('AUTH_REQUIRED')
+    return this.acquireLocalWriteGrantForAnchor(grant, checkRequest)
+  }
+
   async runWindowGdtTool(sender: SenderInfo, projectId: string, operation: GdtToolName, raw: unknown,
     checkRequest: () => void) {
+    if (this.ports.autoAcquireLocalWriter) {
+      const lease = await this.ensureLocalWindowWriteGrant(sender, projectId, checkRequest)
+      return this.runGdtTool(lease, operation, raw, { checkRequest })
+    }
     const session = this.ports.sessionFor(sender.webContentsId)
     if (!session || session.projectId !== projectId || !await this.resolve(sender, session)) throw Error('AUTH_REQUIRED')
     checkRequest()
@@ -370,6 +483,10 @@ export class LocalM1Authority {
 
   async runWindowCompliantTool(sender: SenderInfo, projectId: string, operation: CompliantToolName, raw: unknown,
     checkRequest: () => void) {
+    if (this.ports.autoAcquireLocalWriter) {
+      const lease = await this.ensureLocalWindowWriteGrant(sender, projectId, checkRequest)
+      return this.runCompliantTool(lease, operation, raw, { checkRequest })
+    }
     const session = this.ports.sessionFor(sender.webContentsId)
     if (!session || session.projectId !== projectId || !await this.resolve(sender, session)) throw Error('AUTH_REQUIRED')
     checkRequest()

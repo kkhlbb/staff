@@ -1,14 +1,207 @@
 import { computeCheckSetFingerprint, type M3CommitApprovedDraftRequest, type M3CommitApprovedDraftResult, type M3UndoDraftChangeRequest, type M3UndoDraftChangeResult } from '../../../shared/project-agent/m3-lifecycle'
 import { createHash, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import type {
   M2ArtifactSlotState, M2CheckItem, M2ClarificationSubmitRequest, M2DrawingAnnotationItem,
   M2DrawingFailureNotice, M2LocateEvidenceRequest, M2ModelFeatureItem, M2PreviewEvent,
   M2PreviewSnapshot, M2RetryDrawingRequest, M2RetryDrawingResult,
 } from '../../../shared/project-agent/m2-preview'
+import type { ProjectFileSnapshot } from '../../../../src/project-file/types'
+import { decodeProjectFile } from '../../../../src/project-file/codec'
+import { runUndoDraft } from '../../../../mcp/tools/undo-draft'
+import { ToolInputError } from '../../../../mcp/lib/args'
 import { fingerprint, releaseMountingPlate, runMountingPlate, runMountingPlateDrawing, type Drawing, type GeometryReport } from './engine.mjs'
 import type { M2DraftInputs, M2Journal, openM2DraftStore } from './draftStore'
 import type { MountingPlate } from './model.mjs'
 import { importRequirements, interpret, type RequirementsSource } from './requirements'
+
+const Q_PER_MM = 10_000
+
+export function deriveProjectChecks(
+  snapshot: ProjectFileSnapshot,
+  revisionFingerprint: string,
+): { features: M2ModelFeatureItem[]; checks: M2CheckItem[] } {
+  const features: M2ModelFeatureItem[] = []
+  const checks: M2CheckItem[] = []
+  const { assembly3d, dimensionChain } = snapshot.project
+
+  if (assembly3d && assembly3d.parts.length > 0) {
+    const partNames = new Map(assembly3d.parts.map(part => [part.id, part.displayName]))
+    const featureIds = new Set(assembly3d.features.map(item => item.id))
+    const datumIds = new Set(assembly3d.datums.map(item => item.id))
+
+    for (const part of assembly3d.parts) {
+      features.push({
+        objectId: part.id,
+        featureRef: part.id,
+        partName: part.displayName,
+        role: part.kind,
+        kind: 'other',
+        breadcrumb: `${part.displayName} / 实体`,
+        linkedAnnotationIds: [],
+      })
+    }
+    for (const feat of assembly3d.features) {
+      const partName = partNames.get(feat.partId) ?? feat.partId
+      features.push({
+        objectId: feat.id,
+        featureRef: feat.signature,
+        partName,
+        role: feat.kind,
+        kind: feat.kind === 'cylindrical-hole-axis' ? 'hole' : feat.kind === 'face' ? 'face' : 'other',
+        breadcrumb: `${partName} / ${feat.signature}`,
+        linkedAnnotationIds: [],
+      })
+    }
+
+    checks.push({
+      checkId: 'asm-parts',
+      requirementId: 'asm-parts',
+      title: '3D 装配零件完整性',
+      required: true,
+      status: 'pass',
+      summary: `已载入 ${assembly3d.parts.length} 个零件，${assembly3d.features.length} 个持久特征`,
+      linkedFeatureIds: assembly3d.parts.map(part => part.id),
+      linkedAnnotationIds: [],
+      revisionFingerprint,
+    })
+
+    if (assembly3d.parts.length >= 2 || assembly3d.mates.length > 0) {
+      const invalidMates = assembly3d.mates.filter(mate => {
+        const refs = mate.kind === '3-2-1' ? mate.contactPairs.flat() : mate.featureIds
+        return refs.some(ref => !featureIds.has(ref))
+      })
+      if (invalidMates.length > 0) {
+        checks.push({
+          checkId: 'asm-mates',
+          requirementId: 'asm-mates',
+          title: '装配配合约束有效性',
+          required: true,
+          status: 'fail',
+          summary: `${invalidMates.length} 项配合约束引用了不存在的特征`,
+          linkedFeatureIds: [],
+          linkedAnnotationIds: [],
+          revisionFingerprint,
+        })
+      } else if (assembly3d.mates.length > 0) {
+        checks.push({
+          checkId: 'asm-mates',
+          requirementId: 'asm-mates',
+          title: '装配配合约束',
+          required: true,
+          status: 'pass',
+          summary: `已定义 ${assembly3d.mates.length} 项有效配合约束`,
+          linkedFeatureIds: [],
+          linkedAnnotationIds: [],
+          revisionFingerprint,
+        })
+      } else {
+        checks.push({
+          checkId: 'asm-mates',
+          requirementId: 'asm-mates',
+          title: '装配配合约束',
+          required: false,
+          status: 'needsClarification',
+          summary: `多零件装配体（${assembly3d.parts.length} 件）尚未定义配合约束`,
+          linkedFeatureIds: assembly3d.parts.map(part => part.id),
+          linkedAnnotationIds: [],
+          revisionFingerprint,
+        })
+      }
+    }
+
+    if (assembly3d.gdt.length > 0) {
+      const invalidGdt = assembly3d.gdt.filter(
+        control =>
+          !featureIds.has(control.featureId) ||
+          control.datumIds.some(id => !datumIds.has(id)) ||
+          control.toleranceQ < 0,
+      )
+      checks.push({
+        checkId: 'asm-gdt',
+        requirementId: 'asm-gdt',
+        title: 'GD&T 形位公差框格',
+        required: true,
+        status: invalidGdt.length === 0 ? 'pass' : 'fail',
+        summary:
+          invalidGdt.length === 0
+            ? `${assembly3d.gdt.length} 项 GD&T 框格与基准引用有效`
+            : `${invalidGdt.length} 项 GD&T 框格存在无效特征或基准引用`,
+        linkedFeatureIds: assembly3d.gdt.map(control => control.featureId).filter(id => featureIds.has(id)),
+        linkedAnnotationIds: [],
+        revisionFingerprint,
+      })
+    }
+
+    if (assembly3d.measurements.length > 0) {
+      const invalidMeasurements = assembly3d.measurements.filter(item =>
+        item.featureIds.some(id => !featureIds.has(id)),
+      )
+      checks.push({
+        checkId: 'asm-measurements',
+        requirementId: 'asm-measurements',
+        title: '3D 关键测量目标',
+        required: true,
+        status: invalidMeasurements.length === 0 ? 'pass' : 'fail',
+        summary:
+          invalidMeasurements.length === 0
+            ? `${assembly3d.measurements.length} 项 3D 测量目标已绑定特征`
+            : `${invalidMeasurements.length} 项 3D 测量目标存在缺失特征引用`,
+        linkedFeatureIds: assembly3d.measurements.flatMap(item => item.featureIds).filter(id => featureIds.has(id)),
+        linkedAnnotationIds: [],
+        revisionFingerprint,
+      })
+    }
+  }
+
+  if (dimensionChain && dimensionChain.terms.length > 0) {
+    let minQ = 0
+    let maxQ = 0
+    for (const term of dimensionChain.terms) {
+      if (term.sign === 1) {
+        minQ += term.nominalQ + term.lowerDeviationQ
+        maxQ += term.nominalQ + term.upperDeviationQ
+      } else {
+        minQ -= term.nominalQ + term.upperDeviationQ
+        maxQ -= term.nominalQ + term.lowerDeviationQ
+      }
+    }
+    const minMm = (minQ / Q_PER_MM).toFixed(3)
+    const maxMm = (maxQ / Q_PER_MM).toFixed(3)
+    const target = dimensionChain.target
+    if (target) {
+      const within = minQ >= target.minQ && maxQ <= target.maxQ
+      const targetMinMm = (target.minQ / Q_PER_MM).toFixed(3)
+      const targetMaxMm = (target.maxQ / Q_PER_MM).toFixed(3)
+      checks.push({
+        checkId: 'chain-target',
+        requirementId: 'chain-target',
+        title: '1D 尺寸链封闭环目标校核',
+        required: true,
+        status: within ? 'pass' : 'fail',
+        summary: `[${minMm}, ${maxMm}] mm（目标 [${targetMinMm}, ${targetMaxMm}] mm）`,
+        detail: within ? '最坏情况封闭环满足目标范围' : '最坏情况封闭环超出目标公差范围',
+        linkedFeatureIds: [],
+        linkedAnnotationIds: [],
+        revisionFingerprint,
+      })
+    } else {
+      checks.push({
+        checkId: 'chain-terms',
+        requirementId: 'chain-terms',
+        title: '1D 尺寸链组成环汇总',
+        required: true,
+        status: 'pass',
+        summary: `${dimensionChain.terms.length} 个组成环，封闭环范围 [${minMm}, ${maxMm}] mm`,
+        linkedFeatureIds: [],
+        linkedAnnotationIds: [],
+        revisionFingerprint,
+      })
+    }
+  }
+
+  return { features, checks }
+}
 
 type Clause = Awaited<ReturnType<typeof importRequirements>>[number]
 const empty: M2ArtifactSlotState = { status: 'empty', revision: null, revisionOrder: null, isDraft: true, fingerprint: null }
@@ -46,6 +239,9 @@ export class M2Pipeline {
   private committedDraftRevision: string | null = null
   fileBaseRevision: string | null = null
   genericDraftRevision: string | null = null
+  projectSnapshot: ProjectFileSnapshot | null = null
+  projectPath: string | null = null
+  onProjectFileRestored?: (snapshot: ProjectFileSnapshot, nextSha256: string) => Promise<void> | void
   private originalClauses: Clause[] = []
   private readonly revisions = new Map<string, Revision>()
   private readonly requests = new Map<string, { digest: string; value: unknown }>()
@@ -391,9 +587,45 @@ export class M2Pipeline {
     return result
   }
 
+  get hasSourceKey() {
+    return Boolean(this.sourceKey)
+  }
+
   async undo(request: M3UndoDraftChangeRequest) {
     this.seal()
-    if (!this.sourceKey) throw Error('NOTHING_TO_UNDO')
+    if (!this.sourceKey) {
+      if (!this.projectPath) throw Error('NOTHING_TO_UNDO')
+      let restoredResult: Record<string, unknown>
+      try {
+        restoredResult = await runUndoDraft({ path: this.projectPath })
+      } catch (error) {
+        if (error instanceof ToolInputError && error.code === 'NOT_FOUND') {
+          throw new Error('NOTHING_TO_UNDO', { cause: error })
+        }
+        throw error
+      }
+      const nextBytes = new Uint8Array(await readFile(this.projectPath))
+      const decoded = await decodeProjectFile(nextBytes)
+      if (decoded.ok) {
+        this.projectSnapshot = decoded.value.snapshot
+        const nextSha256 =
+          typeof restoredResult.nextSha256 === 'string'
+            ? restoredResult.nextSha256
+            : createHash('sha256').update(nextBytes).digest('hex')
+        await this.onProjectFileRestored?.(decoded.value.snapshot, nextSha256)
+      }
+      const checkpointId =
+        typeof restoredResult.checkpointId === 'string'
+          ? restoredResult.checkpointId
+          : null
+      return {
+        projectId: this.projectId,
+        previousDraftRevision: request.draftRevision,
+        restoredDraftRevision: checkpointId,
+        summary: '已撤销最近一次草稿检查点变更',
+        previewSnapshot: this.snapshot(),
+      }
+    }
     const digest = fingerprint(request)
     const result = this.transact<M3UndoDraftChangeResult & { inputs?: M2DraftInputs }>(journal => {
       const receipt = journal.receipts.find(item => item.requestId === request.requestId)
@@ -653,6 +885,30 @@ export class M2Pipeline {
   snapshot(revision?: string | null): M2PreviewSnapshot {
     const state = revision ? this.revisions.get(revision) : this.current
     if (revision && !state) throw Error('NOT_FOUND')
+    if (!state && !revision && this.projectSnapshot) {
+      const derivedFp = fingerprint({
+        projectId: this.projectId,
+        revision: this.genericDraftRevision ?? this.fileBaseRevision ?? 'current',
+        assembly3d: this.projectSnapshot.project.assembly3d ?? null,
+        dimensionChain: this.projectSnapshot.project.dimensionChain,
+      })
+      const derived = deriveProjectChecks(this.projectSnapshot, derivedFp)
+      return {
+        projectId: this.projectId,
+        currentRevision: null,
+        currentRevisionOrder: null,
+        model: empty,
+        drawing: empty,
+        modelMesh: null,
+        drawingVector: null,
+        drawingFailure: null,
+        checksInProgress: false,
+        features: derived.features,
+        annotations: [],
+        requirements: [],
+        checks: derived.checks,
+      }
+    }
     const drawing = state?.drawing ? state : state?.previousDrawing
     return { projectId: this.projectId, currentRevision: state?.model.revision ?? null,
       currentRevisionOrder: state?.order ?? null, model: state ? this.slot(state, state.report ? 'ready' : state.checking ? 'building' : 'failed') : empty,

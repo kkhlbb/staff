@@ -18,6 +18,7 @@ import type {
 import {
   applyAssemblySolverResult,
   callRunAssemblySolver,
+  callStageAssemblyPatch,
   hasAssemblyRuntimeMethod,
 } from '../assemblyRuntimeAdapter'
 import {
@@ -284,7 +285,6 @@ export function usePhysicsM4f1({
             samples: 10000,
             seed: 20261126,
             ...(mergedPhysics ? { physics: mergedPhysics } : {}),
-            ...(whatIfPatch ? { incremental: { physicsWhatIf: whatIfPatch } } : {}),
           })
             .then((res) => {
               if (callSeq !== seqRef.current) return
@@ -299,7 +299,7 @@ export function usePhysicsM4f1({
                 }
                 return
               }
-              if (!res || res.code === 'BACKEND_UNAVAILABLE') {
+              if (!res || res.code === 'BACKEND_UNAVAILABLE' || res.code === 'SOLVER_FAILED') {
                 runLegacyCompliant()
                 return
               }
@@ -308,6 +308,10 @@ export function usePhysicsM4f1({
             })
             .catch(() => {
               if (callSeq !== seqRef.current) return
+              if (typeof transport.analyzeCompliantStackup === 'function') {
+                runLegacyCompliant()
+                return
+              }
               setCompliantComputing(false)
               setTransportSummary(null)
             })
@@ -328,8 +332,27 @@ export function usePhysicsM4f1({
       onFeedback?: (msg: string) => void,
     ) => {
       const notify = onFeedback ?? onSetContextFeedback
+      let persistedViaAssemblyPatch = false
+      if (hasAssemblyRuntimeMethod(transport, 'stageAssemblyPatch')) {
+        const patchRes = await callStageAssemblyPatch(transport, {
+          projectId,
+          projectPath,
+          physics: patch,
+        })
+        if (patchRes?.ok) {
+          persistedViaAssemblyPatch = true
+          if (patchRes.draftRevision) {
+            latestDraftRevRef.current = patchRes.draftRevision
+            onDraftRevisionUpdated?.(patchRes.draftRevision)
+          }
+        }
+      }
       if (typeof transport.stagePhysics !== 'function') {
-        notify(`${feedbackPrefix}（仅本地预览，后端未连接）。`)
+        notify(
+          persistedViaAssemblyPatch
+            ? `${feedbackPrefix}（已写入项目草稿）。`
+            : `${feedbackPrefix}（仅本地预览，后端未连接）。`,
+        )
         scheduleCompliantAnalysis(patch)
         return
       }
@@ -350,6 +373,8 @@ export function usePhysicsM4f1({
           onDraftRevisionUpdated?.(res.value.draftRevision)
           setPhysicsSpec(res.value.physics)
           notify(`${feedbackPrefix}（已写入草稿 ${res.value.draftRevision}）。`)
+        } else if (persistedViaAssemblyPatch) {
+          notify(`${feedbackPrefix}（已写入项目草稿）。`)
         } else if (res.error.code === 'AUTH_REQUIRED') {
           notify('柔性配置仅作本地预览：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
@@ -363,14 +388,19 @@ export function usePhysicsM4f1({
           notify(`柔性配置保存失败：${res.error.message}`)
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        notify(`柔性配置暂存异常（仅保留本地预览）：${msg}`)
+        if (persistedViaAssemblyPatch) {
+          notify(`${feedbackPrefix}（已写入项目草稿）。`)
+        } else {
+          const msg = err instanceof Error ? err.message : String(err)
+          notify(`柔性配置暂存异常（仅保留本地预览）：${msg}`)
+        }
       }
       scheduleCompliantAnalysis(patch)
     },
     [
       transport,
       projectId,
+      projectPath,
       baseRevision,
       writerEpoch,
       onSetContextFeedback,
@@ -429,11 +459,33 @@ export function usePhysicsM4f1({
         '/micMatrixRef',
         seqRef.current + 1,
       )
+      let persistedViaAssemblyPatch = false
+      let persistedMicRef: string | undefined
+      if (hasAssemblyRuntimeMethod(transport, 'stageAssemblyPatch')) {
+        const patchRes = await callStageAssemblyPatch(transport, {
+          projectId,
+          projectPath,
+          physics: { enabled: true },
+          micAttachments: [{ fileName: params.fileName, payload: params.payload }],
+        })
+        if (patchRes?.ok) {
+          persistedViaAssemblyPatch = true
+          persistedMicRef = patchRes.assembly?.physics?.micMatrixRef
+          if (patchRes.draftRevision) {
+            latestDraftRevRef.current = patchRes.draftRevision
+            onDraftRevisionUpdated?.(patchRes.draftRevision)
+          }
+        }
+      }
       if (typeof transport.importMicMatrix !== 'function') {
-        const localRef = `mic-local-${params.payload.partId}`
+        const localRef = persistedMicRef ?? `mic-local-${params.payload.partId}`
         setPhysicsSpec((prev) => ({ ...prev, enabled: true, micMatrixRef: localRef }))
         setIncludeCompliant(true)
-        onSetContextFeedback(`已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（未写入后端）。`)
+        onSetContextFeedback(
+          persistedViaAssemblyPatch
+            ? `已导入并保存 MIC 影响系数矩阵：${params.fileName}。`
+            : `已在本地预览载入 MIC 影响系数矩阵：${params.fileName}（未写入后端）。`,
+        )
         scheduleCompliantAnalysis()
         return
       }
@@ -464,6 +516,15 @@ export function usePhysicsM4f1({
             `已导入 MIC 影响系数矩阵「${params.fileName}」（草稿 ${res.value.draftRevision}）。`,
           )
           scheduleCompliantAnalysis()
+        } else if (persistedViaAssemblyPatch) {
+          setPhysicsSpec((prev) => ({
+            ...prev,
+            enabled: true,
+            micMatrixRef: persistedMicRef ?? `mic-local-${params.payload.partId}`,
+          }))
+          setIncludeCompliant(true)
+          onSetContextFeedback(`已导入并保存 MIC 影响系数矩阵「${params.fileName}」。`)
+          scheduleCompliantAnalysis()
         } else if (res.error.code === 'AUTH_REQUIRED') {
           onSetContextFeedback('MIC 矩阵未保存：请先保存项目后再修改。')
         } else if (res.error.code === 'WRITER_REVOKED' || res.error.code === 'WRITER_HELD') {
@@ -486,13 +547,25 @@ export function usePhysicsM4f1({
           onSetContextFeedback(`MIC 矩阵导入失败：${res.error.message}`)
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        onSetContextFeedback(`MIC 矩阵导入异常：${msg}`)
+        if (persistedViaAssemblyPatch) {
+          setPhysicsSpec((prev) => ({
+            ...prev,
+            enabled: true,
+            micMatrixRef: persistedMicRef ?? `mic-local-${params.payload.partId}`,
+          }))
+          setIncludeCompliant(true)
+          onSetContextFeedback(`已导入并保存 MIC 影响系数矩阵「${params.fileName}」。`)
+          scheduleCompliantAnalysis()
+        } else {
+          const msg = err instanceof Error ? err.message : String(err)
+          onSetContextFeedback(`MIC 矩阵导入异常：${msg}`)
+        }
       }
     },
     [
       transport,
       projectId,
+      projectPath,
       baseRevision,
       writerEpoch,
       onSetContextFeedback,

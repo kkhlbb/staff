@@ -72,6 +72,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        initialPartMeshes={fixture.partMeshes}
       />,
     )
 
@@ -113,6 +114,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
 
   it('2. 装配树浮层默认收起为「装配树 (N 零件)」，展开后支持单零件显隐、选中高亮定位及爆炸/X-Ray 联动', async () => {
     const user = userEvent.setup()
+    const fixture = createDefaultM1bAssemblyFixture()
 
     render(
       <ProjectAgentM1Workbench
@@ -121,6 +123,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        initialPartMeshes={fixture.partMeshes}
       />,
     )
 
@@ -154,6 +157,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
 
   it('3. 精确拾取（面/圆柱孔轴/边）、Shift+点击与「+ 加选第二特征」双选、零选中 100% 隐藏与无裸 ID 泄露', async () => {
     const user = userEvent.setup()
+    const fixture = createDefaultM1bAssemblyFixture()
 
     // 纯函数动作矩阵验证
     expect(resolveContextPillActions([])).toHaveLength(0)
@@ -165,6 +169,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
         initialShowOnboarding={false}
         initialViewMode="model"
         initialDraftRevision="draft-1"
+        initialPartMeshes={fixture.partMeshes}
       />,
     )
 
@@ -223,6 +228,7 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
 
   it('4. AI 建议配合草案卡片：EvidenceRef 来源展示、逐条勾选/取消与「一键应用已选配合 (K)」反馈', async () => {
     const user = userEvent.setup()
+    const fixture = createDefaultM1bAssemblyFixture()
 
     render(
       <ProjectAgentM1Workbench
@@ -231,6 +237,8 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
         initialShowOnboarding={false}
         initialSidebarSection="conversation"
         initialDraftRevision="draft-1"
+        initialPartMeshes={fixture.partMeshes}
+        initialAiMateDrafts={fixture.aiMateDrafts}
       />,
     )
 
@@ -281,6 +289,8 @@ describe('M1B-FE-01: 3D 多零件装配视口、装配树、精确拾取与智�
         initialViewMode="model"
         initialSidebarSection="simulation"
         initialDraftRevision="draft-1"
+        initialPartMeshes={fixture.partMeshes}
+        initialSimulationSpec={fixture.simulationSpec}
       />,
     )
 

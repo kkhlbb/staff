@@ -226,6 +226,26 @@ export type ExportAssemblyCadResult =
     }
   | AssemblyRuntimeFailure
 
+export type StageAssemblyPatchRequest = {
+  projectId?: string
+  projectPath?: string | null
+  mates?: readonly unknown[]
+  measurements?: readonly unknown[]
+  datums?: readonly unknown[]
+  gdt?: readonly unknown[]
+  physics?: unknown
+  micAttachments?: readonly unknown[]
+}
+
+export type StageAssemblyPatchResult =
+  | {
+      ok: true
+      assembly: unknown
+      draftRevision: string
+      saved: boolean
+    }
+  | AssemblyRuntimeFailure
+
 export interface M1WorkbenchApi {
   detectM1LocalAgents(): Promise<M1ModelResult<{ agents: M1LocalAgentDetection[] }>>
   registerM1LocalAgent(request: M1RegisterLocalAgentRequest): Promise<M1ModelResult<M1LocalAgentRegistration>>
