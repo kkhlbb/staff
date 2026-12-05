@@ -1,4 +1,5 @@
 import '../../mcp/register-ts.mjs'
+import { defaultTargetForState, isMountingPlateTemplate } from './templatePlugins.mjs'
 import { randomUUID } from 'node:crypto'
 import { createGeometryManager, fingerprint } from '../../src/core/geometry/geometryManager.mjs'
 import { createSolverScheduler } from '../../src/core/solver/solverScheduler.mjs'
@@ -90,7 +91,7 @@ export function createEngine(timeoutMs) {
   async function checks(state, signal) {
     const { projectId, draftRevision } = state
     let items
-    if (state.template === 'builtin-mounting-plate') {
+    if (isMountingPlateTemplate(state.template)) {
       const report = await plate(state, signal)
       items = report.checks.map(row => {
         const requirement = state.plateRequirements?.find(item => item.requirementId === row.id)
@@ -110,7 +111,7 @@ export function createEngine(timeoutMs) {
     } else if (state.spacer) {
       const { chain } = await spacer(state)
       const { extreme } = await simulate(chain, null, signal)
-      const target = state.requirement ?? (state.template === 'builtin-shaft-spacer' ? { minQ: 1000, maxQ: 3000 } : chain.target)
+      const target = defaultTargetForState(state, chain)
       const verdict = target && closedIntervalVerdict({
         minQ: extreme.minQ, maxQ: extreme.maxQ, lowerQ: target.minQ, upperQ: target.maxQ,
       })
@@ -160,7 +161,7 @@ export function createEngine(timeoutMs) {
   return {
     simulate, checks, plate, gdtAnalyzer, compliantAnalyzer,
     async mesh(state, signal) {
-      if (state.template === 'builtin-mounting-plate') {
+      if (isMountingPlateTemplate(state.template)) {
         const { mesh } = await plate(state, signal)
         if (mesh) return mesh
       } else if (state.spacer) {
@@ -169,7 +170,7 @@ export function createEngine(timeoutMs) {
       throw new HttpError(422, 'GEOMETRY_UNAVAILABLE')
     },
     async drawing(state, format, signal) {
-      if (state.template === 'builtin-mounting-plate') {
+      if (isMountingPlateTemplate(state.template)) {
         const { drawing } = await plate(state, signal)
         if (!drawing) throw new HttpError(422, 'DRAWING_UNAVAILABLE')
         return plateDrawing(drawing, format)

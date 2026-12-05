@@ -1,4 +1,14 @@
 import { assemblyDrawing } from '../../src/report/assemblyDrawing.mjs'
+import {
+  TEMPLATE_IDS,
+  detectImportedSnapshotTemplate,
+  drawingFormatsForState,
+  getTemplatePlugin,
+  isMountingPlateTemplate,
+  isSpacerChainTemplate,
+  supportsDrawingArtifacts,
+  supportsSpacerDraftForState,
+} from './templatePlugins.mjs'
 import { buildReport, journalReportEvidence } from '../../src/report/buildReport.ts'
 import { exportReport } from '../../src/report/exportReport.ts'
 import { chainConclusion, REPORT_SAMPLES } from '../../src/report/chainConclusion.ts'
@@ -78,7 +88,7 @@ function context(state) {
     spacerDraft: state.spacer && state.draftRevision ? {
       ...state.spacer, draftRevision: state.draftRevision, sources: state.sources, question: null,
     } : null,
-    ...(state.template === 'builtin-mounting-plate' && state.draftRevision
+    ...(isMountingPlateTemplate(state.template) && state.draftRevision
       ? { mountingPlateDraftRevision: state.draftRevision } : {}),
   }
 }
@@ -147,7 +157,7 @@ export function createProjects(storage, engine, config) {
       })
       if (clauses.length) {
         const { model, requirements } = interpret(clauses)
-        state.template = 'builtin-mounting-plate'
+        state.template = TEMPLATE_IDS.MOUNTING_PLATE
         state.plateModel = model
         state.plateRequirements = requirements
         state.spacer = null
@@ -181,18 +191,16 @@ export function createProjects(storage, engine, config) {
         return bytes ? [[ref.revisionId, { ref, bytes: Buffer.from(bytes).toString('base64') }]] : []
       }))
       snapshot = upgradeSnapshotToCurrent(decoded.snapshot, { newRevisionId: () => id('rev') }).snapshot
-      if (snapshot.project.parameters.length && snapshot.project.dimensionChain.terms.some(term => term.id === 't-s')) {
-        template = 'builtin-shaft-spacer'
-      }
+      template = detectImportedSnapshotTemplate(snapshot, template)
     } else {
       snapshot = createNewProjectSnapshot({
         name: input.name ?? input.fileName,
-        template: template === 'builtin-shaft-spacer' || template === 'chain-demo' ? 'chain-demo' : 'empty',
+        template: getTemplatePlugin(template).baseArchiveTemplate,
         appVersion: 'cunlian-cloud', electronVersion: 'n/a',
       })
     }
     const projectId = input.kind === 'cunlian' ? id('project') : snapshot.project.id
-    const spacer = template === 'builtin-shaft-spacer' || template === 'chain-demo'
+    const spacer = isSpacerChainTemplate(template)
       ? Object.fromEntries(keys.map(key => [key, snapshot.project.parameters.find(row => row.key === key.slice(0, -1))?.valueQ ?? defaultSpacer[key]]))
       : null
     const requirement = snapshot.project.requirementRevisions.find(row => row.revisionId === snapshot.project.activeRequirementRevisionId)
@@ -239,7 +247,7 @@ export function createProjects(storage, engine, config) {
       summary: review.checks.map(item => item.checkId + '=' + item.status).join(', '),
     }
     const { snapshot } = unwrap(await decodeProjectFile(Buffer.from(state.archive, 'base64')))
-    const computed = state.spacer && state.template !== 'builtin-mounting-plate'
+    const computed = state.spacer && !isMountingPlateTemplate(state.template)
       && computeProjectSpacer(snapshot, state, result.committedRevision)
     const stagedMics = state.gdtDraft?.micAttachments ? Object.values(state.gdtDraft.micAttachments) : []
     const nextBlobs = [...snapshot.blobs]
@@ -280,7 +288,7 @@ export function createProjects(storage, engine, config) {
         createdAt: result.committedAtLabel, reason: '云端人工确认',
       }],
     })
-    const formats = state.spacer || state.template === 'builtin-mounting-plate' ? ['svg', 'dxf-r12', 'dxf-2000'] : []
+    const formats = drawingFormatsForState(state)
     const renderings = await Promise.all(formats.map(async format => {
       const item = await engine.drawing(state, format, signal)
       return [format, { fingerprint: item.fingerprint, bytes: Buffer.from(item.bytes).toString('base64') }]
@@ -578,7 +586,7 @@ export function createProjects(storage, engine, config) {
         if (change.baseRevision !== state.baseRevision || change.expectedDraftRevision !== state.draftRevision) {
           throw new HttpError(409, 'STALE_DRAFT')
         }
-        if (state.template === 'builtin-mounting-plate' || (state.imported && !state.spacer)) {
+        if (!supportsSpacerDraftForState(state)) {
           return { kind: 'clarification', code: 'UNSUPPORTED_SCOPE',
             question: { questionId: id('question'), reason: 'ambiguousReference', prompt: '此项目不支持隔套草稿。', anchors: [] } }
         }
@@ -623,7 +631,7 @@ export function createProjects(storage, engine, config) {
     move: (projectId, body, principal, signal) => mutate(projectId, principal, signal, state => {
       requireWriter(state, principal)
       return replay(state, principal, body, () => {
-        if (state.template !== 'builtin-mounting-plate') throw new HttpError(422, 'UNSUPPORTED_SCOPE')
+        if (!getTemplatePlugin(state.template).supportsMoveRightHole) throw new HttpError(422, 'UNSUPPORTED_SCOPE')
         if (state.baseRevision !== body.baseRevision) throw new HttpError(409, 'STALE_BASE')
         draftMatches(state, body.expectedDraftRevision)
         const model = state.plateModel ?? createMountingPlate()
@@ -670,7 +678,7 @@ export function createProjects(storage, engine, config) {
       if (assembly?.parts.length) {
         hlrSvg = await assemblyDrawing(snapshot, assembly, state.draftRevision ?? state.baseRevision,
           { signal, timeoutMs: config.timeoutMs })
-      } else if (state.template === 'builtin-mounting-plate' || state.spacer) {
+      } else if (supportsDrawingArtifacts(state)) {
         hlrSvg = Buffer.from((await engine.drawing(state, 'svg', signal)).bytes).toString('utf8')
       }
       const conclusions = chainConclusion(chain, request.seed ?? 42)
