@@ -8,7 +8,7 @@ import {
   resolveMaterial,
 } from '../solver/materials'
 // @ts-expect-error -- untyped ESM kernel module
-import { optimizeToleranceAllocation } from '../solver/toleranceOptimizer.mjs'
+import { analyzeThermalMultiCondition, classifyIso286Process, compareDesignScenarios, optimizeToleranceAllocation } from '../solver/toleranceOptimizer.mjs'
 import { buildSpacerDrawing } from '../../drawing/spacerDrawing'
 import { exportDxf } from '../../drawing/dxfExport'
 import { renderDrawingSvg } from '../../drawing/renderDrawingSvg'
@@ -260,5 +260,91 @@ describe('Phase 3 Engineering Kernel & Production Wire-up', () => {
     expect(res.optimized.cpk).toBeGreaterThanOrEqual(1.329)
     expect(res.allocations[0].action).toBe('tighten')
     expect(res.allocations[1].action).toBe('relax')
+    expect(res.allocations[0].currentItGrade).toMatch(/^IT\d+/)
+    expect(res.allocations[0].recommendedItGrade).toMatch(/^IT\d+/)
+    expect(typeof res.allocations[0].recommendedProcess).toBe('string')
+    expect(typeof res.optimized.iso286CostDeltaPct).toBe('number')
+  })
+
+  it('classifies ISO 286 IT5-IT12 tolerance grades and manufacturing process cost indices', () => {
+    const precision = classifyIso286Process(0.005, 50)
+    expect(precision.itGrade).toBe('IT5')
+    expect(precision.relativeCostIndex).toBeGreaterThanOrEqual(4)
+
+    const cncFinish = classifyIso286Process(0.02, 50)
+    expect(['IT7', 'IT8']).toContain(cncFinish.itGrade)
+
+    const rough = classifyIso286Process(0.25, 50)
+    expect(['IT11', 'IT12']).toContain(rough.itGrade)
+    expect(rough.relativeCostIndex).toBeLessThan(precision.relativeCostIndex)
+  })
+
+  it('computes multi-temperature thermal-tolerance coupled stackup across -40/20/85C', () => {
+    const thermal = analyzeThermalMultiCondition({
+      referenceTempC: 20,
+      temperaturesC: [-40, 20, 85],
+      lslMm: -0.25,
+      uslMm: 0.25,
+      nominalClearanceMm: 0.05,
+      parts: [
+        { id: 'housing', name: '铝合金壳体', materialId: 'al-6061', lengthMm: 100, sign: 1, toleranceMm: 0.06 },
+        { id: 'shaft', name: '45钢主轴', materialId: 'steel-45', lengthMm: 100, sign: -1, toleranceMm: 0.04 },
+      ],
+    })
+    expect(thermal.ok).toBe(true)
+    expect(thermal.conditions).toHaveLength(3)
+    const cold = thermal.conditions.find((c: { temperatureC: number }) => c.temperatureC === -40)
+    const ambient = thermal.conditions.find((c: { temperatureC: number }) => c.temperatureC === 20)
+    const hot = thermal.conditions.find((c: { temperatureC: number }) => c.temperatureC === 85)
+    expect(ambient.thermalShiftMm).toBeCloseTo(0, 6)
+    // Al-6061 expands faster than Steel-45: at +85C (+65K), gap widens; at -40C (-60K), gap shrinks
+    expect(hot.thermalShiftMm).toBeGreaterThan(0.05)
+    expect(cold.thermalShiftMm).toBeLessThan(-0.05)
+    expect(thermal.worstCaseCondition).toBeDefined()
+    expect(thermal.worstCaseCondition.cpk).toBeLessThan(ambient.cpk)
+  })
+
+  it('compares multiple design scenarios and identifies Cost-vs-Cpk Pareto frontier', () => {
+    const cmp = compareDesignScenarios({
+      lslMm: -0.2,
+      uslMm: 0.2,
+      scenarios: [
+        {
+          id: 'low-cost',
+          name: '经济CNC方案',
+          items: [
+            { id: 'a', name: '孔距', toleranceMm: 0.14, nominalMm: 50 },
+            { id: 'b', name: '端面', toleranceMm: 0.12, nominalMm: 50 },
+          ],
+        },
+        {
+          id: 'dominated',
+          name: '高成本低良率劣解',
+          items: [
+            { id: 'a', name: '孔距', toleranceMm: 0.16, nominalMm: 50 },
+            { id: 'b', name: '端面', toleranceMm: 0.006, nominalMm: 50 },
+          ],
+        },
+        {
+          id: 'precision',
+          name: '精磨高良率方案',
+          items: [
+            { id: 'a', name: '孔距', toleranceMm: 0.03, nominalMm: 50 },
+            { id: 'b', name: '端面', toleranceMm: 0.03, nominalMm: 50 },
+          ],
+        },
+      ],
+    })
+    expect(cmp.ok).toBe(true)
+    expect(cmp.scenarios).toHaveLength(3)
+    const byId = Object.fromEntries(cmp.scenarios.map((s: { id: string }) => [s.id, s]))
+    expect(byId['low-cost'].paretoOptimal).toBe(true)
+    expect(byId['precision'].paretoOptimal).toBe(true)
+    expect(byId['precision'].cpk).toBeGreaterThan(byId['low-cost'].cpk)
+    expect(byId['precision'].totalCostIndex).toBeGreaterThan(byId['low-cost'].totalCostIndex)
+    expect(byId['dominated'].paretoOptimal).toBe(false)
+    expect(cmp.paretoOptimalIds).toContain('low-cost')
+    expect(cmp.paretoOptimalIds).toContain('precision')
+    expect(cmp.paretoOptimalIds).not.toContain('dominated')
   })
 })

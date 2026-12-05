@@ -27,6 +27,8 @@
     "check:package:step": "node scripts/assert-packaged-step.mjs",
     "bench:v1": "node benchmarks/cunlian-bench-v1/run.mjs --offline",
     "bench:v1:external": "node benchmarks/cunlian-bench-v1/run.mjs --external",
+    "bench:asme": "node benchmarks/asme-suite/run.mjs --offline",
+    "bench:asme:external": "node benchmarks/asme-suite/run.mjs --external",
     "check:release:step": "node scripts/check-step-release.mjs",
     "test:step-license": "node --test scripts/step-license.test.mjs",
     "test:real-docs": "vitest run --config vitest.realdocs.config.ts",

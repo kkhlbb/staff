@@ -1,6 +1,6 @@
 # 寸链（Cunlian）· 机械制图与三维装配公差 Agent 工作台
 
-> **最新版本**：[`v1.2.1`](https://github.com/kkhlbb/staff/releases/tag/v1.2.1)（[Latest Release](https://github.com/kkhlbb/staff/releases/latest)）｜**实测基准**：[`Cunlian-Bench v1`：25 PASS / 4 FAIL / 4 SKIP](docs/BENCHMARK.md#cunlian-bench-v1-全链路实测成绩单)
+> **最新版本**：[`v1.2.1`](https://github.com/kkhlbb/staff/releases/tag/v1.2.1)（[Latest Release](https://github.com/kkhlbb/staff/releases/latest)）｜**实测基准**：[`Cunlian-Bench v1`：25 PASS / 4 FAIL / 4 SKIP](docs/BENCHMARK.md#cunlian-bench-v1-全链路实测成绩单)｜**美标 ASME 基准**：[`ASME-Suite`：4/4 PASS](benchmarks/asme-suite/reports/latest.md)
 > **技术架构**：Electron + React + TypeScript + Open CASCADE 7.8.1 Unified XCAF WASM
 > **开源许可**：MIT（Open CASCADE LGPL-2.1-only + OCCT Exception 与第三方组件许可见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)）
 
@@ -48,6 +48,27 @@ npm run bench:v1:external -- --out /tmp/cunlian-bench-v1-external.json
 
 # 或冷缓存离线模式
 npm run bench:v1 -- --out /tmp/cunlian-bench-v1-offline.json
+```
+
+### 美标 ASME 外部权威 Benchmark 对标（`ASME Y14.5-2018 / Y14.3 / Y14.2`）
+
+寸链制图与公差分析引擎全面对齐美标 ASME 体系（默认 `third-angle` 第三角投影，支持 DXF 2000 独立 `HIDDEN` 虚线层、ASME Y14.2 `2:1` 线宽 `0.50/0.25 mm`、第三角投影符号、ASME Y14.5 GD&T 特征控制框与 ANSI31 45° 剖面线），并通过 [`benchmarks/asme-suite/`](benchmarks/asme-suite/) 自动化对接四套国际权威基准（完整报告见 [`benchmarks/asme-suite/reports/latest.md`](benchmarks/asme-suite/reports/latest.md) 与 [`latest.json`](benchmarks/asme-suite/reports/latest.json)）：
+
+- **离线快速回归总成绩**：**`4/4 PASS`**（总耗时 **`334.19 ms`**，覆盖 OCCT STEP 解析、ASME DXF/SVG 读回、多温区热耦合、帕累托多方案决策与零幻觉蓝图抽取）。
+
+| 评测维度 | 对标权威 Benchmark | 实测状态 | 耗时 | 关键实测指标（对照 `benchmarks/asme-suite/reports/latest.json`） |
+|---|---|:---:|---:|---|
+| **1. GD&T 与工程图合规** | **NIST MBE PMI**（ASME Y14.5 / Y14.3） | **PASS** | `172.62 ms` | STEP 校准解析 **`100%`**；ASME Y14.3/Y14.5/Y14.2 DXF 2000 五项合规 **`100%`**（第三角符号、独立 `HIDDEN` 虚线层、`2:1` 线宽 `370=50/25`、`GDT` 框格、`SECTION` 剖面线）；ISO 286 公差重分配 **`Cpk = 1.33`** |
+| **2. 2D 工程图 ↔ 3D 模型** | **CADGenBench**（第三角多视图 ↔ STEP） | **PASS** | `32.55 ms` | 3 组参数化 3D 变体几何有效性 **`100%`**，改图回环尺寸保真度 **`100%`**，综合 **`CAD Score = 100`** |
+| **3. 多零件 3D 装配与多物理场** | **Fusion 360 Gallery Assembly** | **PASS** | `29.88 ms` | 3 零件装配 STEP 解析 **`100%`**，装配体包围盒干涉配对全检（`3` 对），`-40 / +20 / +85℃` 多温区热耦合最劣工况 **`Cpk = 1.7002`**，成本-良率帕累托前沿 **`2`** 个非支配解 |
+| **4. 机械蓝图读图与防幻觉** | **MechVQA** | **PASS** | `16.57 ms` | 生产提取器字段召回率 **`100%`**（3/3 候选组），空白/缺参图纸幻觉候选 **`0`**（**零幻觉率 `100%`**） |
+
+```bash
+# 一键运行 4 维度 ASME 离线基准并刷新 latest.json / latest.md
+npm run bench:asme
+
+# 拉取外部官方 NIST STEP 样本（含 SHA-256 校验）并运行全量 ASME 基准
+npm run bench:asme:external
 ```
 
 ---
@@ -138,6 +159,6 @@ src/workspace/project-agent/  主工作台（双入口向导、3D 热力图/GD&T
 desktop/                      Electron 主进程、Preload 受控桥接与本地 MCP 端点
 cloud/                        Cloud / AgentArts Streamable HTTP MCP、OpenAPI REST 服务与只读审查 Web UI
 mcp/                          本地桥接 cunlian-local 与只读/计算 MCP 服务
-benchmarks/                   Cunlian-Bench v1 自动化基准测试套件
+benchmarks/                   Cunlian-Bench v1 与美标 ASME 4 维度自动化基准测试套件
 docs/                         架构决策（ADR）、基准成绩单（BENCHMARK）、MIC/FEA 插件协议与验收文档
 ```

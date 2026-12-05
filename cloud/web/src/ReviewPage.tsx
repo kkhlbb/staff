@@ -46,6 +46,7 @@ import {
   AgentPipelineStepper,
   InterferenceAlertCard,
   MonteCarloHistogramCard,
+  ParetoScenarioCard,
   ToleranceOptimizerCard,
 } from './components/EngineeringVisuals'
 
@@ -187,6 +188,8 @@ export function ReviewPage({
   const [animationPlaying, setAnimationPlaying] = useState<boolean>(false)
 
   const [humanConfirmed, setHumanConfirmed] = useState(false)
+  const [reviewNote, setReviewNote] = useState('')
+  const [ragCopied, setRagCopied] = useState(false)
   const [approvalInput, setApprovalInput] = useState(() =>
     route.matched && route.approvalSecret ? route.approvalSecret : '',
   )
@@ -630,6 +633,7 @@ export function ReviewPage({
     }
 
     const trimmedWebhook = webhookUrl.trim()
+    const trimmedReviewNote = reviewNote.trim()
     const confirmationToken = resolvedToken ?? ''
     const res = await transport.commitDraft({
       projectId: route.projectId,
@@ -639,6 +643,7 @@ export function ReviewPage({
       confirmationToken,
       requestId: createRequestToken('req-commit'),
       ...(trimmedWebhook ? { webhook: { url: trimmedWebhook } } : {}),
+      ...(trimmedReviewNote ? { reviewNote: trimmedReviewNote } : {}),
     })
 
     setCommitting(false)
@@ -659,7 +664,7 @@ export function ReviewPage({
 
     setCommitResult(res.value)
     setPhase('committed')
-  }, [route, transport, data, canCommit, webhookUrl, approvalInput])
+  }, [route, transport, data, canCommit, webhookUrl, approvalInput, reviewNote])
 
   const handleDownloadHtmlReport = useCallback(async () => {
     if (!route.matched || exportingReport) return
@@ -1387,34 +1392,42 @@ export function ReviewPage({
             />
           ) : null}
 
-          {readonlyGdtContributions.length > 0 ? (
-            <ToleranceOptimizerCard
-              specHalfWidthMm={
-                effectiveGdtSnapshot?.metrics
-                  ? Math.max(
-                      0.05,
-                      (effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[1] -
-                        effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[0]) /
-                        2,
-                    )
-                  : 0.2
+          {readonlyGdtContributions.length > 0 ? (() => {
+            const optimizerSpecHalfWidth = effectiveGdtSnapshot?.metrics
+              ? Math.max(
+                  0.05,
+                  (effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[1] -
+                    effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[0]) /
+                    2,
+                )
+              : 0.2
+            const optimizerItems = readonlyGdtContributions.slice(0, 6).map((c) => {
+              const matchedControl = readonlyGdtControls.find((ctrl) => ctrl.id === c.gdtId)
+              const tolMm =
+                matchedControl?.toleranceQ !== undefined && matchedControl.toleranceQ > 0
+                  ? matchedControl.toleranceQ / 10000
+                  : 0.08
+              return {
+                id: c.gdtId,
+                name: c.label,
+                currentToleranceMm: tolMm,
+                sensitivity: Math.max(0.2, Math.sqrt(Math.max(1, c.varianceSharePct) / 10)),
+                costWeight: 1.5,
               }
-              items={readonlyGdtContributions.slice(0, 6).map((c) => {
-                const matchedControl = readonlyGdtControls.find((ctrl) => ctrl.id === c.gdtId)
-                const tolMm =
-                  matchedControl?.toleranceQ !== undefined && matchedControl.toleranceQ > 0
-                    ? matchedControl.toleranceQ / 10000
-                    : 0.08
-                return {
-                  id: c.gdtId,
-                  name: c.label,
-                  currentToleranceMm: tolMm,
-                  sensitivity: Math.max(0.2, Math.sqrt(Math.max(1, c.varianceSharePct) / 10)),
-                  costWeight: 1.5,
-                }
-              })}
-            />
-          ) : null}
+            })
+            return (
+              <>
+                <ToleranceOptimizerCard
+                  specHalfWidthMm={optimizerSpecHalfWidth}
+                  items={optimizerItems}
+                />
+                <ParetoScenarioCard
+                  specHalfWidthMm={optimizerSpecHalfWidth}
+                  items={optimizerItems}
+                />
+              </>
+            )
+          })() : null}
 
           {/* 人工确认与原子提交区 */}
           <div className="cw-commit-box" data-testid="review-commit-panel">
@@ -1495,6 +1508,21 @@ export function ReviewPage({
                   校验指纹：{commitResult.checksetFingerprint}
                 </span>
                 {commitResult.summary ? <span>{commitResult.summary}</span> : null}
+                {commitResult.ragLesson ? (
+                  <div style={{ marginTop: 6 }} data-testid="review-rag-lesson-box">
+                    <button
+                      type="button"
+                      className="cw-btn"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(commitResult.ragLesson!.ragMarkdown)
+                        setRagCopied(true)
+                        setTimeout(() => setRagCopied(false), 1800)
+                      }}
+                    >
+                      {ragCopied ? '✓ 已复制 AgentArts RAG 经验条目' : '复制 AgentArts RAG 经验条目 (Markdown)'}
+                    </button>
+                  </div>
+                ) : null}
                 {webhookView ? (
                   <div data-testid="review-webhook-status">
                     <strong>Webhook 状态：{webhookView.label}</strong>
@@ -1520,6 +1548,19 @@ export function ReviewPage({
                     />
                   </label>
                 ) : null}
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="cw-kv-label">可选工艺/评审经验备注（签核后自动沉淀为 AgentArts RAG 知识条目）</span>
+                  <input
+                    type="text"
+                    className="cw-input"
+                    placeholder="例如：铝壳体+钢轴在-40℃收紧端盖位置度至 IT7 精镗后 Cpk 达 1.42"
+                    value={reviewNote}
+                    onChange={(e) => setReviewNote(e.target.value)}
+                    disabled={committing || blockingChecks.length > 0}
+                    data-testid="review-note-input"
+                  />
+                </label>
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="cw-kv-label">可选 HTTPS Webhook 回调地址（AgentArts 恢复通知）</span>

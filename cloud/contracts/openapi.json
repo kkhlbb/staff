@@ -5038,7 +5038,8 @@
             "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://"}},
             "required": ["url"],
             "additionalProperties": false
-          }
+          },
+          "reviewNote": {"type": "string", "maxLength": 2000}
         },
         "required": [
           "projectId",
@@ -5060,7 +5061,19 @@
           "previousBaseRevision": {"oneOf": [{"type": "string", "minLength": 1, "pattern": "\\S"}, {"type": "null"}]},
           "nextDraftRevision": {"oneOf": [{"type": "string", "minLength": 1, "pattern": "\\S"}, {"type": "null"}]},
           "committedAtLabel": {"type": "string"},
-          "summary": {"type": "string"}
+          "summary": {"type": "string"},
+          "ragLesson": {
+            "type": "object",
+            "properties": {
+              "lessonId": {"type": "string"},
+              "projectName": {"type": "string"},
+              "committedRevision": {"type": "string"},
+              "reviewNote": {"type": "string"},
+              "ragMarkdown": {"type": "string"}
+            },
+            "required": ["lessonId", "projectName", "committedRevision", "reviewNote", "ragMarkdown"],
+            "additionalProperties": false
+          }
         },
         "required": [
           "projectId",

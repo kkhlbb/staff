@@ -121,6 +121,7 @@
               "properties": {
                 "id": { "type": "string", "minLength": 1 },
                 "name": { "type": "string" },
+                "nominalMm": { "type": "number", "exclusiveMinimum": 0 },
                 "currentToleranceMm": { "type": "number", "exclusiveMinimum": 0 },
                 "sensitivity": { "type": "number", "exclusiveMinimum": 0 },
                 "costWeight": { "type": "number", "exclusiveMinimum": 0 },
@@ -131,6 +132,86 @@
           }
         },
         "required": ["items"]
+      }
+    },
+    {
+      "name": "analyze_thermal_stackup",
+      "description": "车规/工业多温度工况热-公差耦合求解（默认 -40℃ / 20℃ / +85℃），基于内置材料库 CTE 自动计算异种材料热膨胀偏移量、三温区 Cpk、PPM 与最坏工况干涉风险。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "referenceTempC": { "type": "number" },
+          "temperaturesC": { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+          "lslMm": { "type": "number" },
+          "uslMm": { "type": "number" },
+          "nominalClearanceMm": { "type": "number" },
+          "parts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["id", "materialId", "lengthMm"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string" },
+                "materialId": { "type": "string", "minLength": 1 },
+                "lengthMm": { "type": "number", "exclusiveMinimum": 0 },
+                "sign": { "type": "number" },
+                "toleranceMm": { "type": "number", "minimum": 0 }
+              }
+            }
+          }
+        },
+        "required": ["lslMm", "uslMm", "parts"]
+      }
+    },
+    {
+      "name": "compare_design_scenarios",
+      "description": "多方案并行确定性求解与成本-良率帕累托前沿（Pareto Frontier）对比：传入 2–6 组备选公差/材料/工艺方案，输出各方案 Cpk、PPM、ISO 286 综合成本指数、最坏工况间隙及帕累托最优推荐。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lslMm": { "type": "number" },
+          "uslMm": { "type": "number" },
+          "nominalClearanceMm": { "type": "number" },
+          "targetCpk": { "type": "number", "minimum": 0.1, "maximum": 10 },
+          "scenarios": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["id", "items"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string" },
+                "referenceTempC": { "type": "number" },
+                "temperaturesC": { "type": "array", "items": { "type": "number" } },
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["toleranceMm"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "nominalMm": { "type": "number", "exclusiveMinimum": 0 },
+                      "toleranceMm": { "type": "number", "exclusiveMinimum": 0 },
+                      "sensitivity": { "type": "number", "exclusiveMinimum": 0 },
+                      "costWeight": { "type": "number", "exclusiveMinimum": 0 },
+                      "materialId": { "type": "string" },
+                      "lengthMm": { "type": "number", "exclusiveMinimum": 0 },
+                      "sign": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": ["lslMm", "uslMm", "scenarios"]
       }
     }
   ]

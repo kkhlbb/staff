@@ -788,6 +788,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
         confirmationToken,
         requestId: request.requestId,
         ...(request.webhook ? { webhook: { url: request.webhook.url } } : {}),
+        ...(request.reviewNote ? { reviewNote: request.reviewNote } : {}),
       }
 
       const res = await requestJson<CommitDraftResult>(

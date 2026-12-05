@@ -9,7 +9,11 @@ import { runAssembly3d } from '../../mcp/tools/assembly-3d.ts'
 import { runRenderPreviewPng } from '../../mcp/tools/render-preview.ts'
 import { decodeProjectFile } from '../../src/project-file/codec.ts'
 import { detectAssemblyInterference, extractAssemblyPartBounds } from '../../src/core/geometry/interferenceCheck.mjs'
-import { optimizeToleranceAllocation } from '../../src/core/solver/toleranceOptimizer.mjs'
+import {
+  analyzeThermalMultiCondition,
+  compareDesignScenarios,
+  optimizeToleranceAllocation,
+} from '../../src/core/solver/toleranceOptimizer.mjs'
 import { tools, validate, HttpError } from './contracts.mjs'
 import { gdtTools } from '../../mcp/lib/gdt.ts'
 import { compliantTools } from '../../mcp/lib/compliant.ts'
@@ -148,6 +152,10 @@ export function createMcp(projects, config) {
       }
       case 'optimize_tolerance_allocation':
         return optimizeToleranceAllocation(args)
+      case 'analyze_thermal_stackup':
+        return analyzeThermalMultiCondition(args)
+      case 'compare_design_scenarios':
+        return compareDesignScenarios(args)
       case 'calc_chain':
       case 'check_requirement': return findTool(name).run(args)
       case 'render_drawing': {

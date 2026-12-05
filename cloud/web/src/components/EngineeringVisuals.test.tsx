@@ -8,6 +8,7 @@ import {
   AgentPipelineStepper,
   InterferenceAlertCard,
   MonteCarloHistogramCard,
+  ParetoScenarioCard,
   ToleranceOptimizerCard,
 } from './EngineeringVisuals'
 
@@ -114,6 +115,25 @@ describe('Cloud Web Engineering Visuals & Console Theme', () => {
     expect(card.textContent).toContain('放宽降本')
     expect(card.textContent).toContain('壳体基准面')
     expect(card.textContent).toContain('垫片厚度')
+    expect(card.textContent).toMatch(/IT\d+/)
+  })
+
+  it('runs ParetoScenarioCard and renders 3-scenario Cost-vs-Cpk Pareto comparison table', () => {
+    render(
+      <ParetoScenarioCard
+        specHalfWidthMm={0.2}
+        items={[
+          { id: 't1', name: '壳体基准面', currentToleranceMm: 0.14, sensitivity: 1.2, costWeight: 1.0 },
+          { id: 't2', name: '垫片厚度', currentToleranceMm: 0.04, sensitivity: 0.3, costWeight: 3.5 },
+        ]}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('run-pareto-compare-btn'))
+    const card = screen.getByTestId('pareto-scenario-card')
+    expect(card.textContent).toContain('当前基线方案')
+    expect(card.textContent).toContain('低成本放宽方案')
+    expect(card.textContent).toContain('帕累托平衡方案')
+    expect(card.querySelectorAll('[data-pareto="true"]').length).toBeGreaterThanOrEqual(1)
   })
 
   it('renders InterferenceAlertCard with pulsing alert role', () => {

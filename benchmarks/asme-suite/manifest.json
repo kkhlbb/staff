@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "suiteName": "CunLian ASME Benchmark Suite",
+  "standards": ["ASME Y14.5-2018", "ASME Y14.3", "ASME Y14.2"],
+  "benchmarks": {
+    "nistMbePmi": {
+      "id": "nist-mbe-pmi",
+      "name": "NIST MBE PMI Validation & Conformance Test Suite",
+      "standards": ["ASME Y14.5", "ASME Y14.3"],
+      "source": "https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0",
+      "archiveUrl": "https://www.nist.gov/document/nist-pmi-step-files",
+      "archiveSha256": "8fa78429e6d8d9b0d7681d223b6aa9ec98c3772185c55b1a0e3679b21c181911",
+      "subset": ["FTC-07", "FTC-08", "FTC-09", "FTC-10", "CTC-01", "CTC-02", "CTC-04", "CTC-05"],
+      "cunlianTools": ["import_step", "stage_datum", "stage_gdt", "analyze_gdt_stackup", "render_drawing"],
+      "metrics": ["stepParseRate", "asmeDxfConformanceRate", "gdtStackupAccuracy"]
+    },
+    "cadGenBench": {
+      "id": "cadgenbench",
+      "name": "CADGenBench (2D Third-Angle <-> 3D STEP)",
+      "standards": ["ASME Y14.3"],
+      "source": "https://huggingface.co/datasets/HuggingFace4Engineering/CADGenBench",
+      "cunlianTools": ["read_taskbook", "import_step", "render_drawing"],
+      "metrics": ["geometricValidityRate", "topologyMatchRate", "editRoundTripFidelity", "cadScore"]
+    },
+    "fusion360Assembly": {
+      "id": "fusion360-assembly",
+      "name": "Fusion 360 Gallery — Assembly Dataset",
+      "standards": ["ASME Y14.3", "SE(3) Rigid Assembly"],
+      "source": "https://github.com/AutodeskAILab/Fusion360GalleryDataset",
+      "cunlianTools": ["import_step", "analyze_assembly_3d", "check_interference_3d", "render_drawing"],
+      "metrics": ["multiPartParseRate", "interferenceRecallRate", "dxfCleanOpenRate"]
+    },
+    "mechVqa": {
+      "id": "mechvqa",
+      "name": "MechVQA (ASME Blueprint Reading & Tolerance Extraction)",
+      "standards": ["ASME Y14.5", "ASME Y14.1"],
+      "source": "https://huggingface.co/datasets",
+      "cunlianTools": ["read_taskbook", "buildExtractionDraft"],
+      "metrics": ["fieldExactMatch", "fieldF1", "zeroHallucinationRate"]
+    }
+  }
+}

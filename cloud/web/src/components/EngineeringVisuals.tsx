@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 // @ts-expect-error -- untyped ESM deterministic solver module
-import { optimizeToleranceAllocation } from '../../../../src/core/solver/toleranceOptimizer.mjs'
+import { compareDesignScenarios, optimizeToleranceAllocation } from '../../../../src/core/solver/toleranceOptimizer.mjs'
 
 export type PipelineStage = 'requirements' | 'design' | 'validation' | 'approval' | 'committed'
 
@@ -236,12 +236,21 @@ interface OptimizerAllocationRow {
   readonly currentToleranceMm: number
   readonly recommendedToleranceMm: number
   readonly action: 'tighten' | 'relax' | 'keep'
+  readonly currentItGrade: string
+  readonly recommendedItGrade: string
+  readonly currentProcess: string
+  readonly recommendedProcess: string
 }
 
 interface OptimizerOutput {
   readonly feasible: boolean
   readonly baseline: { readonly cpk: number; readonly ppm: number }
-  readonly optimized: { readonly cpk: number; readonly ppm: number; readonly estimatedCostDeltaPct: number }
+  readonly optimized: {
+    readonly cpk: number
+    readonly ppm: number
+    readonly estimatedCostDeltaPct: number
+    readonly iso286CostDeltaPct: number
+  }
   readonly allocations: readonly OptimizerAllocationRow[]
   readonly recommendationSummary: string
 }
@@ -318,10 +327,10 @@ export function ToleranceOptimizerCard({
               <span className="cw-vis-kpi-val">{Math.round(result.optimized.ppm)}</span>
             </div>
             <div className="cw-vis-kpi">
-              <span className="cw-vis-kpi-label">加工成本变化</span>
+              <span className="cw-vis-kpi-label">ISO 286 工艺成本</span>
               <span className="cw-vis-kpi-val">
-                {result.optimized.estimatedCostDeltaPct >= 0 ? '+' : ''}
-                {result.optimized.estimatedCostDeltaPct}%
+                {result.optimized.iso286CostDeltaPct >= 0 ? '+' : ''}
+                {result.optimized.iso286CostDeltaPct}%
               </span>
             </div>
           </div>
@@ -334,7 +343,10 @@ export function ToleranceOptimizerCard({
               ) : (
                 tightenRows.map((row) => (
                   <div key={row.id} className="pa-mono" style={{ marginTop: 4 }}>
-                    {row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}
+                    <div>{row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}</div>
+                    <div className="pa-muted" style={{ fontSize: 11 }}>
+                      {row.currentItGrade}({row.currentProcess}) → {row.recommendedItGrade}({row.recommendedProcess})
+                    </div>
                   </div>
                 ))
               )}
@@ -346,7 +358,10 @@ export function ToleranceOptimizerCard({
               ) : (
                 relaxRows.map((row) => (
                   <div key={row.id} className="pa-mono" style={{ marginTop: 4 }}>
-                    {row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}
+                    <div>{row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}</div>
+                    <div className="pa-muted" style={{ fontSize: 11 }}>
+                      {row.currentItGrade}({row.currentProcess}) → {row.recommendedItGrade}({row.recommendedProcess})
+                    </div>
                   </div>
                 ))
               )}
@@ -390,6 +405,138 @@ export function InterferenceAlertCard({
       <div className="pa-mono" style={{ fontSize: 12, marginTop: 2 }}>
         名义间隙：{nominalClearanceMm.toFixed(3)} mm · 最坏工况：{worstCaseClearanceMm.toFixed(3)} mm
       </div>
+    </div>
+  )
+}
+
+export interface ParetoScenarioCardProps {
+  readonly items: readonly {
+    readonly id: string
+    readonly name: string
+    readonly currentToleranceMm: number
+    readonly sensitivity: number
+    readonly costWeight?: number
+  }[]
+  readonly specHalfWidthMm: number
+}
+
+interface EvaluatedScenarioRow {
+  readonly id: string
+  readonly name: string
+  readonly cpk: number
+  readonly ppm: number
+  readonly totalCostIndex: number
+  readonly worstCaseMinClearanceMm: number
+  readonly paretoOptimal: boolean
+}
+
+interface ScenarioCompareOutput {
+  readonly recommendedScenarioId: string
+  readonly recommendationSummary: string
+  readonly scenarios: readonly EvaluatedScenarioRow[]
+}
+
+export function ParetoScenarioCard({ items, specHalfWidthMm }: ParetoScenarioCardProps) {
+  const [comparison, setComparison] = useState<ScenarioCompareOutput | null>(null)
+
+  if (items.length === 0) return null
+
+  const handleCompare = () => {
+    const optimized = optimizeToleranceAllocation({
+      targetCpk: 1.33,
+      specHalfWidthMm,
+      items: items.map((it) => ({ ...it, costWeight: it.costWeight ?? 1.5 })),
+    }) as OptimizerOutput
+
+    const out = compareDesignScenarios({
+      lslMm: -specHalfWidthMm,
+      uslMm: specHalfWidthMm,
+      nominalClearanceMm: 0,
+      targetCpk: 1.33,
+      scenarios: [
+        {
+          id: 'baseline',
+          name: '当前基线方案',
+          items: items.map((it) => ({
+            id: it.id,
+            name: it.name,
+            toleranceMm: it.currentToleranceMm,
+            sensitivity: it.sensitivity,
+            costWeight: it.costWeight ?? 1.5,
+          })),
+        },
+        {
+          id: 'low-cost',
+          name: '低成本放宽方案 (+25%)',
+          items: items.map((it) => ({
+            id: it.id,
+            name: it.name,
+            toleranceMm: Number((it.currentToleranceMm * 1.25).toFixed(4)),
+            sensitivity: it.sensitivity,
+            costWeight: it.costWeight ?? 1.5,
+          })),
+        },
+        {
+          id: 'pareto-opt',
+          name: '帕累托平衡方案 (Cpk≥1.33)',
+          items: optimized.allocations.map((row, idx) => ({
+            id: row.id,
+            name: row.name,
+            toleranceMm: row.recommendedToleranceMm,
+            sensitivity: items[idx]?.sensitivity ?? 1,
+            costWeight: items[idx]?.costWeight ?? 1.5,
+          })),
+        },
+      ],
+    }) as ScenarioCompareOutput
+    setComparison(out)
+  }
+
+  return (
+    <div className="cw-commit-box" data-testid="pareto-scenario-card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <h2 className="cw-section-title" style={{ margin: 0 }}>多方案帕累托对比（成本 vs 良率）</h2>
+        <button
+          type="button"
+          className="cw-btn cw-btn-primary"
+          onClick={handleCompare}
+          data-testid="run-pareto-compare-btn"
+        >
+          生成三方案对比
+        </button>
+      </div>
+      {comparison ? (
+        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {comparison.scenarios.map((sc) => {
+            const isRec = sc.id === comparison.recommendedScenarioId
+            return (
+              <div
+                key={sc.id}
+                className={`cw-opt-col${isRec ? ' is-relax' : ''}`}
+                data-pareto={sc.paretoOptimal ? 'true' : 'false'}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <strong>{sc.name}</strong>
+                  <span className="pa-mono" style={{ fontSize: 11 }}>
+                    {isRec ? '推荐 · ' : ''}
+                    {sc.paretoOptimal ? '帕累托最优' : '非最优'}
+                  </span>
+                </div>
+                <div className="pa-mono pa-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
+                  Cpk {sc.cpk.toFixed(2)} · PPM {Math.round(sc.ppm)} · 成本指数 {sc.totalCostIndex.toFixed(2)}
+                </div>
+              </div>
+            )
+          })}
+          <p className="pa-muted" style={{ margin: '4px 0 0', fontSize: 11.5 }}>
+            {comparison.recommendationSummary}
+          </p>
+        </div>
+      ) : (
+        <p className="pa-muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+          一键并行求解当前基线、低成本放宽与帕累托平衡三套方案，对比工艺成本指数与装配良率。
+        </p>
+      )}
     </div>
   )
 }

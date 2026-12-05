@@ -1,0 +1,75 @@
+{
+  "suiteName": "CunLian ASME Benchmark Suite",
+  "standards": [
+    "ASME Y14.5-2018",
+    "ASME Y14.3",
+    "ASME Y14.2"
+  ],
+  "timestampIso": "2026-12-05T13:04:31.465Z",
+  "gitSha": "930f628",
+  "durationMs": 334.19,
+  "summary": {
+    "pass": 4,
+    "fail": 0,
+    "total": 4
+  },
+  "dimensions": [
+    {
+      "dimension": "1. NIST MBE PMI (ASME Y14.5 / Y14.3)",
+      "benchmarkId": "nist-mbe-pmi",
+      "status": "PASS",
+      "durationMs": 172.62,
+      "metrics": {
+        "calibrationStepParseRatePct": 100,
+        "cachedNistStepCount": 0,
+        "cachedNistStepParsed": 0,
+        "asmeDxfConformancePct": 100,
+        "optimizedCpk": 1.33,
+        "checks": {
+          "thirdAngleSymbol": true,
+          "dedicatedHiddenLayer": true,
+          "lineweightRatio2to1": true,
+          "gdtFcfLayer": true,
+          "sectionHatchLayer": true
+        }
+      }
+    },
+    {
+      "dimension": "2. CADGenBench (2D Third-Angle <-> 3D STEP)",
+      "benchmarkId": "cadgenbench",
+      "status": "PASS",
+      "durationMs": 32.55,
+      "metrics": {
+        "sampleCount": 3,
+        "geometricValidityPct": 100,
+        "editRoundTripFidelityPct": 100,
+        "cadScore": 100
+      }
+    },
+    {
+      "dimension": "3. Fusion 360 Gallery Assembly (3D Multi-Part & Mates)",
+      "benchmarkId": "fusion360-assembly",
+      "status": "PASS",
+      "durationMs": 29.88,
+      "metrics": {
+        "multiPartStepParsePct": 100,
+        "solidCount": 3,
+        "interferencePairsEvaluated": 3,
+        "thermalWorstCaseCpk": 1.7002,
+        "paretoFrontierCount": 2
+      }
+    },
+    {
+      "dimension": "4. MechVQA (ASME Blueprint Extraction & Zero-Hallucination)",
+      "benchmarkId": "mechvqa",
+      "status": "PASS",
+      "durationMs": 16.57,
+      "metrics": {
+        "extractedCandidateCount": 3,
+        "fieldRecallPct": 100,
+        "hallucinatedOnBlankSheet": 0,
+        "zeroHallucinationPct": 100
+      }
+    }
+  ]
+}

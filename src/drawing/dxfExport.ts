@@ -47,6 +47,13 @@ import {
 export const DXF_VERSIONS = ['r12', '2000'] as const
 export type DxfVersion = (typeof DXF_VERSIONS)[number]
 
+export type DxfDrawingStandard = 'default' | 'asme-y14'
+
+export interface DxfExportOptions {
+  /** 出图标准：默认 'default'（保持 R12 逐字节冻结）；'asme-y14' 启用美标独立 HIDDEN 图层、2:1 线宽（370）、GDT/SECTION 图层与第三角符号。 */
+  readonly standard?: DxfDrawingStandard
+}
+
 export const DXF_ACAD_VERSION: Record<DxfVersion, string> = {
   r12: 'AC1009',
   '2000': 'AC1015',
@@ -61,7 +68,19 @@ export const DXF_LAYERS = [
   { name: '图框', color: 4, linetype: 'CONTINUOUS' },
 ] as const
 
-export type DxfLayerName = (typeof DXF_LAYERS)[number]['name']
+/** ASME Y14.2 / Y14.3 / Y14.5 标准图层（含 2:1 线宽：VISIBLE/FRAME=0.50mm，HIDDEN/CENTER/DIM/SECTION/GDT=0.25mm）。 */
+export const ASME_DXF_LAYERS = [
+  { name: 'VISIBLE', color: 7, linetype: 'CONTINUOUS', lineweight: 50 },
+  { name: 'HIDDEN', color: 6, linetype: 'DASHED', lineweight: 25 },
+  { name: 'CENTER', color: 1, linetype: 'CENTER', lineweight: 25 },
+  { name: 'DIM', color: 3, linetype: 'CONTINUOUS', lineweight: 25 },
+  { name: 'TEXT', color: 2, linetype: 'CONTINUOUS', lineweight: 25 },
+  { name: 'FRAME', color: 4, linetype: 'CONTINUOUS', lineweight: 50 },
+  { name: 'SECTION', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
+  { name: 'GDT', color: 5, linetype: 'CONTINUOUS', lineweight: 25 },
+] as const
+
+export type DxfLayerName = (typeof DXF_LAYERS)[number]['name'] | (typeof ASME_DXF_LAYERS)[number]['name']
 
 /**
  * 标题栏/说明文字高度（纸面 mm，导出时乘 k）。与 renderDrawingSvg 的
@@ -189,7 +208,7 @@ export interface DxfBuildResult {
   text: string
   bytes: Uint8Array
   counts: DxfEntityCounts
-  layers: { name: string; color: number; linetype: string }[]
+  layers: { name: string; color: number; linetype: string; lineweight?: number }[]
   /** 只含 LINE/POLYLINE/CIRCLE 的外廓；文字插入点不算。 */
   geometryBounds: DxfBounds
   /** 含 TEXT 插入点的总范围。 */
@@ -1130,13 +1149,75 @@ interface BlockRecordPlan {
   handle: string
 }
 
+const ASME_LAYER_REMAP: Record<string, DxfLayerName> = {
+  轮廓: 'VISIBLE',
+  中心线: 'CENTER',
+  尺寸: 'DIM',
+  文字: 'TEXT',
+  图框: 'FRAME',
+}
+
+function remapEntityToAsme(entity: EmitEntity, primitiveId?: string): EmitEntity {
+  if (primitiveId?.startsWith('asme.gdt.')) {
+    return { ...entity, layer: 'GDT' }
+  }
+  if (primitiveId?.startsWith('asme.section.')) {
+    return { ...entity, layer: 'SECTION' }
+  }
+  if (
+    entity.layer === '轮廓' &&
+    'linetype' in entity &&
+    entity.linetype === 'DASHED'
+  ) {
+    return { ...entity, layer: 'HIDDEN', linetype: undefined }
+  }
+  const mapped = ASME_LAYER_REMAP[entity.layer]
+  return mapped ? { ...entity, layer: mapped } : entity
+}
+
+/** 在 A3 图纸空间标题栏右下角附近绘制 ASME Y14.3 第三角投影符号（纸面 mm，y 向上）。 */
+function a3AsmeThirdAngleSymbol(): EmitEntity[] {
+  const cx = 266
+  const cy = 22
+  const rOuter = 4.2
+  const rInner = 2.1
+  const coneLeft = cx + rOuter + 3.5
+  const coneRight = coneLeft + 11.5
+  const pad = 1.6
+  return [
+    { kind: 'circle', layer: 'FRAME', source: 'sheet', space: 'paper', cx, cy, r: rOuter },
+    { kind: 'circle', layer: 'FRAME', source: 'sheet', space: 'paper', cx, cy, r: rInner },
+    {
+      kind: 'polyline',
+      layer: 'FRAME',
+      source: 'sheet',
+      space: 'paper',
+      points: [
+        { x: coneLeft, y: cy - rInner },
+        { x: coneRight, y: cy - rOuter },
+        { x: coneRight, y: cy + rOuter },
+        { x: coneLeft, y: cy + rInner },
+        { x: coneLeft, y: cy - rInner },
+      ],
+    },
+    { kind: 'line', layer: 'CENTER', source: 'sheet', space: 'paper', x1: cx - rOuter - pad, y1: cy, x2: coneRight + pad, y2: cy },
+    { kind: 'line', layer: 'CENTER', source: 'sheet', space: 'paper', x1: cx, y1: cy - rOuter - pad, x2: cx, y2: cy + rOuter + pad },
+    { kind: 'text', layer: 'TEXT', source: 'sheet', space: 'paper', x: cx - rOuter, y: cy - rOuter - 3.6, height: 2.2, text: 'ASME Y14.3 THIRD ANGLE', anchor: 'start' },
+  ]
+}
+
 /** 构建完整 DXF（文本 + GBK 字节）。任何非法输入抛 DxfExportError，不产生半截文件。 */
-export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBuildResult {
+export function buildDxfDocument(
+  data: DrawingData,
+  version: DxfVersion,
+  options?: DxfExportOptions,
+): DxfBuildResult {
   if (!DXF_VERSIONS.includes(version)) {
     fail('UNSUPPORTED_VERSION', `不支持的 DXF 版本：${String(version)}`)
   }
   assertDrawing(data)
   const layoutV2 = version === '2000'
+  const asmeMode = options?.standard === 'asme-y14'
 
   // 模型空间实体：R12 = 全部图元 + 标注「几何+TEXT」；2000 = 只有绘图区图元 + 真 DIMENSION。
   const entities: EmitEntity[] = []
@@ -1144,7 +1225,8 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
   for (const primitive of data.primitives) {
     // 2000 的图框/标题栏进图纸空间（A3 版式），不再按 A4 纸面放进模型空间。
     if (layoutV2 && primitive.area === 'sheet') continue
-    const emitted = emitPrimitive(data, primitive)
+    const rawEmitted = emitPrimitive(data, primitive)
+    const emitted = asmeMode ? remapEntityToAsme(rawEmitted, primitive.primitiveId) : rawEmitted
     entities.push(emitted)
     if (
       primitive.primitiveId === 'axial.outline' &&
@@ -1160,12 +1242,16 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
   if (layoutV2) {
     data.annotations.forEach((annotation, index) => {
       const blockName = `*D${index + 1}`
-      blocks.push({ name: blockName, flag: 1, entities: annotationGraphics(data, annotation) })
-      entities.push(dimensionOf(data, annotation, blockName))
+      const blockEntities = annotationGraphics(data, annotation).map((e) =>
+        asmeMode ? remapEntityToAsme(e) : e,
+      )
+      blocks.push({ name: blockName, flag: 1, entities: blockEntities })
+      const dim = dimensionOf(data, annotation, blockName)
+      entities.push(asmeMode ? remapEntityToAsme(dim) : dim)
     })
   } else {
     for (const annotation of data.annotations) {
-      entities.push(...emitAnnotation(data, annotation))
+      entities.push(...emitAnnotation(data, annotation).map((e) => (asmeMode ? remapEntityToAsme(e) : e)))
     }
   }
 
@@ -1201,7 +1287,10 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
       y: (drawingOutlineBounds.minY + drawingOutlineBounds.maxY) / 2,
     }
     const viewport = viewportOf(data, viewCenterModel)
-    paperEntities = [...a3SheetEntities(data), viewport]
+    const rawPaper = [...a3SheetEntities(data), viewport]
+    paperEntities = asmeMode
+      ? [...rawPaper.map((e) => remapEntityToAsme(e)), ...a3AsmeThirdAngleSymbol()]
+      : rawPaper
     viewportSummary = {
       centerMm: { x: viewport.cx, y: viewport.cy },
       widthMm: viewport.widthMm,
@@ -1398,8 +1487,10 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
     pair(state, 330, '0')
     pair(state, 100, 'AcDbSymbolTable')
   }
-  pair(state, 70, DXF_LAYERS.length)
-  for (const layer of DXF_LAYERS) {
+  const activeLayers: readonly { name: string; color: number; linetype: string; lineweight?: number }[] =
+    asmeMode ? ASME_DXF_LAYERS : DXF_LAYERS
+  pair(state, 70, activeLayers.length)
+  for (const layer of activeLayers) {
     pair(state, 0, 'LAYER')
     const layerHandle = nextHandle(state)
     if (layerHandle !== null) pair(state, 5, layerHandle)
@@ -1412,6 +1503,9 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
     pair(state, 70, 0)
     pair(state, 62, layer.color)
     pair(state, 6, layer.linetype)
+    if (state.version === '2000' && layer.lineweight !== undefined) {
+      pair(state, 370, layer.lineweight)
+    }
   }
   pair(state, 0, 'ENDTAB')
 
@@ -1730,7 +1824,12 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
     text,
     bytes,
     counts,
-    layers: DXF_LAYERS.map((layer) => ({ name: layer.name, color: layer.color, linetype: layer.linetype })),
+    layers: activeLayers.map((layer) => ({
+      name: layer.name,
+      color: layer.color,
+      linetype: layer.linetype,
+      ...(layer.lineweight !== undefined ? { lineweight: layer.lineweight } : {}),
+    })),
     geometryBounds: geometry,
     entityBounds: all as DxfBounds,
     drawingOutlineBounds,
@@ -1809,6 +1908,10 @@ export function validateDxfBytes(
   return { ok: errors.length === 0, errors }
 }
 
-export function exportDxf(data: DrawingData, version: DxfVersion = 'r12'): DxfBuildResult {
-  return buildDxfDocument(data, version)
+export function exportDxf(
+  data: DrawingData,
+  version: DxfVersion = 'r12',
+  options?: DxfExportOptions,
+): DxfBuildResult {
+  return buildDxfDocument(data, version, options)
 }

@@ -32,6 +32,8 @@
         "analyze_gdt_stackup",
         "analyze_compliant_stackup",
         "optimize_tolerance_allocation",
+        "analyze_thermal_stackup",
+        "compare_design_scenarios",
         "render_preview_png",
         "render_drawing",
         "calc_chain",

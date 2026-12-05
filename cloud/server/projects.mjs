@@ -290,6 +290,29 @@ export function createProjects(storage, engine, config) {
     for (const entry of stagedMics) {
       state.attachments[entry.record.id] = { ref: entry.attachment, fileName: entry.record.fileName, bytes: entry.bytes }
     }
+    if (typeof body.reviewNote === 'string' && body.reviewNote.trim().length > 0) {
+      const cleanNote = body.reviewNote.trim().slice(0, 2000)
+      const lessonId = id('lesson')
+      const partCount = project.assembly3d?.parts?.length ?? 0
+      const gdtCount = project.assembly3d?.gdt?.length ?? 0
+      const ragMarkdown = [
+        `# 工程公差审阅经验条目：${project.name}`,
+        `- **条目编号**：\`${lessonId}\``,
+        `- **正式修订**：\`${result.committedRevision}\`（基线 \`${state.baseRevision ?? '初始'}\`）`,
+        `- **装配规模**：${partCount} 零件 / ${gdtCount} 条 GD&T 控制`,
+        `- **校验结论**：${result.summary}`,
+        `- **人工评审与工艺备注**：${cleanNote}`,
+      ].join('\n')
+      const ragLesson = {
+        lessonId,
+        projectName: project.name,
+        committedRevision: result.committedRevision,
+        reviewNote: cleanNote,
+        ragMarkdown,
+      }
+      state.lessons = [...(state.lessons ?? []), ragLesson]
+      result.ragLesson = ragLesson
+    }
     state.commits.push({ result, requestId: body.requestId, plateModel: state.plateModel, spacer: state.spacer, review })
     for (const [format, item] of renderings) state.exports[body.draftRevision + ':' + format] = item
     state.baseRevision = result.committedRevision

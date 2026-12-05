@@ -185,7 +185,17 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   // 1. Verify tools/list exposes all 6 generic 3D tools with flat object schemas
   const listed = await cloud.rpc('tools/list')
   const names = new Set(listed.tools.map(tool => tool.name))
-  for (const required of ['import_step', 'stage_mate', 'stage_measurement', 'analyze_assembly_3d', 'check_interference_3d', 'undo_draft', 'render_preview_png']) {
+  for (const required of [
+    'import_step',
+    'stage_mate',
+    'stage_measurement',
+    'analyze_assembly_3d',
+    'check_interference_3d',
+    'analyze_thermal_stackup',
+    'compare_design_scenarios',
+    'undo_draft',
+    'render_preview_png',
+  ]) {
     assert(names.has(required), `Missing tool in tools/list: ${required}`)
   }
   for (const tool of listed.tools) {
@@ -331,6 +341,58 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   assert(optRes.structuredContent.optimized.cpk >= 1.329)
   assert(optRes.structuredContent.tightenCount >= 1)
   assert(optRes.structuredContent.relaxCount >= 1)
+  assert(optRes.structuredContent.allocations[0].recommendedItGrade)
+  assert(optRes.structuredContent.allocations[0].recommendedProcess)
+
+  // 9c. analyze_thermal_stackup across -40/20/85C
+  const thermalRes = await cloud.rpc('tools/call', {
+    name: 'analyze_thermal_stackup',
+    arguments: {
+      lslMm: -0.25,
+      uslMm: 0.25,
+      nominalClearanceMm: 0.05,
+      temperaturesC: [-40, 20, 85],
+      parts: [
+        { id: 'h', name: '壳体', materialId: 'al-6061', lengthMm: 100, sign: 1, toleranceMm: 0.06 },
+        { id: 's', name: '主轴', materialId: 'steel-45', lengthMm: 100, sign: -1, toleranceMm: 0.04 },
+      ],
+    },
+  })
+  assert(!thermalRes.isError, `analyze_thermal_stackup failed: ${JSON.stringify(thermalRes)}`)
+  assert.equal(thermalRes.structuredContent.ok, true)
+  assert.equal(thermalRes.structuredContent.conditions.length, 3)
+  assert(thermalRes.structuredContent.worstCaseCondition)
+
+  // 9d. compare_design_scenarios Pareto frontier
+  const paretoRes = await cloud.rpc('tools/call', {
+    name: 'compare_design_scenarios',
+    arguments: {
+      lslMm: -0.2,
+      uslMm: 0.2,
+      scenarios: [
+        {
+          id: 'base',
+          name: '基线方案',
+          items: [
+            { id: 'a', name: '壳体', toleranceMm: 0.12, nominalMm: 50 },
+            { id: 'b', name: '端盖', toleranceMm: 0.10, nominalMm: 50 },
+          ],
+        },
+        {
+          id: 'opt',
+          name: '优化方案',
+          items: [
+            { id: 'a', name: '壳体', toleranceMm: 0.04, nominalMm: 50 },
+            { id: 'b', name: '端盖', toleranceMm: 0.06, nominalMm: 50 },
+          ],
+        },
+      ],
+    },
+  })
+  assert(!paretoRes.isError, `compare_design_scenarios failed: ${JSON.stringify(paretoRes)}`)
+  assert.equal(paretoRes.structuredContent.ok, true)
+  assert.equal(paretoRes.structuredContent.scenarios.length, 2)
+  assert(paretoRes.structuredContent.paretoOptimalIds.length >= 1)
 
   // 10. undo_draft rolls back to previous checkpoint
   const undone = await cloud.rpc('tools/call', {
@@ -369,6 +431,39 @@ test('AgentArts 4-role ACL from cloud/agentarts/roles.json enforces per-role too
   }, 'agentarts-validation-key-0123456789')
   assert.equal(forbidden.isError, true)
   assert.match(forbidden.content[0].text, /TOOL_FORBIDDEN/)
+})
+
+test('POST /commit with reviewNote persists lesson and returns structured ragLesson Markdown for AgentArts RAG', async t => {
+  const { createHttpTransport } = await import('../../src/transport/httpTransport.ts')
+  const cloud = await startCloud(t)
+  const transport = createHttpTransport({ baseUrl: cloud.origin, apiKey, approvalSecret: human })
+
+  const created = await transport.createProject({ name: 'RAG 经验回流测试', template: 'builtin-shaft-spacer' })
+  assert.equal(created.ok, true)
+  const { projectId, baseRevision, draftRevision } = created.value
+  assert(draftRevision, 'Expected draftRevision on builtin-shaft-spacer')
+
+  const lease = await transport.acquireWriter({ projectId, expectedWriterEpoch: 0 })
+  assert.equal(lease.ok, true)
+
+  const review = await transport.getReview({ projectId, draftRevision })
+  assert.equal(review.ok, true)
+  assert(review.value.confirmationToken, 'Expected confirmationToken from getReview')
+
+  const committed = await transport.commitDraft({
+    projectId,
+    baseRevision,
+    draftRevision,
+    checksetFingerprint: review.value.review.checksetFingerprint,
+    confirmationToken: review.value.confirmationToken,
+    requestId: 'req-rag-1',
+    reviewNote: '铝合金壳体与45钢主轴在-40℃下热失配显著，需将端面公差控制在IT7。',
+  })
+  assert.equal(committed.ok, true, JSON.stringify(committed))
+  assert(committed.value.ragLesson, 'Expected ragLesson in commit response')
+  assert.equal(committed.value.ragLesson.projectName, 'RAG 经验回流测试')
+  assert(committed.value.ragLesson.ragMarkdown.includes('铝合金壳体与45钢主轴'))
+  assert(committed.value.ragLesson.ragMarkdown.includes(committed.value.committedRevision))
 })
 
 test('ObsSqliteStorageAdapter offloads binaries to OBS with HMAC signatures, presigns downloads, and persists audit events in SQLite', async t => {

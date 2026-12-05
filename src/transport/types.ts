@@ -135,13 +135,23 @@ export interface WriterState {
   draftRevision: string | null
 }
 
+export interface RagLessonRecord {
+  readonly lessonId: string
+  readonly projectName: string
+  readonly committedRevision: string
+  readonly reviewNote: string
+  readonly ragMarkdown: string
+}
+
 export interface CommitDraftRequest extends Omit<M3CommitApprovedDraftRequest, 'checkSetFingerprint'> {
   checksetFingerprint: string
   webhook?: { url: string }
+  reviewNote?: string
 }
 
 export type CommitDraftResult = Omit<M3CommitApprovedDraftResult, 'checkSetFingerprint'> & {
   checksetFingerprint: string
+  ragLesson?: RagLessonRecord
 }
 
 export interface AttachmentUpload extends ProjectRef {
