@@ -1,0 +1,92 @@
+{
+  "tools": [
+    {
+      "name": "import_step",
+      "description": "使用 OCCT 几何内核导入 STEP 模型（支持云端附件虚拟路径 /api/v1/projects/{id}/attachments/{attId} 或受限 https:// 文件 URL）并写入项目 assembly3d 草稿。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "stepSource": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "fileName": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "replaceExisting": { "type": "boolean" }
+        },
+        "required": ["projectId", "stepSource"]
+      }
+    },
+    {
+      "name": "stage_mate",
+      "description": "向当前 3D 装配草稿暂存或更新一条配合约束（mate），自动保存回滚检查点且不推进正式版本。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "mate": { "type": "object" }
+        },
+        "required": ["projectId", "mate"]
+      }
+    },
+    {
+      "name": "stage_measurement",
+      "description": "向当前 3D 装配草稿暂存或更新一条 3D 测量环（measurement），自动保存回滚检查点且不推进正式版本。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "measurement": { "type": "object" }
+        },
+        "required": ["projectId", "measurement"]
+      }
+    },
+    {
+      "name": "analyze_assembly_3d",
+      "description": "只读分析当前项目的 3D 装配：支持 solve（名义 SE(3) 求解）、simulate（3D 蒙特卡洛公差仿真）与 suggest-mates（基于拓扑生成待确认配合草案）。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "operation": { "type": "string", "enum": ["solve", "simulate", "suggest-mates"] },
+          "fixedPartIds": { "type": "array", "items": { "type": "string" } },
+          "samples": { "type": "integer", "minimum": 10000, "maximum": 50000 },
+          "seed": { "type": "integer", "minimum": 0 },
+          "bins": { "type": "integer", "minimum": 1, "maximum": 200 },
+          "limits": { "type": "object" },
+          "parameters": { "type": "array", "items": { "type": "object" } },
+          "candidates": { "type": "object" },
+          "evidenceByFeature": { "type": "object" }
+        },
+        "required": ["projectId", "operation"]
+      }
+    },
+    {
+      "name": "undo_draft",
+      "description": "将当前项目草稿回滚至上一次暂存检查点，不改动已提交的正式版本。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "required": ["projectId"]
+      }
+    },
+    {
+      "name": "render_preview_png",
+      "description": "只读渲染当前项目的 PNG 视觉预览（Base64 编码 + SHA-256），供 Agent 视觉自检或工作流审阅。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "width": { "type": "integer", "minimum": 320, "maximum": 2400 },
+          "height": { "type": "integer", "minimum": 240, "maximum": 1800 }
+        },
+        "required": ["projectId"]
+      }
+    }
+  ]
+}

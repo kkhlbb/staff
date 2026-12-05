@@ -42,7 +42,9 @@ export function configFrom(env = process.env, options = {}) {
     if (url.search) throw Error('Model base URLs must not contain query parameters')
     return url.href.replace(/\/$/, '')
   }))
-  const feature3dAssemblyM1 = env.FEATURE_3D_ASSEMBLY_M1 === 'true' || env.FEATURE_3D_ASSEMBLY_M1 === '1'
+  const feature3dAssemblyM1 = env.FEATURE_3D_ASSEMBLY_M1 === undefined
+    ? true
+    : env.FEATURE_3D_ASSEMBLY_M1 === 'true' || env.FEATURE_3D_ASSEMBLY_M1 === '1'
   const kernelAvailable = options.assemblyKernelAvailable ?? hasAssemblyKernel()
   if (feature3dAssemblyM1 && !kernelAvailable) {
     throw Error('FEATURE_3D_ASSEMBLY_M1 requires the Track B assembly kernel')
@@ -57,6 +59,8 @@ export function configFrom(env = process.env, options = {}) {
     origin: env.CUNLIAN_PUBLIC_ORIGIN ? endpoint(env.CUNLIAN_PUBLIC_ORIGIN).origin : null,
     proxies: new Set((env.CUNLIAN_TRUSTED_PROXIES ?? '').split(',').filter(Boolean)),
     principals, models, feature3dAssemblyM1,
+    safeFetchLookup: options.safeFetchLookup,
+    safeFetchImpl: options.safeFetchImpl,
     webhookUrl(value) {
       let url
       try { url = endpoint(value) } catch { throw new HttpError(422, 'WEBHOOK_URL_FORBIDDEN') }

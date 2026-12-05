@@ -8,19 +8,43 @@
     "design": {
       "write": true,
       "takeover": false,
-      "tools": ["readWriterContext", "acquireWriter", "stageChange", "moveRightHoleX", "revokeWriter"],
-      "advancedTools": ["stage_datum", "stage_gdt", "stage_physics", "import_mic_matrix", "analyze_gdt_stackup", "analyze_compliant_stackup"]
+      "tools": [
+        "readWriterContext",
+        "acquireWriter",
+        "import_step",
+        "stage_mate",
+        "stage_measurement",
+        "stage_datum",
+        "stage_gdt",
+        "stage_physics",
+        "import_mic_matrix",
+        "undo_draft",
+        "revokeWriter"
+      ],
+      "legacyTools": ["stageChange", "moveRightHoleX"]
     },
     "validation": {
       "write": false,
       "takeover": false,
-      "tools": ["calc_chain", "check_requirement", "render_drawing"]
+      "tools": [
+        "analyze_assembly_3d",
+        "analyze_gdt_stackup",
+        "analyze_compliant_stackup",
+        "render_preview_png",
+        "render_drawing",
+        "calc_chain",
+        "check_requirement"
+      ]
     },
     "reporting": {
       "write": false,
       "takeover": false,
-      "tools": ["describe_project", "getContext", "getExternalActivities"],
-      "advancedTools": ["export_simulation_report"]
+      "tools": [
+        "describe_project",
+        "getContext",
+        "getExternalActivities",
+        "export_simulation_report"
+      ]
     }
   },
   "workflow": {

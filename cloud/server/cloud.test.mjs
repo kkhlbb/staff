@@ -55,7 +55,7 @@ function form(kind, fileName, file) {
 }
 
 test('HTTP, remote MCP, and all five same-source numerical scenarios', async t => {
-  const { start } = await fixture(t)
+  const { start } = await fixture(t, { FEATURE_3D_ASSEMBLY_M1: 'false' })
   const service = await start()
   try {
     await runScenario({ origin: service.origin, apiKey, peerKey, human, taskbook })
@@ -74,8 +74,10 @@ test('project attachments, archive import, and formal revisions round-trip throu
     await value(await service.request(path + '/writer', { method: 'POST', body: { expectedWriterEpoch: 0 } }))
     const data = Buffer.from('solid fixture\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid fixture\n')
     const model = await value(await service.request(path + '/attachments', { method: 'POST', body: form('stl', 'test.stl', data) }), 201)
-    const step = await value(await service.request(path + '/attachments', { method: 'POST', body: form('step', 'test.step', Buffer.from('ISO-10303-21;')) }), 422)
-    assert.equal(step.error.code, 'FEATURE_DISABLED')
+    const stepBytes = Buffer.from('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n')
+    const step = await value(await service.request(path + '/attachments', { method: 'POST', body: form('step', 'test.step', stepBytes) }), 201)
+    assert.equal(step.kind, 'step')
+    assert.deepEqual(Buffer.from(await (await service.request(step.path)).arrayBuffer()), stepBytes)
     const draftPath = path + '/drafts/' + project.draftRevision
     const review = await service.request(draftPath + '/review', { headers: { 'x-cunlian-approval': human } })
     const { review: checks } = await value(review)
@@ -189,7 +191,7 @@ test('3D cannot advertise readiness on a runtime without the assembly kernel', (
   )
 })
 
-test('dual-state FEATURE_3D_ASSEMBLY_M1 reports false by default and true when enabled with Track B kernel', async t => {
+test('dual-state FEATURE_3D_ASSEMBLY_M1 reports true by default and false when explicitly disabled', async t => {
   const offFixture = await fixture(t, { FEATURE_3D_ASSEMBLY_M1: 'false' })
   const offService = await offFixture.start()
   try {
@@ -210,7 +212,7 @@ test('dual-state FEATURE_3D_ASSEMBLY_M1 reports false by default and true when e
     await offService.close()
   }
 
-  const onFixture = await fixture(t, { FEATURE_3D_ASSEMBLY_M1: 'true' })
+  const onFixture = await fixture(t)
   const onService = await onFixture.start()
   try {
     assert.deepEqual(await (await fetch(onService.origin + '/healthz')).json(), { status: 'ok' })

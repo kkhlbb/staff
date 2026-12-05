@@ -4,6 +4,9 @@ import { exportReport } from '../../src/report/exportReport.ts'
 import { chainConclusion, REPORT_SAMPLES } from '../../src/report/chainConclusion.ts'
 import { reportRequestSchema } from '../../mcp/lib/report.ts'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { decodeProjectFile, encodeProjectFile } from '../../src/project-file/codec.ts'
 import { upgradeSnapshotToCurrent } from '../../src/project-file/upgrade.ts'
 import { createNewProjectSnapshot } from '../../desktop/main/newProject.ts'
@@ -100,7 +103,7 @@ export function createProjects(storage, engine, config) {
   }
 
   async function attachment(state, { kind, fileName, file }, principal, signal) {
-    if (kind === 'step') throw new HttpError(422, 'FEATURE_DISABLED')
+    if (kind === 'step' && !config.feature3dAssemblyM1) throw new HttpError(422, 'FEATURE_DISABLED')
     if (!file.length) throw new HttpError(422, 'EMPTY_ATTACHMENT')
     if (Object.values(state.attachments).reduce((sum, row) => sum + row.ref.byteSize, 0) + file.length > config.maxUpload) {
       throw new HttpError(413, 'PROJECT_ATTACHMENT_LIMIT')
@@ -110,6 +113,15 @@ export function createProjects(storage, engine, config) {
       kind: kind === 'stl' ? 'model' : kind, revisionId: attachmentId,
       blobKey: id('blob'), path: '/api/v1/projects/' + state.projectId + '/attachments/' + attachmentId,
       sha256: digest(file), byteSize: file.length,
+    }
+    if (kind === 'step') {
+      const header = Buffer.from(file.subarray(0, 64)).toString('utf8')
+      if (!header.includes('ISO-10303-21')) {
+        throw new HttpError(422, 'INVALID_STEP', 'STEP file must contain ISO-10303-21 header')
+      }
+      state.attachments[attachmentId] = { ref, fileName, bytes: file.toString('base64') }
+      record(state, 'attachment_uploaded', principal, { attachmentId, kind })
+      return ref
     }
     const { snapshot } = unwrap(await decodeProjectFile(Buffer.from(state.archive, 'base64')))
     const projectId = snapshot.project.id
@@ -754,5 +766,59 @@ export function createProjects(storage, engine, config) {
       }
       state.exports[revision + ':' + format] = { fingerprint: item.fingerprint, bytes: Buffer.from(item.bytes).toString('base64') }
     }),
+    async mutateArchiveWithCheckpoint(projectId, principal, signal, action, eventType = 'assembly3d_draft_staged') {
+      if (!config.feature3dAssemblyM1) throw new HttpError(422, 'FEATURE_DISABLED')
+      return mutate(projectId, principal, signal, async state => {
+        requireWriter(state, principal)
+        const directory = await mkdtemp(join(tmpdir(), 'cunlian-cloud-3d-'))
+        const archivePath = join(directory, 'project.cunlian')
+        try {
+          await writeFile(archivePath, Buffer.from(state.archive, 'base64'), { mode: 0o600 })
+          const result = await action(archivePath, state)
+          signal?.throwIfAborted()
+          const nextBytes = await readFile(archivePath)
+          const checkpoints = Array.isArray(state.checkpoints) ? [...state.checkpoints] : []
+          checkpoints.push({
+            archive: state.archive,
+            draftRevision: state.draftRevision,
+            createdAt: stamp(),
+            actor: principal.name,
+          })
+          state.checkpoints = checkpoints.slice(-10)
+          state.archive = nextBytes.toString('base64')
+          state.draftRevision = id('draft')
+          record(state, eventType, principal, { draftRevision: state.draftRevision })
+          return {
+            ...result,
+            projectId: state.projectId,
+            baseRevision: state.baseRevision,
+            draftRevision: state.draftRevision,
+            checkpointCount: state.checkpoints.length,
+          }
+        } finally {
+          await rm(directory, { recursive: true, force: true })
+        }
+      })
+    },
+    async undoDraft(projectId, principal, signal) {
+      if (!config.feature3dAssemblyM1) throw new HttpError(422, 'FEATURE_DISABLED')
+      return mutate(projectId, principal, signal, state => {
+        requireWriter(state, principal)
+        const checkpoints = Array.isArray(state.checkpoints) ? [...state.checkpoints] : []
+        const previous = checkpoints.pop()
+        if (!previous) throw new HttpError(404, 'NOTHING_TO_UNDO', 'No draft checkpoint available to undo')
+        state.checkpoints = checkpoints
+        state.archive = previous.archive
+        state.draftRevision = previous.draftRevision ?? id('draft')
+        record(state, 'draft_undone', principal, { draftRevision: state.draftRevision })
+        return {
+          ok: true,
+          projectId: state.projectId,
+          baseRevision: state.baseRevision,
+          draftRevision: state.draftRevision,
+          remainingCheckpoints: checkpoints.length,
+        }
+      })
+    },
   }
 }

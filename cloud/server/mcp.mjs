@@ -1,39 +1,80 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { findTool } from '../../mcp/tools/index.ts'
+import { runImportStep } from '../../mcp/tools/import-step.ts'
+import { runStageChange } from '../../mcp/tools/stage-draft.ts'
+import { runAssembly3d } from '../../mcp/tools/assembly-3d.ts'
+import { runRenderPreviewPng } from '../../mcp/tools/render-preview.ts'
 import { tools, validate, HttpError } from './contracts.mjs'
 import { gdtTools } from '../../mcp/lib/gdt.ts'
 import { compliantTools } from '../../mcp/lib/compliant.ts'
 import reportCatalog from '../contracts/mcp-report-tools.json' with { type: 'json' }
+import assembly3dCatalog from '../contracts/mcp-assembly-3d-tools.json' with { type: 'json' }
 import { digest } from './projects.mjs'
+import { fetchSafeHttpsBytes } from './safeFetch.mjs'
 
 const operations = tools.slice(5).map(tool => tool.name)
 const protocols = ['2025-06-18', '2025-03-26', '2024-11-05']
 const enabled = (principal, tool) => !principal.tools || principal.tools.includes(tool.name)
 
 export function createMcp(projects, config) {
-  const available = config.feature3dAssemblyM1 ? [...tools, ...gdtTools, ...compliantTools, ...reportCatalog.tools] : tools
+  const available = config.feature3dAssemblyM1
+    ? [...tools, ...assembly3dCatalog.tools, ...gdtTools, ...compliantTools, ...reportCatalog.tools]
+    : tools
   const streams = new Map()
   const exportRoot = join(config.root, 'mcp-exports')
 
-  async function fileTool(name, args, principal) {
-    const path = args.pdfPath ?? args.path
-    const match = /^\/api\/v1\/projects\/([a-z0-9-]+)\/(archive|attachments\/([a-z0-9-]+))$/i.exec(path)
+  async function resolveInputBytes(sourceRef, expectedKind, principal, signal) {
+    if (typeof sourceRef === 'string' && sourceRef.startsWith('https://')) {
+      const fetched = await fetchSafeHttpsBytes(sourceRef, {
+        maxBytes: config.maxUpload,
+        timeoutMs: config.timeoutMs,
+        signal,
+        lookup: config.safeFetchLookup,
+        fetchImpl: config.safeFetchImpl,
+      })
+      return { bytes: fetched.bytes, fileName: fetched.fileName, sourceLabel: sourceRef }
+    }
+    const match = /^\/api\/v1\/projects\/([a-z0-9-]+)\/(archive|attachments\/([a-z0-9-]+))$/i.exec(sourceRef ?? '')
     if (!match) throw new HttpError(403, 'INPUT_PATH_FORBIDDEN')
     const state = await projects.read(match[1], principal)
     const attachment = state.attachments[match[3]] ?? state.importedAttachments?.[match[3]]
-    const source = name === 'describe_project' && match[2] === 'archive'
-      ? state.archive : name === 'read_taskbook' && attachment?.ref.kind === 'pdf'
-        ? attachment.bytes : null
-    if (!source) throw new HttpError(404, 'INPUT_NOT_FOUND')
+    if (expectedKind === 'archive' && match[2] === 'archive') {
+      return { bytes: Buffer.from(state.archive, 'base64'), fileName: 'project.cunlian', sourceLabel: sourceRef }
+    }
+    if (expectedKind === 'pdf' && attachment?.ref.kind === 'pdf') {
+      return { bytes: Buffer.from(attachment.bytes, 'base64'), fileName: attachment.fileName ?? 'taskbook.pdf', sourceLabel: sourceRef }
+    }
+    if (expectedKind === 'step' && attachment?.ref.kind === 'step') {
+      return { bytes: Buffer.from(attachment.bytes, 'base64'), fileName: attachment.fileName ?? 'model.step', sourceLabel: sourceRef }
+    }
+    throw new HttpError(404, 'INPUT_NOT_FOUND')
+  }
+
+  async function fileTool(name, args, principal, signal) {
+    const path = args.pdfPath ?? args.path
+    const expectedKind = name === 'describe_project' ? 'archive' : 'pdf'
+    const resolved = await resolveInputBytes(path, expectedKind, principal, signal)
     const directory = await mkdtemp(join(tmpdir(), 'cunlian-input-'))
     const target = join(directory, name === 'describe_project' ? 'project.cunlian' : 'taskbook.pdf')
     try {
-      await writeFile(target, Buffer.from(source, 'base64'), { mode: 0o600 })
+      await writeFile(target, resolved.bytes, { mode: 0o600 })
       const result = await findTool(name).run({ ...args, [name === 'describe_project' ? 'path' : 'pdfPath']: target })
-      return { ...result, file: { ...result.file, path } }
+      return { ...result, file: { ...result.file, path: resolved.sourceLabel } }
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+
+  async function readOnlyProjectTool(projectId, principal, action) {
+    const state = await projects.read(projectId, principal)
+    const directory = await mkdtemp(join(tmpdir(), 'cunlian-ro-3d-'))
+    const archivePath = join(directory, 'project.cunlian')
+    try {
+      await writeFile(archivePath, Buffer.from(state.archive, 'base64'), { mode: 0o600 })
+      return await action(archivePath, state)
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
@@ -47,7 +88,48 @@ export function createMcp(projects, config) {
     switch (name) {
       case 'capabilities': return { protocol: 1, operations, draftOperations: ['createSpacerDraft', 'resumeSpacerDraft'] }
       case 'read_taskbook':
-      case 'describe_project': return fileTool(name, args, principal)
+      case 'describe_project': return fileTool(name, args, principal, signal)
+      case 'import_step': {
+        const resolved = await resolveInputBytes(args.stepSource, 'step', principal, signal)
+        const rawName = args.fileName ?? resolved.fileName ?? 'model.step'
+        const safeName = rawName.toLowerCase().endsWith('.step') || rawName.toLowerCase().endsWith('.stp')
+          ? basename(rawName)
+          : `${basename(rawName)}.step`
+        return projects.mutateArchiveWithCheckpoint(projectId, principal, signal, async archivePath => {
+          const stepDir = await mkdtemp(join(tmpdir(), 'cunlian-step-in-'))
+          const stepFile = join(stepDir, safeName)
+          try {
+            await writeFile(stepFile, resolved.bytes, { mode: 0o600 })
+            return await runImportStep({
+              path: archivePath,
+              stepPath: stepFile,
+              replaceExisting: args.replaceExisting ?? true,
+            })
+          } finally {
+            await rm(stepDir, { recursive: true, force: true })
+          }
+        }, 'step_imported')
+      }
+      case 'stage_mate':
+        return projects.mutateArchiveWithCheckpoint(projectId, principal, signal, archivePath =>
+          runStageChange({ path: archivePath, operation: 'stage_mate', mate: args.mate }), 'mate_staged')
+      case 'stage_measurement':
+        return projects.mutateArchiveWithCheckpoint(projectId, principal, signal, archivePath =>
+          runStageChange({ path: archivePath, operation: 'stage_measurement', measurement: args.measurement }), 'measurement_staged')
+      case 'undo_draft':
+        return projects.undoDraft(projectId, principal, signal)
+      case 'analyze_assembly_3d':
+        return readOnlyProjectTool(projectId, principal, archivePath => {
+          const { projectId: _pid, ...rest } = args
+          return runAssembly3d({ ...rest, path: archivePath })
+        })
+      case 'render_preview_png':
+        return readOnlyProjectTool(projectId, principal, async archivePath => {
+          const { projectId: _pid, ...rest } = args
+          const result = await runRenderPreviewPng({ ...rest, path: archivePath })
+          const pngBase64 = result.path ? (await readFile(result.path)).toString('base64') : undefined
+          return { ...result, path: undefined, svgPath: undefined, pngBase64 }
+        })
       case 'calc_chain':
       case 'check_requirement': return findTool(name).run(args)
       case 'render_drawing': {

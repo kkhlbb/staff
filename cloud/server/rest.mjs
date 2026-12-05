@@ -34,7 +34,7 @@ export function createRest(projects, engine, config) {
       case '/attachments/{attachmentId}': {
         const attachment = state.attachments[attachmentId] ?? state.importedAttachments?.[attachmentId]
         if (!attachment?.bytes) throw new HttpError(404, 'ATTACHMENT_NOT_FOUND')
-        if (attachment.ref.kind === 'step') throw new HttpError(422, 'FEATURE_DISABLED')
+        if (attachment.ref.kind === 'step' && !config.feature3dAssemblyM1) throw new HttpError(422, 'FEATURE_DISABLED')
         return binary(Buffer.from(attachment.bytes, 'base64'), 'application/octet-stream')
       }
       case '/writer/takeover': return projects.lease(projectId, 'takeover', body, principal, signal)
