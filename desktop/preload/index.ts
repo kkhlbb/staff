@@ -1,70 +1,23 @@
-import type { M3ExternalProjectEvent } from '../shared/project-agent/m3-lifecycle'
-import type { M2PreviewEvent, M2Result } from '../shared/project-agent/m2-preview'
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { M1ModelResult } from '../shared/project-agent/m1-model-api'
 import type {
   CliAgentDetection,
   CliChatEvent,
   CliChatSendResult,
-  EvaluateAssemblyGeometryResult,
-  ExportAssemblyCadResult,
-  ImportStepToProjectResult,
   M1WorkbenchEvent,
-  RunAssemblySolverResult,
-  StageAssemblyPatchResult,
-  SuggestAssemblyMatesResult,
 } from '../shared/project-agent/m1-workbench'
-import {
-  contextBridge,
-  ipcRenderer,
-  type IpcRendererEvent,
-} from 'electron'
+import type { M2PreviewEvent, M2Result } from '../shared/project-agent/m2-preview'
+import type { M3ExternalProjectEvent } from '../shared/project-agent/m3-lifecycle'
 import {
   IPC_CHANNELS,
-  M1_READ_CAPABILITIES,
   IPC_EVENTS,
+  M1_READ_CAPABILITIES,
   type CunlianApi,
   type CunlianDesktopApi,
-  type WindowChromeInfo,
-  type EditorFlushRequest,
   type EditorFlushedPayload,
-  type FeatureFlagsValue,
-  type IpcResult,
+  type EditorFlushRequest,
   type MenuActionPayload,
-  type MigrationCommitValue,
-  type MigrationInspectValue,
-  type ModelCommitValue,
-  type ModelLinkValue,
-  type ModelPickValue,
-  type ModelReadValue,
-  type DrawingExportValue,
-  type StepExportValue,
-  type DrawingUpdateValue,
-  type ChangeApplyValue,
-  type ChangeCompareValueResponse,
-  type ChangeDraftValue,
-  type ChangePreviewValue,
-  type ChangeRestoreValue,
-  type ProjectOpenValue,
-  type ProjectRevealValue,
-  type ProjectSaveValue,
-  type ProjectStageValue,
-  type RecentProjectItem,
-  type RecentProjectListValue,
-  type RecoveryListValue,
-  type RequestCloseResult,
-  type SessionReattachValue,
-  type SourceReadValue,
-  type SourceImportValue,
-  type SketchImageImportValue,
-  type SketchIngestValue,
-  type RequirementEditValue,
-  type RequirementConfirmValue,
-  type ExtractionRunValue,
-  type ExtractionDecideValue,
-  type ExtractionCancelValue,
-  type ExtractionDeleteDraftValue,
-  type ExtractionAttestUnitsValue,
-  type ExtractionBatchValue,
+  type WindowChromeInfo,
 } from '../shared/contracts'
 
 /**
@@ -73,70 +26,235 @@ import {
  * - 订阅时剥离 Electron 的 event 对象，返回取消订阅函数；
  * - 入参由 renderer 侧尽量收紧，主进程仍会独立校验 schema 与 sender。
  */
-function subscribe<T>(
-  channel: string,
-  listener: (payload: T) => void,
-): () => void {
-  const wrapped = (_event: IpcRendererEvent, payload: T): void => {
-    listener(payload)
-  }
+function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
+  const wrapped = (_event: IpcRendererEvent, payload: T): void => listener(payload)
   ipcRenderer.on(channel, wrapped)
   return () => {
     ipcRenderer.removeListener(channel, wrapped)
   }
 }
 
-async function invokeM1<T>(channel: string, ...args: unknown[]): Promise<M1ModelResult<T>> {
+async function invokeResult<T>(
+  channel: string,
+  code: 'DISCONNECTED' | 'BACKEND_UNAVAILABLE',
+  message: string,
+  ...args: unknown[]
+): Promise<M2Result<T>> {
   try {
-    return await ipcRenderer.invoke(channel, ...args)
+    return (await ipcRenderer.invoke(channel, ...args)) as M2Result<T>
   } catch {
-    return { ok: false, error: { code: 'DISCONNECTED', message: 'M1 工作台连接已断开' } }
+    return { ok: false, error: { code, message } }
   }
 }
 
-async function invokeM3<T>(channel: string, request: unknown): Promise<M2Result<T>> {
+async function invokeFlat<T>(channel: string, message: string, ...args: unknown[]): Promise<T> {
   try {
-    return await ipcRenderer.invoke(channel, request)
+    return (await ipcRenderer.invoke(channel, ...args)) as T
   } catch {
-    return { ok: false, error: { code: 'BACKEND_UNAVAILABLE', message: '项目连接已断开' } }
+    return { ok: false, code: 'DISCONNECTED', message } as T
   }
 }
 
-async function invokeM2<T>(channel: string, request: unknown): Promise<M2Result<T>> {
+const invokeM1 = <T>(channel: string, ...args: unknown[]): Promise<M1ModelResult<T>> =>
+  invokeResult<T>(channel, 'DISCONNECTED', 'M1 工作台连接已断开', ...args) as Promise<M1ModelResult<T>>
+
+const invokeM2 = <T>(channel: string, request: unknown): Promise<M2Result<T>> =>
+  invokeResult<T>(channel, 'DISCONNECTED', 'M2 预览连接已断开', request)
+
+const invokeM3 = <T>(channel: string, request: unknown): Promise<M2Result<T>> =>
+  invokeResult<T>(channel, 'BACKEND_UNAVAILABLE', '项目连接已断开', request)
+
+/** 统一管理带 subscriptionId 的主进程事件订阅与退订。 */
+async function subscribeScoped<TEvent>(options: {
+  readonly eventChannel: string
+  readonly subscribeChannel: string
+  readonly unsubscribeChannel: string
+  readonly subscribeArgs: (subscriptionId: string) => unknown[]
+  readonly filter?: (value: TEvent) => boolean
+  readonly disconnectCode?: 'DISCONNECTED' | 'BACKEND_UNAVAILABLE'
+  readonly disconnectMessage?: string
+  readonly listener: (value: TEvent) => void
+}): Promise<M2Result<{ readonly subscriptionId: string; readonly unsubscribe: () => void }>> {
+  const subscriptionId = globalThis.crypto.randomUUID()
+  let active = true
+  const receive = (_event: unknown, id: string, value: TEvent) => {
+    if (active && id === subscriptionId && (!options.filter || options.filter(value))) {
+      options.listener(value)
+    }
+  }
+  const remove = () => {
+    active = false
+    ipcRenderer.removeListener(options.eventChannel, receive)
+  }
+  ipcRenderer.on(options.eventChannel, receive)
   try {
-    return await ipcRenderer.invoke(channel, request)
+    const result = (await ipcRenderer.invoke(
+      options.subscribeChannel,
+      ...options.subscribeArgs(subscriptionId),
+    )) as M2Result<{ readonly subscriptionId?: string }>
+    if (!result.ok) {
+      remove()
+      return result
+    }
+    return {
+      ok: true,
+      value: {
+        ...result.value,
+        subscriptionId: result.value?.subscriptionId ?? subscriptionId,
+        unsubscribe() {
+          if (!active) return
+          remove()
+          void ipcRenderer.invoke(options.unsubscribeChannel, subscriptionId).catch(() => {})
+        },
+      },
+    }
   } catch {
-    return { ok: false, error: { code: 'DISCONNECTED', message: 'M2 预览连接已断开' } }
+    remove()
+    return {
+      ok: false,
+      error: {
+        code: options.disconnectCode ?? 'DISCONNECTED',
+        message: options.disconnectMessage ?? '订阅连接已断开',
+      },
+    }
   }
 }
 
-const api: CunlianApi = {
-  getFeatureFlags: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.featureFlagsGet, {}) as Promise<IpcResult<FeatureFlagsValue>>,
-  setFeature3dAssemblyM1: (enabled) =>
-    ipcRenderer.invoke(IPC_CHANNELS.featureFlagsSet3dAssemblyM1, { enabled }) as Promise<
-      IpcResult<FeatureFlagsValue>
-    >,
-  getGdtCapability: () => invokeM1(IPC_CHANNELS.gdt, 'capabilities'),
-  stageDatum: request => invokeM1(IPC_CHANNELS.gdt, 'stage_datum', request),
-  stageGdt: request => invokeM1(IPC_CHANNELS.gdt, 'stage_gdt', request),
-  analyzeGdtStackup: request => invokeM1(IPC_CHANNELS.gdt, 'analyze_gdt_stackup', request),
-  stagePhysics: request => invokeM1(IPC_CHANNELS.gdt, 'stage_physics', request),
-  importMicMatrix: request => invokeM1(IPC_CHANNELS.gdt, 'import_mic_matrix', request),
-  exportSimulationReport: request => invokeM1(IPC_CHANNELS.gdt, 'export_simulation_report', request),
-  analyzeCompliantStackup: request => invokeM1(IPC_CHANNELS.gdt, 'analyze_compliant_stackup', request),
-  detectFeaSidecars: () => invokeM1(IPC_CHANNELS.gdt, 'detect_fea_sidecars'),
-  detectM1LocalAgents: () => invokeM1(IPC_CHANNELS.detectM1LocalAgents),
-  registerM1LocalAgent: request => invokeM1(IPC_CHANNELS.registerM1LocalAgent, request),
-  listM1ModelApiModels: request => invokeM1(IPC_CHANNELS.listM1ModelApiModels, request),
-  getM1LocalAgentInstallInfo: () => invokeM1(IPC_CHANNELS.getM1LocalAgentInstallInfo),
-  getM1ConnectionStatus: request => invokeM1(IPC_CHANNELS.getM1ConnectionStatus, request),
-  testM1ModelApiConnection: request => invokeM1(IPC_CHANNELS.testM1ModelApiConnection, request),
-  sendM1ChatMessage: request => invokeM1(IPC_CHANNELS.sendM1ChatMessage, request),
-  cancelM1ChatMessage: request => invokeM1(IPC_CHANNELS.cancelM1ChatMessage, request),
-  getM1ExternalActivities: request => invokeM1(IPC_CHANNELS.getM1ExternalActivities, request),
-  reconnectM1Session: request => invokeM1(IPC_CHANNELS.reconnectM1Session, request),
-  takeoverM1Draft: request => invokeM1(IPC_CHANNELS.takeoverM1Draft, request),
+/** 声明式单参直通 IPC 绑定表。 */
+const DIRECT_CHANNEL_MAP = {
+  requestM1ProjectAuthorization: IPC_CHANNELS.m1RequestAuthorization,
+  revokeM1ProjectAuthorization: IPC_CHANNELS.m1RevokeAuthorization,
+  getM1ProjectContext: IPC_CHANNELS.m1GetProjectContext,
+  readM1ProjectEvents: IPC_CHANNELS.m1ReadProjectEvents,
+  subscribeM1ProjectEvents: IPC_CHANNELS.m1SubscribeProjectEvents,
+  cancelM1ProjectSubscription: IPC_CHANNELS.m1CancelProjectSubscription,
+  stepExport: IPC_CHANNELS.stepExport,
+  stepCancel: IPC_CHANNELS.stepCancel,
+  newProject: IPC_CHANNELS.projectNew,
+  stageDraft: IPC_CHANNELS.projectStage,
+  saveProject: IPC_CHANNELS.projectSave,
+  saveProjectAs: IPC_CHANNELS.projectSaveAs,
+  relinkRecent: IPC_CHANNELS.recentRelink,
+  restoreRecovery: IPC_CHANNELS.recoveryRestore,
+  readAttachment: IPC_CHANNELS.sourceRead,
+  revealProject: IPC_CHANNELS.projectReveal,
+  inspectV2: IPC_CHANNELS.migrationInspect,
+  commitV2: IPC_CHANNELS.migrationCommit,
+  pickModel: IPC_CHANNELS.modelPick,
+  readModel: IPC_CHANNELS.modelRead,
+  commitModel: IPC_CHANNELS.modelCommit,
+  releaseModel: IPC_CHANNELS.modelRelease,
+  linkModel: IPC_CHANNELS.modelLink,
+  updateSpacerDrawing: IPC_CHANNELS.drawingUpdateSpacer,
+  exportDrawingPdf: IPC_CHANNELS.drawingExportPdf,
+  exportDrawingSvg: IPC_CHANNELS.drawingExportSvg,
+  exportDrawingDxfR12: IPC_CHANNELS.drawingExportDxfR12,
+  exportDrawingDxf2000: IPC_CHANNELS.drawingExportDxf2000,
+  stageChangeDraft: IPC_CHANNELS.changeStage,
+  previewChange: IPC_CHANNELS.changePreview,
+  applyChange: IPC_CHANNELS.changeApply,
+  bindParameter: IPC_CHANNELS.changeBind,
+  unbindParameter: IPC_CHANNELS.changeUnbind,
+  compareDrawings: IPC_CHANNELS.changeCompare,
+  restoreRevisionDraft: IPC_CHANNELS.changeRestore,
+  importSource: IPC_CHANNELS.sourceImport,
+  importSketchImage: IPC_CHANNELS.sketchImageImport,
+  ingestSketchReadings: IPC_CHANNELS.sketchIngestReadings,
+  stageRequirementEdit: IPC_CHANNELS.requirementEdit,
+  confirmRequirement: IPC_CHANNELS.requirementConfirm,
+  runExtraction: IPC_CHANNELS.extractionRun,
+  decideExtraction: IPC_CHANNELS.extractionDecide,
+  cancelExtraction: IPC_CHANNELS.extractionCancel,
+  deleteExtractionDraft: IPC_CHANNELS.extractionDeleteDraft,
+  confirmExtractionBatch: IPC_CHANNELS.extractionConfirmBatch,
+  attestExtractionUnits: IPC_CHANNELS.extractionAttestUnits,
+  revokeExtractionUnits: IPC_CHANNELS.extractionRevokeUnits,
+} as const
+
+/** 声明式无参（默认传 `{}`）直通 IPC 绑定表。 */
+const EMPTY_ARG_CHANNEL_MAP = {
+  getFeatureFlags: IPC_CHANNELS.featureFlagsGet,
+  listRecent: IPC_CHANNELS.recentList,
+  listRecovery: IPC_CHANNELS.recoveryList,
+  reattachSession: IPC_CHANNELS.sessionReattach,
+  requestClose: IPC_CHANNELS.windowRequestClose,
+} as const
+
+/** 声明式 M1 / M2 / M3 带断连兜底的 IPC 绑定表。 */
+const M1_CHANNEL_MAP = {
+  detectM1LocalAgents: IPC_CHANNELS.detectM1LocalAgents,
+  registerM1LocalAgent: IPC_CHANNELS.registerM1LocalAgent,
+  listM1ModelApiModels: IPC_CHANNELS.listM1ModelApiModels,
+  getM1LocalAgentInstallInfo: IPC_CHANNELS.getM1LocalAgentInstallInfo,
+  getM1ConnectionStatus: IPC_CHANNELS.getM1ConnectionStatus,
+  testM1ModelApiConnection: IPC_CHANNELS.testM1ModelApiConnection,
+  sendM1ChatMessage: IPC_CHANNELS.sendM1ChatMessage,
+  cancelM1ChatMessage: IPC_CHANNELS.cancelM1ChatMessage,
+  getM1ExternalActivities: IPC_CHANNELS.getM1ExternalActivities,
+  reconnectM1Session: IPC_CHANNELS.reconnectM1Session,
+  takeoverM1Draft: IPC_CHANNELS.takeoverM1Draft,
+} as const
+
+const M2_CHANNEL_MAP = {
+  getM2PreviewSnapshot: IPC_CHANNELS.getM2PreviewSnapshot,
+  locateM2Evidence: IPC_CHANNELS.locateM2Evidence,
+  retryM2Drawing: IPC_CHANNELS.retryM2Drawing,
+  submitM2Clarification: IPC_CHANNELS.submitM2Clarification,
+} as const
+
+const M3_CHANNEL_MAP = {
+  commitM3ApprovedDraft: IPC_CHANNELS.commitM3ApprovedDraft,
+  undoDraftChange: IPC_CHANNELS.undoDraftChange,
+  getMigrationReport: IPC_CHANNELS.getMigrationReport,
+  openExternalProjectResult: IPC_CHANNELS.openExternalProjectResult,
+} as const
+
+const GDT_ACTION_MAP = {
+  getGdtCapability: 'capabilities',
+  stageDatum: 'stage_datum',
+  stageGdt: 'stage_gdt',
+  analyzeGdtStackup: 'analyze_gdt_stackup',
+  stagePhysics: 'stage_physics',
+  importMicMatrix: 'import_mic_matrix',
+  exportSimulationReport: 'export_simulation_report',
+  analyzeCompliantStackup: 'analyze_compliant_stackup',
+  detectFeaSidecars: 'detect_fea_sidecars',
+} as const
+
+const FLAT_FALLBACK_CHANNEL_MAP = {
+  importStepToProject: [IPC_CHANNELS.importStepToProject, 'STEP 导入连接已断开'],
+  evaluateAssemblyGeometry: [IPC_CHANNELS.evaluateAssemblyGeometry, '装配几何内核连接已断开'],
+  suggestAssemblyMates: [IPC_CHANNELS.suggestAssemblyMates, '装配配合推导连接已断开'],
+  runAssemblySolver: [IPC_CHANNELS.runAssemblySolver, '装配求解器连接已断开'],
+  exportAssemblyCad: [IPC_CHANNELS.exportAssemblyCad, 'CAD 导出连接已断开'],
+  stageAssemblyPatch: [IPC_CHANNELS.stageAssemblyPatch, '装配草稿保存连接已断开'],
+} as const
+
+function mapEntries<K extends string, V, R>(
+  record: Readonly<Record<K, V>>,
+  fn: (value: V) => R,
+): Record<K, R> {
+  const out = {} as Record<K, R>
+  for (const [key, value] of Object.entries(record) as [K, V][]) {
+    out[key] = fn(value)
+  }
+  return out
+}
+
+const api = {
+  ...mapEntries(DIRECT_CHANNEL_MAP, (ch) => (request: unknown) => ipcRenderer.invoke(ch, request)),
+  ...mapEntries(EMPTY_ARG_CHANNEL_MAP, (ch) => () => ipcRenderer.invoke(ch, {})),
+  ...mapEntries(M1_CHANNEL_MAP, (ch) => (...args: unknown[]) => invokeM1(ch, ...args)),
+  ...mapEntries(M2_CHANNEL_MAP, (ch) => (request: unknown) => invokeM2(ch, request)),
+  ...mapEntries(M3_CHANNEL_MAP, (ch) => (request: unknown) => invokeM3(ch, request)),
+  ...mapEntries(GDT_ACTION_MAP, (action) => (...args: unknown[]) => invokeM1(IPC_CHANNELS.gdt, action, ...args)),
+  ...mapEntries(FLAT_FALLBACK_CHANNEL_MAP, ([ch, msg]) => (request: unknown) => invokeFlat(ch, msg, request)),
+
+  setFeature3dAssemblyM1: (enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.featureFlagsSet3dAssemblyM1, { enabled }),
+  openProject: (request?: unknown) => ipcRenderer.invoke(IPC_CHANNELS.projectOpen, request ?? {}),
+  getM1ReadCapabilities: () => M1_READ_CAPABILITIES,
+
   detectCliAgents: async () => {
     try {
       return (await ipcRenderer.invoke(IPC_CHANNELS.detectCliAgents)) as CliAgentDetection[]
@@ -144,364 +262,59 @@ const api: CunlianApi = {
       return []
     }
   },
-  sendCliChat: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(IPC_CHANNELS.sendCliChat, request)) as CliChatSendResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: 'CLI 桥接连接已断开' }
-    }
-  },
-  stopCliChat: async (turnId) => {
+  sendCliChat: (request: unknown) =>
+    invokeFlat<CliChatSendResult>(IPC_CHANNELS.sendCliChat, 'CLI 桥接连接已断开', request),
+  stopCliChat: async (turnId: string) => {
     try {
       return (await ipcRenderer.invoke(IPC_CHANNELS.stopCliChat, turnId)) as { ok: boolean }
     } catch {
       return { ok: false }
     }
   },
-  onCliChatEvent: (listener) => subscribe<CliChatEvent>(IPC_EVENTS.cliChatEvent, listener),
-  commitM3ApprovedDraft: request => invokeM3(IPC_CHANNELS.commitM3ApprovedDraft, request),
-  undoDraftChange: request => invokeM3(IPC_CHANNELS.undoDraftChange, request),
-  getMigrationReport: request => invokeM3(IPC_CHANNELS.getMigrationReport, request),
-  openExternalProjectResult: request => invokeM3(IPC_CHANNELS.openExternalProjectResult, request),
-  subscribeM3ExternalProjectEvents: async listener => {
-    const token = globalThis.crypto.randomUUID()
-    let active = true
-    const receive = (_event: unknown, id: string, value: M3ExternalProjectEvent) => {
-      if (active && id === token) listener(value)
-    }
-    ipcRenderer.on(IPC_CHANNELS.m3ExternalProjectEvent, receive)
-    const stop = () => {
-      active = false
-      ipcRenderer.removeListener(IPC_CHANNELS.m3ExternalProjectEvent, receive)
-    }
-    const result = await invokeM3<{ subscriptionId: string }>(IPC_CHANNELS.subscribeM3ExternalProjectEvents, token)
-    if (!result.ok) {
-      stop()
-      return result
-    }
-    return { ok: true, value: { ...result.value, unsubscribe() {
-      stop()
-      void ipcRenderer.invoke(IPC_CHANNELS.unsubscribeM3ExternalProjectEvents, token).catch(() => {})
-    } } }
-  },
-  getM2PreviewSnapshot: request => invokeM2(IPC_CHANNELS.getM2PreviewSnapshot, request),
-  locateM2Evidence: request => invokeM2(IPC_CHANNELS.locateM2Evidence, request),
-  retryM2Drawing: request => invokeM2(IPC_CHANNELS.retryM2Drawing, request),
-  submitM2Clarification: request => invokeM2(IPC_CHANNELS.submitM2Clarification, request),
-  subscribeM2PreviewEvents: async (request, listener) => {
-    const subscriptionId = crypto.randomUUID()
-    const receive = (_event: unknown, id: string, value: M2PreviewEvent) => {
-      if (id === subscriptionId && value.projectId === request.projectId) listener(value)
-    }
-    const remove = () => ipcRenderer.removeListener(IPC_CHANNELS.m2PreviewEvent, receive)
-    ipcRenderer.on(IPC_CHANNELS.m2PreviewEvent, receive)
-    try {
-      const result = await ipcRenderer.invoke(IPC_CHANNELS.subscribeM2PreviewEvents, request, subscriptionId)
-      if (!result.ok) {
-        remove()
-        return result
-      }
-      let active = true
-      return { ok: true, value: { subscriptionId, unsubscribe() {
-        if (!active) return
-        active = false
-        remove()
-        void ipcRenderer.invoke(IPC_CHANNELS.unsubscribeM2PreviewEvents, subscriptionId).catch(() => {})
-      } } }
-    } catch {
-      remove()
-      return { ok: false, error: { code: 'DISCONNECTED', message: '订阅连接已断开' } }
-    }
-  },
-  subscribeM1WorkbenchEvents: async (request, listener) => {
-    const subscriptionId = crypto.randomUUID()
-    const receive = (_event: unknown, id: string, value: M1WorkbenchEvent) => {
-      if (id === subscriptionId) listener(value)
-    }
-    const remove = () => ipcRenderer.removeListener(IPC_CHANNELS.m1WorkbenchEvent, receive)
-    ipcRenderer.on(IPC_CHANNELS.m1WorkbenchEvent, receive)
-    try {
-      const result = await ipcRenderer.invoke(IPC_CHANNELS.subscribeM1WorkbenchEvents, request, subscriptionId)
-      if (!result.ok) {
-        remove()
-        return result
-      }
-      let active = true
-      return { ok: true, value: { subscriptionId, unsubscribe() {
-        if (!active) return
-        active = false
-        remove()
-        void ipcRenderer.invoke(IPC_CHANNELS.unsubscribeM1WorkbenchEvents, subscriptionId).catch(() => {})
-      } } }
-    } catch {
-      remove()
-      return { ok: false, error: { code: 'DISCONNECTED', message: '订阅连接已断开' } }
-    }
-  },
-  requestM1ProjectAuthorization: request => ipcRenderer.invoke(IPC_CHANNELS.m1RequestAuthorization, request),
-  revokeM1ProjectAuthorization: request => ipcRenderer.invoke(IPC_CHANNELS.m1RevokeAuthorization, request),
-  getM1ProjectContext: request => ipcRenderer.invoke(IPC_CHANNELS.m1GetProjectContext, request),
-  readM1ProjectEvents: request => ipcRenderer.invoke(IPC_CHANNELS.m1ReadProjectEvents, request),
-  // No listener is registered until subscription delivery is implemented.
-  subscribeM1ProjectEvents: request => ipcRenderer.invoke(IPC_CHANNELS.m1SubscribeProjectEvents, request),
-  cancelM1ProjectSubscription: request => ipcRenderer.invoke(IPC_CHANNELS.m1CancelProjectSubscription, request),
-  getM1ReadCapabilities: () => M1_READ_CAPABILITIES,
-  stepExport: (request) => ipcRenderer.invoke(IPC_CHANNELS.stepExport, request) as Promise<IpcResult<StepExportValue>>,
-  stepCancel: (request) => ipcRenderer.invoke(IPC_CHANNELS.stepCancel, request) as Promise<IpcResult<{ cancelled: boolean }>>,
-  newProject: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectNew,
-      request,
-    ) as Promise<IpcResult<ProjectOpenValue>>,
-  openProject: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectOpen,
-      request ?? {},
-    ) as Promise<IpcResult<ProjectOpenValue>>,
-  stageDraft: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectStage,
-      request,
-    ) as Promise<IpcResult<ProjectStageValue>>,
-  saveProject: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectSave,
-      request,
-    ) as Promise<IpcResult<ProjectSaveValue>>,
-  saveProjectAs: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectSaveAs,
-      request,
-    ) as Promise<IpcResult<ProjectSaveValue>>,
-  listRecent: () =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.recentList,
-      {},
-    ) as Promise<IpcResult<RecentProjectListValue>>,
-  relinkRecent: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.recentRelink,
-      request,
-    ) as Promise<IpcResult<{ item: RecentProjectItem }>>,
-  listRecovery: () =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.recoveryList,
-      {},
-    ) as Promise<IpcResult<RecoveryListValue>>,
-  restoreRecovery: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.recoveryRestore,
-      request,
-    ) as Promise<IpcResult<ProjectOpenValue>>,
-  reattachSession: () =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.sessionReattach,
-      {},
-    ) as Promise<IpcResult<SessionReattachValue>>,
-  readAttachment: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.sourceRead,
-      request,
-    ) as Promise<IpcResult<SourceReadValue>>,
-  revealProject: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.projectReveal,
-      request,
-    ) as Promise<IpcResult<ProjectRevealValue>>,
-  requestClose: () =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.windowRequestClose,
-      {},
-    ) as Promise<IpcResult<RequestCloseResult>>,
-  inspectV2: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.migrationInspect,
-      request,
-    ) as Promise<IpcResult<MigrationInspectValue>>,
-  commitV2: (request) =>
-    ipcRenderer.invoke(
-      IPC_CHANNELS.migrationCommit,
-      request,
-    ) as Promise<IpcResult<MigrationCommitValue>>,
-  onMenuAction: (listener) =>
+
+  onCliChatEvent: (listener: (payload: CliChatEvent) => void) =>
+    subscribe<CliChatEvent>(IPC_EVENTS.cliChatEvent, listener),
+  onMenuAction: (listener: (payload: MenuActionPayload) => void) =>
     subscribe<MenuActionPayload>(IPC_EVENTS.menuAction, listener),
-  onEditorFlush: (listener) =>
+  onEditorFlush: (listener: (payload: EditorFlushRequest) => void) =>
     subscribe<EditorFlushRequest>(IPC_EVENTS.editorFlush, listener),
   respondEditorFlush: (payload: EditorFlushedPayload) => {
     ipcRenderer.send(IPC_EVENTS.editorFlushed, payload)
   },
-  pickModel: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.modelPick, request) as Promise<IpcResult<ModelPickValue>>,
-  readModel: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.modelRead, request) as Promise<IpcResult<ModelReadValue>>,
-  commitModel: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.modelCommit, request) as Promise<IpcResult<ModelCommitValue>>,
-  releaseModel: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.modelRelease, request) as Promise<
-      IpcResult<{ released: boolean }>
-    >,
-  linkModel: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.modelLink, request) as Promise<IpcResult<ModelLinkValue>>,
-  updateSpacerDrawing: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.drawingUpdateSpacer, request) as Promise<
-      IpcResult<DrawingUpdateValue>
-    >,
-  exportDrawingPdf: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.drawingExportPdf, request) as Promise<
-      IpcResult<DrawingExportValue>
-    >,
-  exportDrawingSvg: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.drawingExportSvg, request) as Promise<
-      IpcResult<DrawingExportValue>
-    >,
-  exportDrawingDxfR12: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.drawingExportDxfR12, request) as Promise<
-      IpcResult<DrawingExportValue>
-    >,
-  exportDrawingDxf2000: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.drawingExportDxf2000, request) as Promise<
-      IpcResult<DrawingExportValue>
-    >,
-  stageChangeDraft: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeStage, request) as Promise<
-      IpcResult<ChangeDraftValue>
-    >,
-  previewChange: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changePreview, request) as Promise<
-      IpcResult<ChangePreviewValue>
-    >,
-  applyChange: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeApply, request) as Promise<
-      IpcResult<ChangeApplyValue>
-    >,
-  bindParameter: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeBind, request) as Promise<
-      IpcResult<ChangeDraftValue>
-    >,
-  unbindParameter: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeUnbind, request) as Promise<
-      IpcResult<ChangeDraftValue>
-    >,
-  compareDrawings: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeCompare, request) as Promise<
-      IpcResult<ChangeCompareValueResponse>
-    >,
-  restoreRevisionDraft: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.changeRestore, request) as Promise<
-      IpcResult<ChangeRestoreValue>
-    >,
-  importSource: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.sourceImport, request) as Promise<
-      IpcResult<SourceImportValue>
-    >,
-  importSketchImage: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.sketchImageImport, request) as Promise<
-      IpcResult<SketchImageImportValue>
-    >,
-  ingestSketchReadings: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.sketchIngestReadings, request) as Promise<
-      IpcResult<SketchIngestValue>
-    >,
-  stageRequirementEdit: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.requirementEdit, request) as Promise<
-      IpcResult<RequirementEditValue>
-    >,
-  confirmRequirement: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.requirementConfirm, request) as Promise<
-      IpcResult<RequirementConfirmValue>
-    >,
-  runExtraction: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionRun, request) as Promise<
-      IpcResult<ExtractionRunValue>
-    >,
-  decideExtraction: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionDecide, request) as Promise<
-      IpcResult<ExtractionDecideValue>
-    >,
-  cancelExtraction: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionCancel, request) as Promise<
-      IpcResult<ExtractionCancelValue>
-    >,
-  deleteExtractionDraft: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionDeleteDraft, request) as Promise<
-      IpcResult<ExtractionDeleteDraftValue>
-    >,
-  confirmExtractionBatch: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionConfirmBatch, request) as Promise<
-      IpcResult<ExtractionBatchValue>
-    >,
-  attestExtractionUnits: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionAttestUnits, request) as Promise<
-      IpcResult<ExtractionAttestUnitsValue>
-    >,
-  revokeExtractionUnits: (request) =>
-    ipcRenderer.invoke(IPC_CHANNELS.extractionRevokeUnits, request) as Promise<
-      IpcResult<ExtractionBatchValue>
-    >,
-  importStepToProject: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(IPC_CHANNELS.importStepToProject, request)) as ImportStepToProjectResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: 'STEP 导入连接已断开' }
-    }
-  },
-  evaluateAssemblyGeometry: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(
-        IPC_CHANNELS.evaluateAssemblyGeometry,
-        request,
-      )) as EvaluateAssemblyGeometryResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: '装配几何内核连接已断开' }
-    }
-  },
-  suggestAssemblyMates: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(
-        IPC_CHANNELS.suggestAssemblyMates,
-        request,
-      )) as SuggestAssemblyMatesResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: '装配配合推导连接已断开' }
-    }
-  },
-  runAssemblySolver: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(
-        IPC_CHANNELS.runAssemblySolver,
-        request,
-      )) as RunAssemblySolverResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: '装配求解器连接已断开' }
-    }
-  },
-  exportAssemblyCad: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(
-        IPC_CHANNELS.exportAssemblyCad,
-        request,
-      )) as ExportAssemblyCadResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: 'CAD 导出连接已断开' }
-    }
-  },
-  stageAssemblyPatch: async (request) => {
-    try {
-      return (await ipcRenderer.invoke(
-        IPC_CHANNELS.stageAssemblyPatch,
-        request,
-      )) as StageAssemblyPatchResult
-    } catch {
-      return { ok: false, code: 'DISCONNECTED', message: '装配草稿保存连接已断开' }
-    }
-  },
-}
+
+  subscribeM3ExternalProjectEvents: (listener: (value: M3ExternalProjectEvent) => void) =>
+    subscribeScoped<M3ExternalProjectEvent>({
+      eventChannel: IPC_CHANNELS.m3ExternalProjectEvent,
+      subscribeChannel: IPC_CHANNELS.subscribeM3ExternalProjectEvents,
+      unsubscribeChannel: IPC_CHANNELS.unsubscribeM3ExternalProjectEvents,
+      subscribeArgs: (id) => [id],
+      disconnectCode: 'BACKEND_UNAVAILABLE',
+      disconnectMessage: '项目连接已断开',
+      listener,
+    }),
+  subscribeM2PreviewEvents: (request: { readonly projectId: string }, listener: (value: M2PreviewEvent) => void) =>
+    subscribeScoped<M2PreviewEvent>({
+      eventChannel: IPC_CHANNELS.m2PreviewEvent,
+      subscribeChannel: IPC_CHANNELS.subscribeM2PreviewEvents,
+      unsubscribeChannel: IPC_CHANNELS.unsubscribeM2PreviewEvents,
+      subscribeArgs: (id) => [request, id],
+      filter: (value) => value.projectId === request.projectId,
+      listener,
+    }),
+  subscribeM1WorkbenchEvents: (request: unknown, listener: (value: M1WorkbenchEvent) => void) =>
+    subscribeScoped<M1WorkbenchEvent>({
+      eventChannel: IPC_CHANNELS.m1WorkbenchEvent,
+      subscribeChannel: IPC_CHANNELS.subscribeM1WorkbenchEvents,
+      unsubscribeChannel: IPC_CHANNELS.unsubscribeM1WorkbenchEvents,
+      subscribeArgs: (id) => [request, id],
+      listener,
+    }),
+} as unknown as CunlianApi
 
 contextBridge.exposeInMainWorld('cunlian', api)
 
-const platform = process.platform === 'win32' || process.platform === 'darwin'
-  ? process.platform
-  : 'linux'
+const platform =
+  process.platform === 'win32' || process.platform === 'darwin' ? process.platform : 'linux'
 
 const windowChrome: WindowChromeInfo = Object.freeze({
   platform,
