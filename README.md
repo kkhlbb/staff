@@ -17,7 +17,7 @@
 | **AI 装配配合关系草稿与人机确认闭环** | 基于装配几何特征自动生成配合关系草稿（面接触、同轴、浮动间隙等），经 SE(3) 求解器执行收敛性与欠约束诊断；**零静默改图**——必需条款未通过严禁提交正式版，所有写入授权、接管与正式提交均须人工确认并校验修订指纹（`checksetFingerprint`）。 |
 | **离线工程审计报告（HTML / PDF / CSV / JSON）** | 一键导出四格式自包含离线报告（零外部 CDN/字体依赖），内置 `EvidenceRef` 完整溯源、`appVersion` 版本标识、`projectId`、`revision`、`checksetFingerprint`、确定性随机种子 `seed`、SHA-256 摘要及 GD&T/柔性贡献度图表；桌面 IPC、MCP（`export_simulation_report`）与 Cloud REST 全链路同源一致。 |
 | **双模部署：桌面端 + 云端 / AgentArts** | **桌面端**：一键检测并配置 Claude Code / Codex / Claude Desktop / Cursor / Windsurf 的 `cunlian-local` stdio MCP 桥接 + 10 家 OpenAI 兼容内置模型 API 预设。<br>**云端 / AgentArts**：支持 Streamable HTTP MCP、OpenAPI REST、写入租约（Writer Lease）、Webhook 签名重试与只读 Web 审查台（`cloud/web`）；默认 `FEATURE_3D_ASSEMBLY_M1=false` 保持基线兼容，开启 `FEATURE_3D_ASSEMBLY_M1=true` 解锁完整 3D + GD&T + 柔性 + 报告能力。 |
-| **旧项目兼容与可回退工作台** | 完整兼容旧版 `.cunlian` 隔套一维整数 `q`（`1q = 0.0001 mm`）尺寸链项目与安装板任务书工作流，顶栏支持随时回切旧工作台（`#/desktop-legacy`）。 |
+| **旧项目数据兼容** | 完整兼容旧版 `.cunlian` 隔套一维整数 `q`（`1q = 0.0001 mm`）尺寸链项目与安装板任务书项目存档，统一在现代化 M1 双入口工作台内打开与编辑。 |
 
 ---
 
