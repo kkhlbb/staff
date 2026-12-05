@@ -10,6 +10,7 @@
  * - Never fabricates backend success when M3 narrow methods are missing.
  */
 
+import { getWindowCunlianCandidate, probeDuckBridge } from './bridgeProbe'
 import {
   normalizeWorkbenchBridgeError,
   type M1WorkbenchBridgeResult,
@@ -113,35 +114,10 @@ export interface M3WorkbenchBridgeProbe {
 }
 
 export function probeM3WorkbenchBridge(candidate: unknown): M3WorkbenchBridgeProbe {
-  const record =
-    candidate !== null && typeof candidate === 'object'
-      ? (candidate as Record<string, unknown>)
-      : null
-
-  const bindMethod = <K extends M3WorkbenchBridgeMethodName>(
-    name: K,
-  ): M3WorkbenchBridge[K] | undefined => {
-    if (!record || typeof record[name] !== 'function') {
-      return undefined
-    }
-    const fn = record[name] as (...args: unknown[]) => unknown
-    return ((...args: unknown[]) => fn.apply(record, args)) as M3WorkbenchBridge[K]
-  }
-
-  const bridge: M3WorkbenchBridge = {
-    commitM3ApprovedDraft: bindMethod('commitM3ApprovedDraft'),
-    undoDraftChange: bindMethod('undoDraftChange'),
-    getMigrationReport: bindMethod('getMigrationReport'),
-    openExternalProjectResult: bindMethod('openExternalProjectResult'),
-    subscribeM3ExternalProjectEvents: bindMethod('subscribeM3ExternalProjectEvents'),
-  }
-
-  const missingMethods: M3WorkbenchBridgeMethodName[] = []
-  for (const name of M3_WORKBENCH_BRIDGE_METHODS) {
-    if (typeof bridge[name] !== 'function') {
-      missingMethods.push(name)
-    }
-  }
+  const { bridge, missingMethods, anyAvailable } = probeDuckBridge<
+    M3WorkbenchBridge,
+    M3WorkbenchBridgeMethodName
+  >(candidate, M3_WORKBENCH_BRIDGE_METHODS)
 
   const capabilities = {
     commitM3ApprovedDraft: typeof bridge.commitM3ApprovedDraft === 'function',
@@ -154,15 +130,13 @@ export function probeM3WorkbenchBridge(candidate: unknown): M3WorkbenchBridgePro
   return {
     bridge,
     capabilities,
-    anyAvailable: Object.values(capabilities).some(Boolean),
+    anyAvailable,
     missingMethods,
   }
 }
 
 export function resolveWindowM3WorkbenchBridge(): M3WorkbenchBridgeProbe {
-  const candidate =
-    typeof window !== 'undefined' ? (window as { cunlian?: unknown }).cunlian : undefined
-  return probeM3WorkbenchBridge(candidate)
+  return probeM3WorkbenchBridge(getWindowCunlianCandidate())
 }
 
 export function normalizeM3BridgeError(error: unknown, fallbackMessage: string) {

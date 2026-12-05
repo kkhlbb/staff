@@ -5,6 +5,7 @@ import type {
   entryRequests,
 } from '../../../desktop/shared/project-agent/m1-entry-1933.ts'
 import type { M1ContextFields } from '../../../desktop/shared/project-agent/m1-fields.ts'
+import { getWindowCunlianCandidate, probeDuckBridge } from './bridgeProbe'
 import {
   isM1AuthorizationRequest,
   type M1AuthorizationRequest,
@@ -112,13 +113,10 @@ export function probeM1ReadonlyAuthBridge(candidate: unknown): M1ReadonlyBridgeP
     }
   }
 
-  const record = candidate as Record<string, unknown>
-  const missingMethods: M1ReadonlyBridgeMethodName[] = []
-  for (const methodName of M1_READONLY_REQUIRED_BRIDGE_METHODS) {
-    if (typeof record[methodName] !== 'function') {
-      missingMethods.push(methodName)
-    }
-  }
+  const { bridge: requiredBridge, missingMethods } = probeDuckBridge<
+    M1ReadonlyAuthBridge,
+    M1ReadonlyBridgeMethodName
+  >(candidate, M1_READONLY_REQUIRED_BRIDGE_METHODS)
 
   if (missingMethods.length > 0) {
     return {
@@ -128,34 +126,23 @@ export function probeM1ReadonlyAuthBridge(candidate: unknown): M1ReadonlyBridgeP
     }
   }
 
-  const requestM1ProjectAuthorization = record.requestM1ProjectAuthorization as M1ReadonlyAuthBridge['requestM1ProjectAuthorization']
-  const revokeM1ProjectAuthorization = record.revokeM1ProjectAuthorization as M1ReadonlyAuthBridge['revokeM1ProjectAuthorization']
-  const getM1ProjectContext = record.getM1ProjectContext as M1ReadonlyAuthBridge['getM1ProjectContext']
-  const readM1ProjectEvents = record.readM1ProjectEvents as M1ReadonlyAuthBridge['readM1ProjectEvents']
-  const getM1ReadCapabilities =
-    typeof record.getM1ReadCapabilities === 'function'
-      ? (record.getM1ReadCapabilities as M1ReadonlyAuthBridge['getM1ReadCapabilities'])
-      : undefined
+  const { bridge: optionalBridge } = probeDuckBridge<M1ReadonlyAuthBridge, 'getM1ReadCapabilities'>(
+    candidate,
+    ['getM1ReadCapabilities'],
+  )
 
   return {
     available: true,
     bridge: {
-      requestM1ProjectAuthorization: (req) => requestM1ProjectAuthorization.call(record, req),
-      revokeM1ProjectAuthorization: (req) => revokeM1ProjectAuthorization.call(record, req),
-      getM1ProjectContext: (req) => getM1ProjectContext.call(record, req),
-      readM1ProjectEvents: (req) => readM1ProjectEvents.call(record, req),
-      getM1ReadCapabilities: getM1ReadCapabilities
-        ? () => getM1ReadCapabilities.call(record)
-        : undefined,
+      ...(requiredBridge as M1ReadonlyAuthBridge),
+      getM1ReadCapabilities: optionalBridge.getM1ReadCapabilities,
     },
     missingMethods: [],
   }
 }
 
 export function resolveWindowM1ReadonlyAuthBridge(): M1ReadonlyBridgeProbe {
-  const candidate =
-    typeof window !== 'undefined' ? (window as { cunlian?: unknown }).cunlian : undefined
-  return probeM1ReadonlyAuthBridge(candidate)
+  return probeM1ReadonlyAuthBridge(getWindowCunlianCandidate())
 }
 
 /**

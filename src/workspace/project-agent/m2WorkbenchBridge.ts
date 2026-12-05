@@ -9,6 +9,7 @@
  * - Never fabricates backend success when M2 narrow methods are missing.
  */
 
+import { getWindowCunlianCandidate, probeDuckBridge } from './bridgeProbe'
 import {
   normalizeWorkbenchBridgeError,
   type M1WorkbenchBridgeResult,
@@ -168,35 +169,10 @@ export interface M2WorkbenchBridgeProbe {
 }
 
 export function probeM2WorkbenchBridge(candidate: unknown): M2WorkbenchBridgeProbe {
-  const record =
-    candidate !== null && typeof candidate === 'object'
-      ? (candidate as Record<string, unknown>)
-      : null
-
-  const bindMethod = <K extends M2WorkbenchBridgeMethodName>(
-    name: K,
-  ): M2WorkbenchBridge[K] | undefined => {
-    if (!record || typeof record[name] !== 'function') {
-      return undefined
-    }
-    const fn = record[name] as (...args: unknown[]) => unknown
-    return ((...args: unknown[]) => fn.apply(record, args)) as M2WorkbenchBridge[K]
-  }
-
-  const bridge: M2WorkbenchBridge = {
-    getM2PreviewSnapshot: bindMethod('getM2PreviewSnapshot'),
-    locateM2Evidence: bindMethod('locateM2Evidence'),
-    retryM2Drawing: bindMethod('retryM2Drawing'),
-    submitM2Clarification: bindMethod('submitM2Clarification'),
-    subscribeM2PreviewEvents: bindMethod('subscribeM2PreviewEvents'),
-  }
-
-  const missingMethods: M2WorkbenchBridgeMethodName[] = []
-  for (const name of M2_WORKBENCH_BRIDGE_METHODS) {
-    if (typeof bridge[name] !== 'function') {
-      missingMethods.push(name)
-    }
-  }
+  const { bridge, missingMethods, anyAvailable } = probeDuckBridge<
+    M2WorkbenchBridge,
+    M2WorkbenchBridgeMethodName
+  >(candidate, M2_WORKBENCH_BRIDGE_METHODS)
 
   const capabilities = {
     previewSnapshot: typeof bridge.getM2PreviewSnapshot === 'function',
@@ -209,15 +185,13 @@ export function probeM2WorkbenchBridge(candidate: unknown): M2WorkbenchBridgePro
   return {
     bridge,
     capabilities,
-    anyAvailable: Object.values(capabilities).some(Boolean),
+    anyAvailable,
     missingMethods,
   }
 }
 
 export function resolveWindowM2WorkbenchBridge(): M2WorkbenchBridgeProbe {
-  const candidate =
-    typeof window !== 'undefined' ? (window as { cunlian?: unknown }).cunlian : undefined
-  return probeM2WorkbenchBridge(candidate)
+  return probeM2WorkbenchBridge(getWindowCunlianCandidate())
 }
 
 export function normalizeM2BridgeError(error: unknown, fallbackMessage: string) {
