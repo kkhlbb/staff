@@ -11,6 +11,7 @@
 import { dimensionText, resolveDimension } from './formatDimension.ts'
 import { DRAFT_STATUS_TEXT, SPACER_PARAMETER_LABELS } from './types.ts'
 import type {
+  ArcGeometry,
   CircleGeometry,
   DrawingAnnotation,
   DrawingData,
@@ -71,27 +72,56 @@ function styleAttribute(styleId: string): string {
 }
 
 function renderPrimitive(primitive: DrawingPrimitive): string {
-  if (primitive.kind === 'line') {
-    const geometry = primitive.geometryMm as LineGeometry
-    return `<line x1="${number(geometry.x1)}" y1="${number(geometry.y1)}" x2="${number(geometry.x2)}" y2="${number(geometry.y2)}" ${styleAttribute(primitive.styleId)}/>`
-  }
-  if (primitive.kind === 'circle') {
-    const geometry = primitive.geometryMm as CircleGeometry
-    return `<circle cx="${number(geometry.cx)}" cy="${number(geometry.cy)}" r="${number(geometry.r)}" ${styleAttribute(primitive.styleId)}/>`
-  }
-  if (primitive.kind === 'polyline') {
-    const geometry = primitive.geometryMm as PolylineGeometry
-    return `<polyline points="${pointList(geometry.points)}" ${styleAttribute(primitive.styleId)}/>`
-  }
-  if (primitive.kind === 'text') {
-    const geometry = primitive.geometryMm as TextGeometry
-    const className = TEXT_CLASS[primitive.styleId]
-    if (className === undefined) {
-      throw new Error(`未知文字样式：${primitive.styleId}`)
+  switch (primitive.kind) {
+    case 'line': {
+      const geometry = primitive.geometryMm as LineGeometry
+      return `<line x1="${number(geometry.x1)}" y1="${number(geometry.y1)}" x2="${number(geometry.x2)}" y2="${number(geometry.y2)}" ${styleAttribute(primitive.styleId)}/>`
     }
-    return `<text x="${number(geometry.x)}" y="${number(geometry.y)}" text-anchor="${geometry.anchor}" dominant-baseline="alphabetic" class="${className}">${escapeXml(geometry.text)}</text>`
+    case 'circle': {
+      const geometry = primitive.geometryMm as CircleGeometry
+      return `<circle cx="${number(geometry.cx)}" cy="${number(geometry.cy)}" r="${number(geometry.r)}" ${styleAttribute(primitive.styleId)}/>`
+    }
+    case 'arc': {
+      const geometry = primitive.geometryMm as ArcGeometry
+      const r = geometry.radiusMm
+      if (!Number.isFinite(r) || r <= 0) {
+        throw new Error(`SVG 圆弧半径必须为正，收到 ${String(r)}`)
+      }
+      const startRad = (geometry.startAngleDeg * Math.PI) / 180
+      const endRad = (geometry.endAngleDeg * Math.PI) / 180
+      const sx = geometry.center.x + r * Math.cos(startRad)
+      const sy = geometry.center.y + r * Math.sin(startRad)
+      const ex = geometry.center.x + r * Math.cos(endRad)
+      const ey = geometry.center.y + r * Math.sin(endRad)
+      const rawSweep = ((geometry.endAngleDeg - geometry.startAngleDeg) % 360 + 360) % 360
+      const sweepDeg = rawSweep === 0 && geometry.endAngleDeg !== geometry.startAngleDeg ? 360 : rawSweep
+      const styleKey = geometry.style ?? primitive.styleId
+      if (sweepDeg >= 360 - 1e-9) {
+        const midRad = startRad + Math.PI
+        const mx = geometry.center.x + r * Math.cos(midRad)
+        const my = geometry.center.y + r * Math.sin(midRad)
+        return `<path d="M ${number(sx)} ${number(sy)} A ${number(r)} ${number(r)} 0 1 1 ${number(mx)} ${number(my)} A ${number(r)} ${number(r)} 0 1 1 ${number(sx)} ${number(sy)}" ${styleAttribute(styleKey)}/>`
+      }
+      const largeArcFlag = sweepDeg > 180 ? 1 : 0
+      return `<path d="M ${number(sx)} ${number(sy)} A ${number(r)} ${number(r)} 0 ${largeArcFlag} 1 ${number(ex)} ${number(ey)}" ${styleAttribute(styleKey)}/>`
+    }
+    case 'polyline': {
+      const geometry = primitive.geometryMm as PolylineGeometry
+      return `<polyline points="${pointList(geometry.points)}" ${styleAttribute(primitive.styleId)}/>`
+    }
+    case 'text': {
+      const geometry = primitive.geometryMm as TextGeometry
+      const className = TEXT_CLASS[primitive.styleId]
+      if (className === undefined) {
+        throw new Error(`未知文字样式：${primitive.styleId}`)
+      }
+      return `<text x="${number(geometry.x)}" y="${number(geometry.y)}" text-anchor="${geometry.anchor}" dominant-baseline="alphabetic" class="${className}">${escapeXml(geometry.text)}</text>`
+    }
+    default: {
+      const exhaustive: never = primitive.kind
+      throw new Error(`未知图元类型：${String(exhaustive)}`)
+    }
   }
-  throw new Error(`未知图元类型：${String((primitive as { kind?: unknown }).kind)}`)
 }
 
 function renderAnnotation(

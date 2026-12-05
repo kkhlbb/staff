@@ -10,7 +10,7 @@ import { createEngine } from './engine.mjs'
 import { createMcp } from './mcp.mjs'
 import { createProjects, equal } from './projects.mjs'
 import { binary, createRest } from './rest.mjs'
-import { VolumeStorageAdapter } from './storage.mjs'
+import { createStorageAdapter } from './obsStorage.mjs'
 import { startWebhooks } from './webhooks.mjs'
 
 function json(res, status, payload) {
@@ -116,7 +116,7 @@ async function staticFile(path, config) {
 export async function createCloudServer(
   config = configFrom(),
   log = row => console.log(JSON.stringify(row)),
-  storage = new VolumeStorageAdapter(config.root),
+  storage = createStorageAdapter(config),
 ) {
   await storage.init()
   const engine = createEngine(config.timeoutMs)

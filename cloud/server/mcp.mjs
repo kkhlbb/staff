@@ -7,6 +7,9 @@ import { runImportStep } from '../../mcp/tools/import-step.ts'
 import { runStageChange } from '../../mcp/tools/stage-draft.ts'
 import { runAssembly3d } from '../../mcp/tools/assembly-3d.ts'
 import { runRenderPreviewPng } from '../../mcp/tools/render-preview.ts'
+import { decodeProjectFile } from '../../src/project-file/codec.ts'
+import { detectAssemblyInterference, extractAssemblyPartBounds } from '../../src/core/geometry/interferenceCheck.mjs'
+import { optimizeToleranceAllocation } from '../../src/core/solver/toleranceOptimizer.mjs'
 import { tools, validate, HttpError } from './contracts.mjs'
 import { gdtTools } from '../../mcp/lib/gdt.ts'
 import { compliantTools } from '../../mcp/lib/compliant.ts'
@@ -130,6 +133,21 @@ export function createMcp(projects, config) {
           const pngBase64 = result.path ? (await readFile(result.path)).toString('base64') : undefined
           return { ...result, path: undefined, svgPath: undefined, pngBase64 }
         })
+      case 'check_interference_3d': {
+        const state = await projects.read(projectId, principal)
+        const decoded = await decodeProjectFile(Buffer.from(state.archive, 'base64'))
+        if (!decoded.ok) throw new HttpError(422, decoded.error.code, decoded.error.message)
+        const assembly = state.gdtDraft?.assembly ?? decoded.value.snapshot.project.assembly3d
+        if (!assembly || !Array.isArray(assembly.parts) || assembly.parts.length === 0) {
+          throw new HttpError(422, 'ASSEMBLY_REQUIRED', 'Project has no 3D assembly')
+        }
+        const partBounds = extractAssemblyPartBounds(assembly)
+        return detectAssemblyInterference(partBounds, {
+          warningThresholdMm: args.warningThresholdMm,
+        })
+      }
+      case 'optimize_tolerance_allocation':
+        return optimizeToleranceAllocation(args)
       case 'calc_chain':
       case 'check_requirement': return findTool(name).run(args)
       case 'render_drawing': {

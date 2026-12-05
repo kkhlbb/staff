@@ -293,13 +293,13 @@ export function M2CenterCanvas(props: M2CenterCanvasProps) {
         {/* Full-Bleed Single View Canvas */}
         <div className="pa-canvas-split">
           {showModelPane ? (
-            <section className="pa-viewport-card pa-viewport-clean" aria-label="三维模型视图">
+            <section className="pa-viewport-card pa-viewport-clean pa-viewport-transition" aria-label="三维模型视图">
               <CanvasModelPane {...modelPaneSharedProps} inFloatingWindow={false} />
             </section>
           ) : null}
 
           {showDrawingPane ? (
-            <section className="pa-viewport-card pa-viewport-clean pa-drawing-pane" aria-label="二维图纸视图">
+            <section className="pa-viewport-card pa-viewport-clean pa-drawing-pane pa-viewport-transition" aria-label="二维图纸视图">
               <CanvasDrawingPane {...drawingPaneProps} />
             </section>
           ) : null}

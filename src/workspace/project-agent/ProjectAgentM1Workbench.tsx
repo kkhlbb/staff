@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './ProjectAgentPanel.css'
+import './motion/industrial-motion.css'
+import { IndustrialBootSplash } from './components/IndustrialBootSplash'
 import { resolveWorkbenchTransport, type ElectronTransport } from '../../transport/electronTransport'
 import type { CliChatAttachment, Transport } from '../../transport/types'
 import {
@@ -952,6 +954,7 @@ export function ProjectAgentM1Workbench({
       aria-label="寸链 M1 双入口工作台"
       onKeyDown={session.handleWorkbenchKeyDown}
     >
+      <IndustrialBootSplash theme={session.theme} />
       {session.showOnboarding ? (
         <>
           <StartupTopBar
@@ -1190,7 +1193,7 @@ export function ProjectAgentM1Workbench({
             }}
           />
 
-          <div ref={bodyRef} className="pa-workbench-body">
+          <div ref={bodyRef} className="pa-workbench-body pa-stage-enter">
           <M2CenterCanvas
             viewMode={viewport.canvasState.viewMode}
             lastSingleTab={viewport.canvasState.lastSingleTab}

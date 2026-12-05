@@ -28,8 +28,10 @@
       "takeover": false,
       "tools": [
         "analyze_assembly_3d",
+        "check_interference_3d",
         "analyze_gdt_stackup",
         "analyze_compliant_stackup",
+        "optimize_tolerance_allocation",
         "render_preview_png",
         "render_drawing",
         "calc_chain",

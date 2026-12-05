@@ -13,6 +13,7 @@ import {
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
 import type { OnboardingStep } from '../hooks/useWorkbenchShell'
+import { OnboardingCadBackdrop } from './OnboardingCadBackdrop'
 
 export interface OnboardingProjectActionFeedback {
   readonly ok: boolean
@@ -320,6 +321,7 @@ export function OnboardingWizard({
         }
       }}
     >
+      <OnboardingCadBackdrop step={onboardingStep} />
       <section className="pa-panel pa-onboarding-container" aria-label="首次启动与连接向导">
         <div className="pa-header pa-onboarding-hero">
           <div>
@@ -344,7 +346,7 @@ export function OnboardingWizard({
         </div>
 
         {onboardingStep === 'project' ? (
-          <div className="pa-onboarding-step-body" data-testid="onboarding-step-project">
+          <div key="project" className="pa-onboarding-step-body" data-testid="onboarding-step-project">
             {/* Step 1 Primary Project Actions (3 actions only) */}
             <div className="pa-onboarding-options-three" role="group" aria-label="项目入口选项">
               <button
@@ -451,7 +453,7 @@ export function OnboardingWizard({
 
           </div>
         ) : (
-          <div className="pa-onboarding-step-body" data-testid="onboarding-step-connect">
+          <div key="connect" className="pa-onboarding-step-body" data-testid="onboarding-step-connect">
             {/* Active Project Summary Bar */}
             <section
               className="pa-onboarding-project-bar"

@@ -33,6 +33,7 @@ import {
   DRAFT_STATUS_TEXT,
   MISSING_TEXT,
   THIRD_ANGLE_PROJECTION,
+  type ArcGeometry,
   type CircleGeometry,
   type DrawingAnnotation,
   type DrawingData,
@@ -140,6 +141,7 @@ export interface DxfEntityCounts {
   polyline: number
   vertex: number
   circle: number
+  arc: number
   text: number
   /** 2000 才有：真 DIMENSION 实体数（R12 恒为 0）。 */
   dimension: number
@@ -236,6 +238,19 @@ interface EmitCircle {
   r: number
 }
 
+interface EmitArc {
+  kind: 'arc'
+  layer: DxfLayerName
+  linetype?: string
+  source: 'sheet' | 'drawing' | 'annotation'
+  space: Space
+  cx: number
+  cy: number
+  r: number
+  startAngleDeg: number
+  endAngleDeg: number
+}
+
 interface EmitText {
   kind: 'text'
   layer: DxfLayerName
@@ -287,7 +302,7 @@ interface EmitViewport {
   status: number
 }
 
-type EmitEntity = EmitLine | EmitPolyline | EmitCircle | EmitText | EmitDimension | EmitViewport
+type EmitEntity = EmitLine | EmitPolyline | EmitCircle | EmitArc | EmitText | EmitDimension | EmitViewport
 
 /** 一个块定义（模型空间/图纸空间/匿名标注块）。 */
 interface EmitBlock {
@@ -391,6 +406,11 @@ function paperLine(
   return { kind: 'line', layer, linetype, source, space: 'model', x1: from.x, y1: from.y, x2: to.x, y2: to.y }
 }
 
+function normalize360(deg: number): number {
+  const wrapped = ((deg % 360) + 360) % 360
+  return Object.is(wrapped, -0) || Math.abs(wrapped - 360) < 1e-12 ? 0 : wrapped
+}
+
 function emitPrimitive(data: DrawingData, primitive: DrawingPrimitive): EmitEntity {
   const source: 'sheet' | 'drawing' = primitive.area === 'sheet' ? 'sheet' : 'drawing'
   if (primitive.kind === 'line') {
@@ -416,6 +436,27 @@ function emitPrimitive(data: DrawingData, primitive: DrawingPrimitive): EmitEnti
     const radius = finite(geometry.r, `${primitive.primitiveId}.r`) * dxfScaleFactorOf(data)
     if (radius <= 0) fail('INVALID_DRAWING', `圆 ${primitive.primitiveId} 半径非正`)
     return { kind: 'circle', layer: layerOfLine(primitive.styleId), source, space: 'model', cx: center.x, cy: center.y, r: radius }
+  }
+  if (primitive.kind === 'arc') {
+    const geometry = primitive.geometryMm as ArcGeometry
+    const center = dxfPaperToModel(data, geometry.center)
+    const radius = finite(geometry.radiusMm, `${primitive.primitiveId}.radiusMm`) * dxfScaleFactorOf(data)
+    if (radius <= 0) fail('INVALID_DRAWING', `圆弧 ${primitive.primitiveId} 半径非正`)
+    const startPaper = finite(geometry.startAngleDeg, `${primitive.primitiveId}.startAngleDeg`)
+    const endPaper = finite(geometry.endAngleDeg, `${primitive.primitiveId}.endAngleDeg`)
+    const styleKey = geometry.style ?? primitive.styleId
+    return {
+      kind: 'arc',
+      layer: layerOfLine(styleKey),
+      linetype: STYLE_LINETYPE[styleKey],
+      source,
+      space: 'model',
+      cx: center.x,
+      cy: center.y,
+      r: radius,
+      startAngleDeg: normalize360(-endPaper),
+      endAngleDeg: normalize360(-startPaper),
+    }
   }
   if (primitive.kind === 'text') {
     const geometry = primitive.geometryMm as TextGeometry
@@ -499,6 +540,21 @@ function pointsOf(entity: EmitEntity): { x: number; y: number }[] {
       { x: entity.cx - entity.r, y: entity.cy - entity.r },
       { x: entity.cx + entity.r, y: entity.cy + entity.r },
     ]
+  }
+  if (entity.kind === 'arc') {
+    const rad = (deg: number) => (deg * Math.PI) / 180
+    const pts: { x: number; y: number }[] = [
+      { x: entity.cx + entity.r * Math.cos(rad(entity.startAngleDeg)), y: entity.cy + entity.r * Math.sin(rad(entity.startAngleDeg)) },
+      { x: entity.cx + entity.r * Math.cos(rad(entity.endAngleDeg)), y: entity.cy + entity.r * Math.sin(rad(entity.endAngleDeg)) },
+    ]
+    const sweep = ((entity.endAngleDeg - entity.startAngleDeg) % 360 + 360) % 360 || 360
+    for (const cardinal of [0, 90, 180, 270]) {
+      const offset = ((cardinal - entity.startAngleDeg) % 360 + 360) % 360
+      if (offset <= sweep + 1e-9) {
+        pts.push({ x: entity.cx + entity.r * Math.cos(rad(cardinal)), y: entity.cy + entity.r * Math.sin(rad(cardinal)) })
+      }
+    }
+    return pts
   }
   if (entity.kind === 'dimension') {
     const points = [entity.defPoint, entity.textMidPoint, entity.firstPoint, entity.secondPoint]
@@ -996,6 +1052,25 @@ function serializeEntity(state: Serializer, entity: EmitEntity): void {
     pair(state, 40, number(entity.r))
     return
   }
+  if (entity.kind === 'arc') {
+    pair(state, 0, 'ARC')
+    const handle = nextHandle(state)
+    if (handle !== null) pair(state, 5, handle)
+    if (state.owners !== null) pair(state, 330, state.owners[entity.space === 'paper' ? 'paper' : 'model'])
+    subclass(state, 'AcDbEntity')
+    pair(state, 8, entity.layer)
+    if (entity.space === 'paper') pair(state, 67, 1)
+    if (entity.linetype !== undefined) pair(state, 6, entity.linetype)
+    subclass(state, 'AcDbCircle')
+    pair(state, 10, number(entity.cx))
+    pair(state, 20, number(entity.cy))
+    pair(state, 30, '0')
+    pair(state, 40, number(entity.r))
+    subclass(state, 'AcDbArc')
+    pair(state, 50, number(entity.startAngleDeg))
+    pair(state, 51, number(entity.endAngleDeg))
+    return
+  }
   pair(state, 0, 'TEXT')
   const handle = nextHandle(state)
   if (handle !== null) pair(state, 5, handle)
@@ -1094,7 +1169,7 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
     }
   }
 
-  const counts: DxfEntityCounts = { line: 0, polyline: 0, vertex: 0, circle: 0, text: 0, dimension: 0, viewport: 0 }
+  const counts: DxfEntityCounts = { line: 0, polyline: 0, vertex: 0, circle: 0, arc: 0, text: 0, dimension: 0, viewport: 0 }
   let geometry: DxfBounds | null = null
   let all: DxfBounds | null = null
   for (const entity of entities) {
@@ -1103,6 +1178,7 @@ export function buildDxfDocument(data: DrawingData, version: DxfVersion): DxfBui
       counts.polyline += 1
       counts.vertex += entity.points.length
     } else if (entity.kind === 'circle') counts.circle += 1
+    else if (entity.kind === 'arc') counts.arc += 1
     else if (entity.kind === 'dimension') counts.dimension += 1
     else if (entity.kind === 'viewport') counts.viewport += 1
     else counts.text += 1
@@ -1731,4 +1807,8 @@ export function validateDxfBytes(
   }
   if (!text.trimEnd().endsWith('EOF')) errors.push('文件没有以 EOF 结束')
   return { ok: errors.length === 0, errors }
+}
+
+export function exportDxf(data: DrawingData, version: DxfVersion = 'r12'): DxfBuildResult {
+  return buildDxfDocument(data, version)
 }

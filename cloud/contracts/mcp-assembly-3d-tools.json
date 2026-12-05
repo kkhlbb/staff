@@ -87,6 +87,51 @@
         },
         "required": ["projectId"]
       }
+    },
+    {
+      "name": "check_interference_3d",
+      "description": "只读检测当前项目 3D 装配各零件间的名义间隙、最坏情况公差包络干涉与安全余量预警。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "warningThresholdMm": { "type": "number", "minimum": 0 }
+        },
+        "required": ["projectId"]
+      }
+    },
+    {
+      "name": "optimize_tolerance_allocation",
+      "description": "确定性公差反算与降本分配：输入目标 Cpk、装配规格带宽与各尺寸项敏感度/成本权重，输出收紧保良率项与放宽降本项的量化公差分配建议。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "targetCpk": { "type": "number", "minimum": 0.1, "maximum": 10 },
+          "specHalfWidthMm": { "type": "number", "exclusiveMinimum": 0 },
+          "lslMm": { "type": "number" },
+          "uslMm": { "type": "number" },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["id", "currentToleranceMm"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string" },
+                "currentToleranceMm": { "type": "number", "exclusiveMinimum": 0 },
+                "sensitivity": { "type": "number", "exclusiveMinimum": 0 },
+                "costWeight": { "type": "number", "exclusiveMinimum": 0 },
+                "minToleranceMm": { "type": "number", "exclusiveMinimum": 0 },
+                "maxToleranceMm": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          }
+        },
+        "required": ["items"]
+      }
     }
   ]
 }

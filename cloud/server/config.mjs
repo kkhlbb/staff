@@ -49,6 +49,23 @@ export function configFrom(env = process.env, options = {}) {
   if (feature3dAssemblyM1 && !kernelAvailable) {
     throw Error('FEATURE_3D_ASSEMBLY_M1 requires the Track B assembly kernel')
   }
+  const obsBucket = env.CUNLIAN_OBS_BUCKET?.trim()
+  let obs = null
+  if (obsBucket) {
+    const obsEndpoint = env.CUNLIAN_OBS_ENDPOINT?.trim()
+    const obsAk = env.CUNLIAN_OBS_AK?.trim()
+    const obsSk = env.CUNLIAN_OBS_SK?.trim()
+    if (!obsEndpoint || !obsAk || !obsSk) {
+      throw Error('CUNLIAN_OBS_ENDPOINT, CUNLIAN_OBS_AK, and CUNLIAN_OBS_SK are required when CUNLIAN_OBS_BUCKET is set')
+    }
+    obs = {
+      endpoint: endpoint(obsEndpoint).href.replace(/\/$/, ''),
+      bucket: obsBucket,
+      prefix: env.CUNLIAN_OBS_PREFIX?.trim() || 'cunlian',
+      accessKey: obsAk,
+      secretKey: obsSk,
+    }
+  }
   return {
     host: env.HOST ?? '127.0.0.1', port: number(env.PORT, 8787),
     root: resolve(env.CUNLIAN_DATA ?? './data'), web: resolve(env.CUNLIAN_WEB ?? './cloud/deploy/web'),
@@ -58,9 +75,10 @@ export function configFrom(env = process.env, options = {}) {
     webhookSecret: env.CUNLIAN_WEBHOOK_SECRET,
     origin: env.CUNLIAN_PUBLIC_ORIGIN ? endpoint(env.CUNLIAN_PUBLIC_ORIGIN).origin : null,
     proxies: new Set((env.CUNLIAN_TRUSTED_PROXIES ?? '').split(',').filter(Boolean)),
-    principals, models, feature3dAssemblyM1,
+    principals, models, feature3dAssemblyM1, obs,
     safeFetchLookup: options.safeFetchLookup,
     safeFetchImpl: options.safeFetchImpl,
+    obsFetchImpl: options.obsFetchImpl,
     webhookUrl(value) {
       let url
       try { url = endpoint(value) } catch { throw new HttpError(422, 'WEBHOOK_URL_FORBIDDEN') }

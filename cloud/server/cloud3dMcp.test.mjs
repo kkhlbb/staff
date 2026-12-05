@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { loadOcctKernel } from '../../src/core/geometry/occtLoader.mjs'
 import { configFrom } from './config.mjs'
+import { ObsSqliteStorageAdapter, presignObsUrl } from './obsStorage.mjs'
 import { fetchSafeHttpsBytes, isPrivateIp } from './safeFetch.mjs'
 
 const { createCloudServer } = await import('./index.mjs')
@@ -184,7 +185,7 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   // 1. Verify tools/list exposes all 6 generic 3D tools with flat object schemas
   const listed = await cloud.rpc('tools/list')
   const names = new Set(listed.tools.map(tool => tool.name))
-  for (const required of ['import_step', 'stage_mate', 'stage_measurement', 'analyze_assembly_3d', 'undo_draft', 'render_preview_png']) {
+  for (const required of ['import_step', 'stage_mate', 'stage_measurement', 'analyze_assembly_3d', 'check_interference_3d', 'undo_draft', 'render_preview_png']) {
     assert(names.has(required), `Missing tool in tools/list: ${required}`)
   }
   for (const tool of listed.tools) {
@@ -280,7 +281,58 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   assert.equal(typeof preview.structuredContent.pngBase64, 'string')
   assert(preview.structuredContent.pngBase64.length > 100)
 
-  // 9. undo_draft rolls back to previous checkpoint
+  // 8b. GET /review returns assemblySnapshot + diffSnapshot for generic STEP assembly
+  const ctxRes = await cloud.request(`/api/v1/projects/${projectId}`)
+  assert.equal(ctxRes.status, 200)
+  const { value: projSummary } = await ctxRes.json()
+  assert(projSummary.draftRevision, 'Expected draftRevision after import_step')
+  const reviewRes = await cloud.request(`/api/v1/projects/${projectId}/drafts/${projSummary.draftRevision}/review`)
+  assert.equal(reviewRes.status, 200)
+  const { value: reviewBody } = await reviewRes.json()
+  assert(reviewBody.assemblySnapshot, 'Expected assemblySnapshot on review')
+  assert(reviewBody.assemblySnapshot.partCount >= 2)
+  assert(reviewBody.diffSnapshot, 'Expected diffSnapshot on review')
+  assert(reviewBody.diffSnapshot.partsAdded >= 2)
+  assert(reviewBody.diffSnapshot.changedFields.length > 0)
+  assert(reviewBody.interferenceSnapshot, 'Expected interferenceSnapshot on review')
+  assert.equal(reviewBody.interferenceSnapshot.ok, true)
+  assert(reviewBody.interferenceSnapshot.pairCount >= 1)
+  assert(Math.abs(reviewBody.interferenceSnapshot.minNominalClearanceMm - 5) < 0.01)
+
+  // 8c. check_interference_3d via Cloud MCP tools/call
+  const interferenceRes = await cloud.rpc('tools/call', {
+    name: 'check_interference_3d',
+    arguments: { projectId, warningThresholdMm: 10 },
+  })
+  assert(!interferenceRes.isError, `check_interference_3d failed: ${JSON.stringify(interferenceRes)}`)
+  assert.equal(interferenceRes.structuredContent.ok, true)
+  assert(interferenceRes.structuredContent.pairCount >= 1)
+  assert(interferenceRes.structuredContent.warningCount >= 1)
+  assert.equal(interferenceRes.structuredContent.criticalPair.severity, 'clearance-warning')
+  assert(Math.abs(interferenceRes.structuredContent.criticalPair.nominalClearanceMm - 5) < 0.01)
+
+  // 9b. optimize_tolerance_allocation improves Cpk from <1.33 to >=1.33 with tighten + relax suggestions
+  const optRes = await cloud.rpc('tools/call', {
+    name: 'optimize_tolerance_allocation',
+    arguments: {
+      targetCpk: 1.33,
+      specHalfWidthMm: 0.2,
+      items: [
+        { id: 't1', name: '壳体关键基准面', currentToleranceMm: 0.16, sensitivity: 1.2, costWeight: 1.0 },
+        { id: 't2', name: '垫片厚度', currentToleranceMm: 0.03, sensitivity: 0.3, costWeight: 4.0 },
+        { id: 't3', name: '轴承端盖', currentToleranceMm: 0.10, sensitivity: 1.0, costWeight: 1.5 },
+      ],
+    },
+  })
+  assert(!optRes.isError, `optimize_tolerance_allocation failed: ${JSON.stringify(optRes)}`)
+  assert.equal(optRes.structuredContent.ok, true)
+  assert.equal(optRes.structuredContent.feasible, true)
+  assert(optRes.structuredContent.baseline.cpk < 1.33)
+  assert(optRes.structuredContent.optimized.cpk >= 1.329)
+  assert(optRes.structuredContent.tightenCount >= 1)
+  assert(optRes.structuredContent.relaxCount >= 1)
+
+  // 10. undo_draft rolls back to previous checkpoint
   const undone = await cloud.rpc('tools/call', {
     name: 'undo_draft',
     arguments: { projectId },
@@ -317,4 +369,77 @@ test('AgentArts 4-role ACL from cloud/agentarts/roles.json enforces per-role too
   }, 'agentarts-validation-key-0123456789')
   assert.equal(forbidden.isError, true)
   assert.match(forbidden.content[0].text, /TOOL_FORBIDDEN/)
+})
+
+test('ObsSqliteStorageAdapter offloads binaries to OBS with HMAC signatures, presigns downloads, and persists audit events in SQLite', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'cunlian-obs-sqlite-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bucketStore = new Map()
+  const authHeaders = []
+  const mockFetch = async (url, init) => {
+    const key = new URL(url).pathname
+    authHeaders.push({ method: init.method, auth: init.headers.Authorization })
+    if (init.method === 'PUT') {
+      bucketStore.set(key, Buffer.from(init.body))
+      return new Response(null, { status: 200 })
+    }
+    if (init.method === 'GET') {
+      const data = bucketStore.get(key)
+      if (!data) return new Response(null, { status: 404 })
+      return new Response(data, { status: 200 })
+    }
+    return new Response(null, { status: 405 })
+  }
+
+  const adapter = new ObsSqliteStorageAdapter({
+    root,
+    endpoint: 'https://obs.cn-north-4.myhuaweicloud.com',
+    bucket: 'cunlian-test-bucket',
+    prefix: 'ci',
+    accessKey: 'AKTEST0123456789',
+    secretKey: 'SKTEST0123456789SECRET',
+    fetchImpl: mockFetch,
+  })
+  await adapter.init()
+  t.after(() => adapter.close())
+
+  const sampleArchive = Buffer.from('PK-mock-cunlian-archive').toString('base64')
+  const sampleStep = Buffer.from('ISO-10303-21;\nEND-ISO-10303-21;\n').toString('base64')
+  await adapter.write('proj-obs-1', {
+    projectId: 'proj-obs-1',
+    name: 'OBS 测试项目',
+    baseRevision: 'rev-1',
+    draftRevision: 'draft-1',
+    archive: sampleArchive,
+    attachments: {
+      'att-1': { ref: { kind: 'step', revisionId: 'att-1' }, fileName: 'box.step', bytes: sampleStep },
+    },
+    events: [
+      { sequence: 1, type: 'project_created', actor: 'design', createdAt: '2026-12-05T00:00:00Z' },
+      { sequence: 2, type: 'attachment_uploaded', actor: 'design', createdAt: '2026-12-05T00:01:00Z' },
+    ],
+  })
+
+  assert(bucketStore.has('/cunlian-test-bucket/ci/projects/proj-obs-1/archive.cunlian'))
+  assert(bucketStore.has('/cunlian-test-bucket/ci/projects/proj-obs-1/attachments/att-1.bin'))
+  assert(authHeaders.every(h => h.auth.startsWith('OBS AKTEST0123456789:')))
+
+  const loaded = await adapter.read('proj-obs-1')
+  assert.equal(loaded.archive, sampleArchive)
+  assert.equal(loaded.attachments['att-1'].bytes, sampleStep)
+  assert.deepEqual(await adapter.ids(), ['proj-obs-1'])
+  assert.equal(adapter.getAuditEvents('proj-obs-1').length, 2)
+
+  const signedUrl = adapter.presignAttachment('proj-obs-1', 'att-1', 600)
+  const parsedUrl = new URL(signedUrl)
+  assert.equal(parsedUrl.hostname, 'obs.cn-north-4.myhuaweicloud.com')
+  assert.equal(parsedUrl.searchParams.get('AccessKeyId'), 'AKTEST0123456789')
+  assert(parsedUrl.searchParams.get('Signature'))
+  assert(presignObsUrl({
+    endpoint: 'https://obs.cn-north-4.myhuaweicloud.com',
+    bucket: 'cunlian-test-bucket',
+    objectKey: 'ci/report.html',
+    accessKey: 'AKTEST0123456789',
+    secretKey: 'SKTEST0123456789SECRET',
+  }).includes('Signature='))
 })

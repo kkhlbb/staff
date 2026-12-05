@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, type BrowserWindowConstructorOptions } from 'electron'
 import path from 'node:path'
 import {
   isDevServerFrameUrl,
@@ -8,6 +8,11 @@ import {
 import type { SenderGuard } from './senderGuard'
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined
+
+export const WINDOW_THEMES = {
+  dark: { overlay: { color: '#1b1b19', symbolColor: '#9d9a92', height: 36 }, backgroundColor: '#161615' },
+  light: { overlay: { color: '#faf9f6', symbolColor: '#625f57', height: 36 }, backgroundColor: '#f6f4ef' },
+} as const
 
 /** 生产渲染入口：Forge Vite 插件输出到 `.vite/renderer/main_window/`。 */
 export function resolveRendererIndexPath(): string {
@@ -23,10 +28,14 @@ export interface MainWindowHandle {
   forceClose: boolean
 }
 
+export type MainWindowOverrides = Omit<BrowserWindowConstructorOptions, 'webPreferences'>
+
 export interface CreateMainWindowOptions {
   guard: SenderGuard
   onClosed: (webContentsId: number) => void
   onLoadError?: (stage: string, error: unknown) => void
+  beforeLoad?: (handle: MainWindowHandle) => void
+  windowOverrides?: MainWindowOverrides
 }
 
 /**
@@ -51,7 +60,17 @@ export function createMainWindow(options: CreateMainWindowOptions): MainWindowHa
     minHeight: 640,
     show: false,
     title: '寸链',
-    backgroundColor: '#F5F7FA',
+    backgroundColor: WINDOW_THEMES.dark.backgroundColor,
+    ...(process.platform !== 'darwin' && { autoHideMenuBar: true }),
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: WINDOW_THEMES.dark.overlay,
+    }),
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 12, y: 11 },
+    }),
+    ...options.windowOverrides,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -66,6 +85,9 @@ export function createMainWindow(options: CreateMainWindowOptions): MainWindowHa
       devTools: devServerUrl !== null,
     },
   })
+
+  // Removing the application menu leaves Alt with no menu to reveal.
+  if (process.platform !== 'darwin') window.setMenuBarVisibility(false)
 
   const handle: MainWindowHandle = {
     window,
@@ -86,8 +108,11 @@ export function createMainWindow(options: CreateMainWindowOptions): MainWindowHa
     },
   })
 
-  // 单页应用：任何导航都拒绝，避免被 file:// 或远程页面替换。
-  window.webContents.on('will-navigate', (event) => {
+  // 单页应用：生产环境拒绝任何导航；开发态仅放行同源 Vite HMR 自愈刷新，阻止外部跳转。
+  window.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (devServerUrl !== null && isDevServerFrameUrl(navigationUrl, devServerUrl)) {
+      return
+    }
     event.preventDefault()
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -112,8 +137,11 @@ export function createMainWindow(options: CreateMainWindowOptions): MainWindowHa
     )
   })
 
+  options.beforeLoad?.(handle)
+
   if (devServerUrl !== null) {
     void window.loadURL(devServerUrl).catch((error: unknown) => {
+      if ((error as { readonly code?: string } | null)?.code === 'ERR_ABORTED') return
       options.onLoadError?.('window.loadURL', error)
     })
   } else {

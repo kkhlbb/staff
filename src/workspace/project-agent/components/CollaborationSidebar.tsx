@@ -291,7 +291,7 @@ export function CollaborationSidebar(props: CollaborationSidebarProps) {
       {feature3dAssemblyM1 && sidebarSection === 'conversation' ? renderSimulationPanel(false) : null}
 
       {sidebarSection !== 'conversation' ? (
-        <div className="pa-sidebar-content">
+        <div key={sidebarSection} className="pa-sidebar-content pa-sidebar-panel-enter">
           {feature3dAssemblyM1 && sidebarSection === 'simulation' ? (
             simulationResult ? (
               renderSimulationPanel(true)
@@ -308,7 +308,11 @@ export function CollaborationSidebar(props: CollaborationSidebarProps) {
         </div>
       ) : (
         <section
-          className={isDragOver ? 'pa-chat-shell pa-chat-drop-active' : 'pa-chat-shell'}
+          className={
+            isDragOver
+              ? 'pa-chat-shell pa-chat-drop-active pa-sidebar-panel-enter'
+              : 'pa-chat-shell pa-sidebar-panel-enter'
+          }
           aria-label="内置模式多轮对话侧栏"
           data-testid="unified-chat-pane"
           onDragEnter={handleDragEnter}

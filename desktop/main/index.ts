@@ -81,19 +81,7 @@ import { SessionController, runCloseGate, type GateChoice } from './sessionContr
 import { SenderGuard } from './senderGuard'
 import { createOpenFileRouter } from './launchArgs'
 import { recordStartupError } from './startupDiagnostics'
-import { resolveRendererIndexPath, type MainWindowHandle } from './window'
-import {
-  isDevServerFrameUrl,
-  isProductionRendererUrl,
-  normalizeDevServerUrl,
-} from './rendererUrl'
-
-declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined
-
-const WINDOW_THEMES = {
-  dark: { overlay: { color: '#1b1b19', symbolColor: '#9d9a92', height: 36 }, backgroundColor: '#161615' },
-  light: { overlay: { color: '#faf9f6', symbolColor: '#625f57', height: 36 }, backgroundColor: '#f6f4ef' },
-} as const
+import { WINDOW_THEMES, createMainWindow, type MainWindowHandle } from './window'
 
 // 应用名与 userData 目录必须在任何路径读取前固定，避免 staff → 寸链 改名漂移。
 app.setName(DESKTOP_APP_NAME)
@@ -167,146 +155,56 @@ process.on('unhandledRejection', (reason) => {
   reportMainError('process.unhandledRejection', reason, false)
 })
 
+function invalidateWindowSessionState(webContentsId: number): void {
+  closeGuard.cancelWindow(webContentsId)
+  m1WorkbenchForClose?.invalidate(webContentsId, true)
+  m2PreviewForClose?.invalidate(webContentsId)
+  void m1AuthorityForClose?.revokeWindow(webContentsId).catch(() => {})
+}
+
 export function createWindow(): MainWindowHandle {
-  const rendererIndexPath = resolveRendererIndexPath()
-  const devServerUrl = normalizeDevServerUrl(
-    typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === 'string'
-      ? MAIN_WINDOW_VITE_DEV_SERVER_URL
-      : undefined,
-  )
-
-  const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 640,
-    show: false,
-    title: '寸链',
-    backgroundColor: WINDOW_THEMES.dark.backgroundColor,
-    ...(process.platform !== 'darwin' && { autoHideMenuBar: true }),
-    ...(process.platform === 'win32' && {
-      titleBarStyle: 'hidden',
-      titleBarOverlay: WINDOW_THEMES.dark.overlay,
-    }),
-    ...(process.platform === 'darwin' && {
-      titleBarStyle: 'hiddenInset',
-      trafficLightPosition: { x: 12, y: 11 },
-    }),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-      spellcheck: false,
-      // 生产包关闭 DevTools；开发构建（有受控 Vite URL）保留便于排错。
-      devTools: devServerUrl !== null,
+  return createMainWindow({
+    guard,
+    onClosed: (webContentsId) => {
+      invalidateWindowSessionState(webContentsId)
+      windows.delete(webContentsId)
     },
-  })
-
-  // Removing the application menu leaves Alt with no menu to reveal.
-  if (process.platform !== 'darwin') window.setMenuBarVisibility(false)
-
-  const handle: MainWindowHandle = {
-    window,
-    rendererIndexPath,
-    devServerUrl,
-    forceClose: false,
-  }
-
-  const webContentsId = window.webContents.id
-  guard.register({
-    webContentsId,
-    isDestroyed: () => window.isDestroyed() || window.webContents.isDestroyed(),
-    isAllowedFrameUrl: (url) => {
-      if (devServerUrl !== null) {
-        return isDevServerFrameUrl(url, devServerUrl)
-      }
-      return isProductionRendererUrl(url, rendererIndexPath)
+    onLoadError: (stage, error) => {
+      reportMainError(stage, error, true)
     },
-  })
+    beforeLoad: (handle) => {
+      const webContentsId = handle.window.webContents.id
+      handle.window.webContents.on('render-process-gone', () => {
+        invalidateWindowSessionState(webContentsId)
+      })
+      handle.window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => {
+        if (isMainFrame) {
+          invalidateWindowSessionState(webContentsId)
+        }
+      })
+      windows.set(webContentsId, handle)
 
-  // 单页应用：任何导航都拒绝，避免被 file:// 或远程页面替换。
-  window.webContents.on('will-navigate', (event) => {
-    event.preventDefault()
-  })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-attach-webview', (event) => {
-    event.preventDefault()
-  })
-
-  window.once('ready-to-show', () => {
-    window.show()
-  })
-
-  window.on('closed', () => {
-    guard.unregister(webContentsId)
-    closeGuard.cancelWindow(webContentsId)
-    m1WorkbenchForClose?.invalidate(webContentsId, true)
-    m2PreviewForClose?.invalidate(webContentsId)
-    void m1AuthorityForClose?.revokeWindow(webContentsId).catch(() => {})
-    windows.delete(webContentsId)
-  })
-
-  window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame) return
-    reportMainError(
-      'window.did-fail-load',
-      new Error(`加载主界面失败 (${errorCode}): ${errorDescription} [${validatedURL}]`),
-      true,
-    )
-  })
-
-  handle.window.webContents.on('render-process-gone', () => {
-    closeGuard.cancelWindow(webContentsId)
-    m1WorkbenchForClose?.invalidate(webContentsId, true)
-    m2PreviewForClose?.invalidate(webContentsId)
-    void m1AuthorityForClose?.revokeWindow(webContentsId).catch(() => {})
-  })
-  handle.window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => {
-    if (isMainFrame) {
-      closeGuard.cancelWindow(webContentsId)
-      m1WorkbenchForClose?.invalidate(webContentsId, true)
-      m2PreviewForClose?.invalidate(webContentsId)
-      void m1AuthorityForClose?.revokeWindow(webContentsId).catch(() => {})
-    }
-  })
-  windows.set(webContentsId, handle)
-
-  handle.window.on('close', (event) => {
-    if (handle.forceClose || allowQuit) {
-      handle.forceClose = false
-      return
-    }
-    // 红点 / ⌘W / app.quit 都走同一个 dirty gate；失败或取消不销毁窗口。
-    event.preventDefault()
-    void withCloseGate(webContentsId, 'close').then((result) => {
-      if (result.ok || handle.window.isDestroyed() || handle.window.webContents.isDestroyed()) {
-        closeNow(handle)
-      } else {
-        logStage({
-          channel: IPC_CHANNELS.windowRequestClose,
-          code: result.error.code,
-          detail: result.error.detail,
+      handle.window.on('close', (event) => {
+        if (handle.forceClose || allowQuit) {
+          handle.forceClose = false
+          return
+        }
+        // 红点 / ⌘W / app.quit 都走同一个 dirty gate；失败或取消不销毁窗口。
+        event.preventDefault()
+        void withCloseGate(webContentsId, 'close').then((result) => {
+          if (result.ok || handle.window.isDestroyed() || handle.window.webContents.isDestroyed()) {
+            closeNow(handle)
+          } else {
+            logStage({
+              channel: IPC_CHANNELS.windowRequestClose,
+              code: result.error.code,
+              detail: result.error.detail,
+            })
+          }
         })
-      }
-    })
+      })
+    },
   })
-
-  if (devServerUrl !== null) {
-    void window.loadURL(devServerUrl).catch((error: unknown) => {
-      reportMainError('window.loadURL', error, true)
-    })
-  } else {
-    void window.loadFile(rendererIndexPath).catch((error: unknown) => {
-      reportMainError('window.loadFile', error, true)
-    })
-  }
-
-  return handle
 }
 
 function sendMenuAction(action: MenuAction): void {

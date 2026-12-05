@@ -41,6 +41,50 @@ import {
   isConflictErrorCode,
 } from './reviewHelpers'
 import { parseReviewRoute, type ParsedReviewRoute, type RouteLocationLike } from './router'
+import { ConsolePage } from './ConsolePage'
+import {
+  AgentPipelineStepper,
+  InterferenceAlertCard,
+  MonteCarloHistogramCard,
+  ToleranceOptimizerCard,
+} from './components/EngineeringVisuals'
+
+export interface ReviewAssemblyReadonlySnapshot {
+  readonly partCount: number
+  readonly featureCount: number
+  readonly mateCount: number
+  readonly measurementCount: number
+  readonly parts: readonly { readonly id: string; readonly name: string; readonly fixed: boolean; readonly featureCount: number }[]
+  readonly mates: readonly { readonly id: string; readonly kind: string; readonly fromFeatureId: string; readonly toFeatureId: string }[]
+  readonly measurements: readonly { readonly id: string; readonly name: string; readonly kind: string }[]
+}
+
+export interface ReviewDiffSnapshot {
+  readonly baseRevision: string | null
+  readonly draftRevision: string
+  readonly partsAdded: number
+  readonly partsRemoved: number
+  readonly matesAdded: number
+  readonly matesRemoved: number
+  readonly measurementsAdded: number
+  readonly datumsAdded: number
+  readonly gdtAdded: number
+  readonly changedFields: readonly string[]
+}
+
+export interface ReviewInterferenceSnapshot {
+  readonly pairCount: number
+  readonly hasInterference: boolean
+  readonly interferingCount: number
+  readonly warningCount: number
+  readonly criticalPair?: {
+    readonly partAName: string
+    readonly partBName: string
+    readonly nominalClearanceMm: number
+    readonly worstCaseClearanceMm: number
+    readonly severity: 'interference' | 'worst-case-interference' | 'clearance-warning' | 'ok'
+  } | null
+}
 
 export interface ReviewGdtReadonlySnapshot {
   readonly datums?: readonly DatumDefinition[]
@@ -82,6 +126,9 @@ interface ReviewDataState {
   readonly rawSvgAvailable: boolean
   readonly confirmationToken: string | null
   readonly gdtSnapshot: ReviewGdtReadonlySnapshot | null
+  readonly assemblySnapshot: ReviewAssemblyReadonlySnapshot | null
+  readonly diffSnapshot: ReviewDiffSnapshot | null
+  readonly interferenceSnapshot: ReviewInterferenceSnapshot | null
 }
 
 function createRequestToken(prefix: string): string {
@@ -135,8 +182,14 @@ export function ReviewPage({
   const [capability3dAssembly, setCapability3dAssembly] = useState<boolean>(false)
   const [reviewDeformationMode, setReviewDeformationMode] = useState<DeformationViewMode>('nominal')
   const [reviewIncludeCompliant, setReviewIncludeCompliant] = useState<boolean>(true)
+  const [explosionFactor, setExplosionFactor] = useState<number>(0)
+  const [xrayMode, setXrayMode] = useState<boolean>(false)
+  const [animationPlaying, setAnimationPlaying] = useState<boolean>(false)
 
   const [humanConfirmed, setHumanConfirmed] = useState(false)
+  const [approvalInput, setApprovalInput] = useState(() =>
+    route.matched && route.approvalSecret ? route.approvalSecret : '',
+  )
   const [webhookUrl, setWebhookUrl] = useState(() =>
     route.matched && route.webhookUrl ? route.webhookUrl : '',
   )
@@ -245,6 +298,16 @@ export function ReviewPage({
     const drawingFp = drawingRes.ok ? drawingRes.value.fingerprint : null
     const rawSvgAvailable = drawingRes.ok && drawingRes.value.bytes.byteLength > 0
     const serverGdtSnapshot = reviewRes.ok ? extractGdtSnapshot(reviewRes.value) : null
+    const rawReviewExtra = reviewRes.ok
+      ? (reviewRes.value as {
+          readonly assemblySnapshot?: ReviewAssemblyReadonlySnapshot | null
+          readonly diffSnapshot?: ReviewDiffSnapshot | null
+          readonly interferenceSnapshot?: ReviewInterferenceSnapshot | null
+        })
+      : null
+    const serverAssemblySnapshot = rawReviewExtra?.assemblySnapshot ?? null
+    const serverDiffSnapshot = rawReviewExtra?.diffSnapshot ?? null
+    const serverInterferenceSnapshot = rawReviewExtra?.interferenceSnapshot ?? null
 
     if (statusRes.ok && statusRes.value.state === 'committed') {
       const committed = statusRes.value.result
@@ -267,6 +330,9 @@ export function ReviewPage({
         rawSvgAvailable,
         confirmationToken: null,
         gdtSnapshot: serverGdtSnapshot,
+        assemblySnapshot: serverAssemblySnapshot,
+        diffSnapshot: serverDiffSnapshot,
+        interferenceSnapshot: serverInterferenceSnapshot,
       })
       setSelectedCheckId(committedReview.checks[0]?.checkId ?? null)
       setSelectedObjectId(committedReview.checks[0]?.linkedFeatureIds[0] ?? null)
@@ -295,6 +361,9 @@ export function ReviewPage({
       rawSvgAvailable,
       confirmationToken: serverConfirmationToken,
       gdtSnapshot: serverGdtSnapshot,
+      assemblySnapshot: serverAssemblySnapshot,
+      diffSnapshot: serverDiffSnapshot,
+      interferenceSnapshot: serverInterferenceSnapshot,
     }
     setData(nextData)
 
@@ -523,9 +592,45 @@ export function ReviewPage({
     if (!route.matched || !transport || !data || !canCommit) return
     setCommitting(true)
     setCommitError(null)
+    let resolvedToken = data.confirmationToken ?? route.confirmationToken ?? null
+    if (!resolvedToken && approvalInput.trim()) {
+      try {
+        const base = (route.apiBase ?? '').replace(/\/+$/, '')
+        const res = await fetch(
+          `${base}/api/v1/projects/${encodeURIComponent(route.projectId)}/drafts/${encodeURIComponent(route.draftRevision)}/review`,
+          {
+            headers: {
+              ...(route.apiKey ? { authorization: `Bearer ${route.apiKey}` } : {}),
+              'x-cunlian-approval': approvalInput.trim(),
+            },
+          },
+        )
+        const issued = res.headers.get('x-cunlian-confirmation-token')
+        if (res.ok && issued) {
+          resolvedToken = issued
+        } else if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}))
+          setCommitError({
+            code: errJson?.error?.code ?? 'APPROVAL_FORBIDDEN',
+            message: errJson?.error?.message ?? '审批口令校验失败或未持有写入租约',
+            isConflict: res.status === 409,
+          })
+          setCommitting(false)
+          return
+        }
+      } catch (err) {
+        setCommitError({
+          code: 'APPROVAL_NETWORK_ERROR',
+          message: err instanceof Error ? err.message : '无法连接服务端验证审批口令',
+          isConflict: false,
+        })
+        setCommitting(false)
+        return
+      }
+    }
 
     const trimmedWebhook = webhookUrl.trim()
-    const confirmationToken = data.confirmationToken ?? route.confirmationToken ?? ''
+    const confirmationToken = resolvedToken ?? ''
     const res = await transport.commitDraft({
       projectId: route.projectId,
       baseRevision: data.baseRevision,
@@ -554,7 +659,7 @@ export function ReviewPage({
 
     setCommitResult(res.value)
     setPhase('committed')
-  }, [route, transport, data, canCommit, webhookUrl])
+  }, [route, transport, data, canCommit, webhookUrl, approvalInput])
 
   const handleDownloadHtmlReport = useCallback(async () => {
     if (!route.matched || exportingReport) return
@@ -701,6 +806,12 @@ export function ReviewPage({
         </div>
       </header>
 
+      <AgentPipelineStepper
+        activeStage={phase === 'committed' ? 'committed' : phase === 'loading' ? 'validation' : 'approval'}
+        leaseLocked={committing}
+        leaseLabel={phase === 'committed' ? '已定版（正式修订）' : '只读审阅 · 等待人工签核'}
+      />
+
       {reportFeedback ? (
         <div
           className={`cw-report-feedback ${reportFeedback.ok ? 'cw-alert-pass' : 'cw-alert-danger'}`}
@@ -804,16 +915,53 @@ export function ReviewPage({
                   ) : null}
 
                   {data?.mesh ? (
-                    <M2ThreeMeshViewport
-                      modelMesh={data.mesh}
-                      camera={camera}
-                      selectedObjectId={selectedObjectId}
-                      highlightedFeatureIds={highlightedFeatureIds}
-                      theme={theme}
-                      onPickRange={handlePick3dRange}
-                      onUpdateCamera={setCamera}
-                      partMeshes={showReadonlyGdt ? effectiveGdtSnapshot?.partMeshes : undefined}
-                      datums={showReadonlyGdt ? readonlyDatums : undefined}
+                    <>
+                      <div className="cw-3d-controls" data-testid="review-3d-controls">
+                        <label className="cw-3d-slider-label">
+                          <span>爆炸视图</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={Math.round(explosionFactor * 100)}
+                            onChange={(e) => setExplosionFactor(Number(e.target.value) / 100)}
+                            data-testid="review-explode-slider"
+                          />
+                          <span className="pa-mono">{Math.round(explosionFactor * 100)}%</span>
+                        </label>
+                        <button
+                          type="button"
+                          className={`cw-btn${xrayMode ? ' cw-btn-primary' : ''}`}
+                          onClick={() => setXrayMode((prev) => !prev)}
+                          data-testid="review-xray-toggle"
+                        >
+                          {xrayMode ? 'X-Ray 透视：开' : 'X-Ray 透视'}
+                        </button>
+                        {showReadonlyDeformationHud ? (
+                          <button
+                            type="button"
+                            className={`cw-btn${animationPlaying ? ' cw-btn-primary' : ''}`}
+                            onClick={() => setAnimationPlaying((prev) => !prev)}
+                            data-testid="review-deform-play-toggle"
+                          >
+                            {animationPlaying ? '暂停 ±3σ 形变' : '播放 ±3σ 形变'}
+                          </button>
+                        ) : null}
+                      </div>
+                      <M2ThreeMeshViewport
+                        modelMesh={data.mesh}
+                        camera={camera}
+                        selectedObjectId={selectedObjectId}
+                        highlightedFeatureIds={highlightedFeatureIds}
+                        theme={theme}
+                        onPickRange={handlePick3dRange}
+                        onUpdateCamera={setCamera}
+                        partMeshes={showReadonlyGdt ? effectiveGdtSnapshot?.partMeshes : undefined}
+                        explosionFactor={explosionFactor}
+                        xrayMode={xrayMode}
+                        animationPlaying={animationPlaying}
+                        onToggleAnimationPlaying={() => setAnimationPlaying((prev) => !prev)}
+                        datums={showReadonlyGdt ? readonlyDatums : undefined}
                       gdtControls={showReadonlyGdt ? readonlyGdtControls : undefined}
                       gdtDisplayMode={showReadonlyGdt ? gdtDisplayMode : undefined}
                       onChangeGdtDisplayMode={showReadonlyGdt ? setGdtDisplayMode : undefined}
@@ -846,10 +994,16 @@ export function ReviewPage({
                             }
                           : undefined
                       }
-                    />
+                      />
+                    </>
+                  ) : phase === 'loading' ? (
+                    <div style={{ padding: 16, display: 'grid', gap: 10 }} data-testid="review-3d-skeleton">
+                      <div className="cw-skeleton" style={{ height: 180 }} />
+                      <div className="cw-skeleton" style={{ height: 18, width: '60%' }} />
+                    </div>
                   ) : (
                     <div style={{ padding: 24 }} className="pa-muted">
-                      {phase === 'loading' ? '正在加载三维网格…' : '当前草稿暂无三维网格数据'}
+                      当前草稿暂无三维网格数据
                     </div>
                   )}
                 </div>
@@ -1156,6 +1310,112 @@ export function ReviewPage({
             )}
           </div>
 
+          {/* 通用 3D STEP 装配体摘要卡片 */}
+          {data?.assemblySnapshot ? (
+            <div className="cw-commit-box" data-testid="review-assembly-snapshot-card">
+              <h2 className="cw-section-title">3D 装配体摘要（STEP）</h2>
+              <div className="cw-kv-grid">
+                <span className="cw-kv-label">零件 / 特征</span>
+                <span className="cw-kv-value pa-mono">
+                  {data.assemblySnapshot.partCount} 零件 · {data.assemblySnapshot.featureCount} 拓扑特征
+                </span>
+                <span className="cw-kv-label">配合 / 测量环</span>
+                <span className="cw-kv-value pa-mono">
+                  {data.assemblySnapshot.mateCount} 配合 · {data.assemblySnapshot.measurementCount} 测量目标
+                </span>
+              </div>
+              {data.assemblySnapshot.parts.length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {data.assemblySnapshot.parts.map((part) => (
+                    <span key={part.id} className="cw-badge pa-mono">
+                      {part.name}（{part.featureCount} 特征{part.fixed ? ' · 固定' : ''}）
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* 草稿 vs 正式版 Diff 对比卡片 */}
+          {data?.diffSnapshot ? (
+            <div className="cw-commit-box" data-testid="review-diff-card">
+              <h2 className="cw-section-title">草稿 vs 正式版变更对比（Diff）</h2>
+              <div className="cw-kv-grid">
+                <span className="cw-kv-label">版本演进</span>
+                <span className="cw-kv-value pa-mono">
+                  {data.diffSnapshot.baseRevision ?? '初始版本'} → {data.diffSnapshot.draftRevision}
+                </span>
+              </div>
+              {data.diffSnapshot.changedFields.length > 0 ? (
+                <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5 }}>
+                  {data.diffSnapshot.changedFields.map((item, idx) => (
+                    <li
+                      key={item}
+                      className="cw-diff-item"
+                      style={{ animationDelay: `${idx * 45}ms` }}
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pa-muted" style={{ margin: '6px 0 0' }}>
+                  当前草稿与基线相比暂无结构化字段差异。
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          {data?.interferenceSnapshot?.criticalPair &&
+          data.interferenceSnapshot.criticalPair.severity !== 'ok' ? (
+            <div className="cw-section">
+              <InterferenceAlertCard
+                pairLabel={`${data.interferenceSnapshot.criticalPair.partAName} ↔ ${data.interferenceSnapshot.criticalPair.partBName}`}
+                nominalClearanceMm={data.interferenceSnapshot.criticalPair.nominalClearanceMm}
+                worstCaseClearanceMm={data.interferenceSnapshot.criticalPair.worstCaseClearanceMm}
+                severity={data.interferenceSnapshot.criticalPair.severity}
+              />
+            </div>
+          ) : null}
+
+          {/* 阶段 C：蒙特卡洛分布图与 AI 公差反算对比卡 */}
+          {effectiveGdtSnapshot?.metrics ? (
+            <MonteCarloHistogramCard
+              cpk={effectiveGdtSnapshot.metrics.cpk}
+              ppm={effectiveGdtSnapshot.metrics.ppm}
+              threeSigmaIntervalMm={effectiveGdtSnapshot.metrics.threeSigmaIntervalMm}
+            />
+          ) : null}
+
+          {readonlyGdtContributions.length > 0 ? (
+            <ToleranceOptimizerCard
+              specHalfWidthMm={
+                effectiveGdtSnapshot?.metrics
+                  ? Math.max(
+                      0.05,
+                      (effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[1] -
+                        effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[0]) /
+                        2,
+                    )
+                  : 0.2
+              }
+              items={readonlyGdtContributions.slice(0, 6).map((c) => {
+                const matchedControl = readonlyGdtControls.find((ctrl) => ctrl.id === c.gdtId)
+                const tolMm =
+                  matchedControl?.toleranceQ !== undefined && matchedControl.toleranceQ > 0
+                    ? matchedControl.toleranceQ / 10000
+                    : 0.08
+                return {
+                  id: c.gdtId,
+                  name: c.label,
+                  currentToleranceMm: tolMm,
+                  sensitivity: Math.max(0.2, Math.sqrt(Math.max(1, c.varianceSharePct) / 10)),
+                  costWeight: 1.5,
+                }
+              })}
+            />
+          ) : null}
+
           {/* 人工确认与原子提交区 */}
           <div className="cw-commit-box" data-testid="review-commit-panel">
             <h2 className="cw-section-title">人工确认与正式提交</h2>
@@ -1246,6 +1506,21 @@ export function ReviewPage({
               </div>
             ) : (
               <>
+                {!data?.confirmationToken && !route.confirmationToken ? (
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span className="cw-kv-label">人工审批口令（CUNLIAN_APPROVAL_SECRET，提交时自动换取签核令牌）</span>
+                    <input
+                      type="password"
+                      className="cw-input pa-mono"
+                      placeholder="输入云端审批口令（留空则使用已有令牌）"
+                      value={approvalInput}
+                      onChange={(e) => setApprovalInput(e.target.value)}
+                      disabled={committing || blockingChecks.length > 0}
+                      data-testid="review-approval-secret-input"
+                    />
+                  </label>
+                ) : null}
+
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="cw-kv-label">可选 HTTPS Webhook 回调地址（AgentArts 恢复通知）</span>
                   <input
@@ -1304,6 +1579,24 @@ export function CloudReviewApp() {
       window.removeEventListener('hashchange', sync)
     }
   }, [])
+
+  const isHomeRoute =
+    !route.matched &&
+    (window.location.pathname === '/' || window.location.pathname === '/index.html') &&
+    (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/')
+
+  if (isHomeRoute) {
+    return (
+      <ConsolePage
+        onOpenReview={(projectId, draftRevision, apiKey) => {
+          const query = apiKey ? `?apiKey=${encodeURIComponent(apiKey)}` : ''
+          const nextUrl = `/review/${encodeURIComponent(projectId)}/${encodeURIComponent(draftRevision)}${query}`
+          window.history.pushState(null, '', nextUrl)
+          setRoute(parseReviewRoute(window.location))
+        }}
+      />
+    )
+  }
 
   return <ReviewPage route={route} />
 }

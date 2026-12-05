@@ -793,13 +793,67 @@ export function M2ThreeMeshViewport({
       scheduleRender()
     }
 
+    let cameraEaseRaf = 0
+    let cameraInitialized = false
+    const cancelCameraEase = () => {
+      if (cameraEaseRaf) {
+        window.cancelAnimationFrame(cameraEaseRaf)
+        cameraEaseRaf = 0
+      }
+    }
+
     const syncCamera = (
       camState: M2CameraState,
       bounds: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
     ) => {
+      cancelCameraEase()
       const { center, radius } = computeBoundsCenterAndRadius(bounds)
+      const reducedMotion =
+        typeof window === 'undefined' ||
+        typeof window.requestAnimationFrame !== 'function' ||
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+
+      if (!cameraInitialized || reducedMotion) {
+        cameraInitialized = true
+        positionCameraFromState(threeCamera, camState, center, radius, orbitControls)
+        scheduleRender()
+        return
+      }
+
+      const startPos = threeCamera.position.clone()
+      const startTarget = orbitControls ? orbitControls.target.clone() : new Vector3(center[0], center[1], center[2])
       positionCameraFromState(threeCamera, camState, center, radius, orbitControls)
-      scheduleRender()
+      const endPos = threeCamera.position.clone()
+      const endTarget = orbitControls ? orbitControls.target.clone() : new Vector3(center[0], center[1], center[2])
+
+      if (startPos.distanceToSquared(endPos) < 1e-4 && startTarget.distanceToSquared(endTarget) < 1e-4) {
+        scheduleRender()
+        return
+      }
+
+      threeCamera.position.copy(startPos)
+      if (orbitControls) orbitControls.target.copy(startTarget)
+
+      const startTime = performance.now()
+      const durationMs = 320
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs)
+        const eased = 1 - Math.pow(1 - t, 3)
+        threeCamera.position.lerpVectors(startPos, endPos, eased)
+        if (orbitControls) {
+          orbitControls.target.lerpVectors(startTarget, endTarget, eased)
+          orbitControls.update()
+        } else {
+          threeCamera.lookAt(endTarget)
+        }
+        scheduleRender()
+        if (t < 1) {
+          cameraEaseRaf = window.requestAnimationFrame(step)
+        } else {
+          cameraEaseRaf = 0
+        }
+      }
+      cameraEaseRaf = window.requestAnimationFrame(step)
     }
 
     if (partMeshesRef.current && partMeshesRef.current.length > 0) {
@@ -821,6 +875,7 @@ export function M2ThreeMeshViewport({
     let pointerDownPos: { x: number; y: number } | null = null
 
     const onPointerDown = (event: PointerEvent) => {
+      cancelCameraEase()
       if (event.button !== 0) return
       pointerDownPos = { x: event.clientX, y: event.clientY }
     }

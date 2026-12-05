@@ -247,6 +247,21 @@ export async function runReadTaskbook(rawArguments: unknown): Promise<Record<str
     }
   }
 
+  const scannedPages = layer.pages
+    .filter((page) => {
+      const textLen = page.items.reduce((sum, item) => sum + item.text.trim().length, 0)
+      return textLen < 12
+    })
+    .map((page) => page.page)
+  if (scannedPages.length > 0 && candidates.length === 0) {
+    blockers.push({
+      code: 'SCANNED_PDF_DETECTED',
+      severity: 'blocked',
+      message: `检测到第 ${scannedPages.join('、')} 页几乎无可选中文本层（疑似扫描件或纯图表格），请使用多模态视觉解析或上传带文本层的任务书 PDF 后复核。`,
+      page: scannedPages[0] ?? null,
+    })
+  }
+
   return success('read_taskbook', {
     file: { path: pdfPath, byteSize: bytes.byteLength, sha256: digest },
     pageCount,

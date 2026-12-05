@@ -119,6 +119,17 @@ export interface CircleGeometry {
   r: number
 }
 
+export type LineStyle = 'frame' | 'frame-thin' | 'outline' | 'center' | 'hidden' | 'dim'
+
+export interface ArcGeometry {
+  readonly kind?: 'arc'
+  readonly center: Point
+  readonly radiusMm: number
+  readonly startAngleDeg: number
+  readonly endAngleDeg: number
+  readonly style?: LineStyle
+}
+
 export interface PolylineGeometry {
   points: Point[]
 }
@@ -132,13 +143,13 @@ export interface TextGeometry {
   baseline: 'alphabetic'
 }
 
-export type PrimitiveKind = 'line' | 'circle' | 'polyline' | 'text'
+export type PrimitiveKind = 'line' | 'circle' | 'arc' | 'polyline' | 'text'
 
 export interface DrawingPrimitive {
   primitiveId: string
   viewId?: string
   kind: PrimitiveKind
-  geometryMm: LineGeometry | CircleGeometry | PolylineGeometry | TextGeometry
+  geometryMm: LineGeometry | CircleGeometry | ArcGeometry | PolylineGeometry | TextGeometry
   styleId: string
   /** sheet=图框/标题栏，drawing=视图可用区；容纳检查只看 drawing。 */
   area: 'sheet' | 'drawing'

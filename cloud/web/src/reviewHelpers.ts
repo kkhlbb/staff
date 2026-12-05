@@ -165,21 +165,18 @@ export function extractWebhookStatus(
   result: CommitDraftResult,
   requestedWebhookUrl?: string,
 ): WebhookStatusView {
+  interface WebhookDeliveryPayload {
+    readonly status?: string
+    readonly state?: string
+    readonly url?: string
+    readonly httpStatus?: number
+    readonly error?: string
+  }
+
   const raw = result as CommitDraftResult & {
     readonly webhookStatus?: string
-    readonly webhook?: {
-      readonly status?: string
-      readonly state?: string
-      readonly url?: string
-      readonly httpStatus?: number
-      readonly error?: string
-    }
-    readonly webhookDelivery?: {
-      readonly status?: string
-      readonly url?: string
-      readonly httpStatus?: number
-      readonly error?: string
-    }
+    readonly webhook?: WebhookDeliveryPayload
+    readonly webhookDelivery?: WebhookDeliveryPayload
   }
 
   const delivery = raw.webhook ?? raw.webhookDelivery

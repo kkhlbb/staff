@@ -20,9 +20,11 @@ function displacement(result, partId, position) {
   return field.samples.find(({ posMm }) => posMm.every((value, k) => Math.abs(value - position[k]) < 1e-9)).dispMm
 }
 
-test('all nine material presets have consistent units and accept explicit material overrides', () => {
-  assert.deepEqual(Object.keys(materialPresets),
-    ['steel-45', 'sus304', 'al-6061', 'al-5052', 'brass-h62', 'abs', 'pc', 'pa66', 'silicone-epdm'])
+test('all thirteen material presets have consistent units and accept explicit material overrides', () => {
+  assert.deepEqual(Object.keys(materialPresets), [
+    'steel-45', 'sus304', 'al-6061', 'al-5052', 'al-7075-t6', 'brass-h62',
+    'ti-6al-4v', 'cast-iron-ht250', 'abs', 'pc', 'pa66', 'pom', 'silicone-epdm',
+  ])
   for (const [presetId, preset] of Object.entries(materialPresets)) {
     const material = resolveMaterial('part', { presetId })
     assert.equal(material.partId, 'part')

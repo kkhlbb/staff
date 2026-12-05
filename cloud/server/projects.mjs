@@ -17,6 +17,7 @@ import { spacerParametersFromQ } from '../../mcp/lib/spacer.ts'
 import { analyzeGdtSchema, assemblyWarnings, gdtSources, stageControls, stageDatumSchema, stageDatums, stageGdtSchema } from '../../mcp/lib/gdt.ts'
 import { analyzeCompliantSchema, importMicMatrixSchema, stageMicMatrix, stagePhysicsPatch, stagePhysicsSchema, verifyEvidenceRefs } from '../../mcp/lib/compliant.ts'
 import { parseAndValidateMicMatrix } from '../../src/core/solver/mic.mjs'
+import { detectAssemblyInterference, extractAssemblyPartBounds } from '../../src/core/geometry/interferenceCheck.mjs'
 import { parseStl } from '../../src/parts/stlValidation.ts'
 import { HttpError } from './contracts.mjs'
 import { computeProjectSpacer, defaultSpacer } from './engine.mjs'
@@ -673,7 +674,89 @@ export function createProjects(storage, engine, config) {
         baseRevision: state.baseRevision,
       }
       if (config.feature3dAssemblyM1) {
-        const assembly = state.gdtDraft?.assembly ?? null
+        let decodedSnapshot = null
+        try {
+          decodedSnapshot = unwrap(await decodeProjectFile(Buffer.from(state.archive, 'base64'))).snapshot
+        } catch {
+          decodedSnapshot = null
+        }
+        const assembly = state.gdtDraft?.assembly ?? decodedSnapshot?.project?.assembly3d ?? null
+        const prevAssembly = decodedSnapshot?.fileRevisions?.at(-1)?.project?.assembly3d ?? null
+
+        if (assembly && Array.isArray(assembly.parts) && assembly.parts.length > 0) {
+          value.assemblySnapshot = {
+            partCount: assembly.parts.length,
+            featureCount: assembly.features?.length ?? 0,
+            mateCount: assembly.mates?.length ?? 0,
+            measurementCount: assembly.measurements?.length ?? 0,
+            parts: assembly.parts.map(part => ({
+              id: part.id,
+              name: part.name ?? part.id,
+              fixed: Boolean(part.fixed),
+              featureCount: (assembly.features ?? []).filter(f => f.partId === part.id).length,
+            })),
+            mates: (assembly.mates ?? []).map(mate => ({
+              id: mate.id,
+              kind: mate.kind,
+              fromFeatureId: mate.fromFeatureId,
+              toFeatureId: mate.toFeatureId,
+            })),
+            measurements: (assembly.measurements ?? []).map(m => ({
+              id: m.id,
+              name: m.name ?? m.id,
+              kind: m.kind,
+            })),
+          }
+          if (assembly.parts.length >= 2) {
+            const partBounds = extractAssemblyPartBounds(assembly)
+            if (partBounds.length >= 2) {
+              value.interferenceSnapshot = detectAssemblyInterference(partBounds)
+            }
+          }
+        }
+
+        const prevPartIds = new Set((prevAssembly?.parts ?? []).map(p => p.id))
+        const currPartIds = new Set((assembly?.parts ?? []).map(p => p.id))
+        const prevMateIds = new Set((prevAssembly?.mates ?? []).map(m => m.id))
+        const currMateIds = new Set((assembly?.mates ?? []).map(m => m.id))
+        const prevMeasIds = new Set((prevAssembly?.measurements ?? []).map(m => m.id))
+        const currMeasIds = new Set((assembly?.measurements ?? []).map(m => m.id))
+        const prevDatumIds = new Set((prevAssembly?.datums ?? []).map(d => d.id ?? d.label))
+        const currDatumIds = new Set((assembly?.datums ?? []).map(d => d.id ?? d.label))
+        const prevGdtIds = new Set((prevAssembly?.gdt ?? []).map(g => g.id))
+        const currGdtIds = new Set((assembly?.gdt ?? []).map(g => g.id))
+
+        const partsAdded = [...currPartIds].filter(idVal => !prevPartIds.has(idVal)).length
+        const partsRemoved = [...prevPartIds].filter(idVal => !currPartIds.has(idVal)).length
+        const matesAdded = [...currMateIds].filter(idVal => !prevMateIds.has(idVal)).length
+        const matesRemoved = [...prevMateIds].filter(idVal => !currMateIds.has(idVal)).length
+        const measurementsAdded = [...currMeasIds].filter(idVal => !prevMeasIds.has(idVal)).length
+        const datumsAdded = [...currDatumIds].filter(idVal => !prevDatumIds.has(idVal)).length
+        const gdtAdded = [...currGdtIds].filter(idVal => !prevGdtIds.has(idVal)).length
+        const changedFields = []
+        if (partsAdded > 0) changedFields.push(`新增 ${partsAdded} 个 3D 零件`)
+        if (partsRemoved > 0) changedFields.push(`移除 ${partsRemoved} 个 3D 零件`)
+        if (matesAdded > 0) changedFields.push(`新增 ${matesAdded} 个装配配合`)
+        if (matesRemoved > 0) changedFields.push(`移除 ${matesRemoved} 个装配配合`)
+        if (measurementsAdded > 0) changedFields.push(`新增 ${measurementsAdded} 项测量目标`)
+        if (datumsAdded > 0) changedFields.push(`新增 ${datumsAdded} 个 GD&T 基准`)
+        if (gdtAdded > 0) changedFields.push(`新增 ${gdtAdded} 条几何公差控制`)
+        if (state.spacer) changedFields.push('更新了隔套尺寸链草稿参数')
+        if (state.plateModel) changedFields.push('更新了安装板孔位几何草稿')
+
+        value.diffSnapshot = {
+          baseRevision: state.baseRevision,
+          draftRevision: revision,
+          partsAdded,
+          partsRemoved,
+          matesAdded,
+          matesRemoved,
+          measurementsAdded,
+          datumsAdded,
+          gdtAdded,
+          changedFields,
+        }
+
         const hasStagedGdt = Boolean(
           assembly && (assembly.datums.length > 0 || assembly.gdt.length > 0 || state.gdtDraft?.analysis),
         )
