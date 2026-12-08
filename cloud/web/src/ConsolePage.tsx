@@ -32,6 +32,12 @@ function inferAttachmentKind(fileName: string): 'step' | 'pdf' | 'stl' {
   return 'stl'
 }
 
+function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes || 0))} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 export interface ConsolePageProps {
   readonly onOpenReview: (projectId: string, draftRevision: string, apiKey: string) => void
 }
@@ -162,7 +168,7 @@ export function ConsolePage({ onOpenReview }: ConsolePageProps) {
   const uploadFileToProject = useCallback(
     async (file: File) => {
       if (!selectedProjectId) {
-        setError('请先选择或创建一个项目，再上传 STEP/PDF 附件')
+        setError('请先在左侧选择或创建一个项目，再上传 STEP/PDF 附件')
         return
       }
       const kind = inferAttachmentKind(file.name)
@@ -235,8 +241,21 @@ export function ConsolePage({ onOpenReview }: ConsolePageProps) {
       ? 'design'
       : 'requirements'
 
+  const stepUploadPath =
+    projectUploads.find((u) => u.kind === 'step')?.path ?? '<上传后的STEP路径或HTTPS链接>'
+  const agentArtsPrompt = selectedProject
+    ? `请基于项目 ${selectedProject.projectId}，导入 STEP 模型 ${stepUploadPath}，自动推荐配合并执行 3D 装配公差仿真，完成后输出审阅结果。`
+    : ''
+  const originUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://127.0.0.1:8787'
+  const curlReference = selectedProject
+    ? `curl -sS -H "Authorization: Bearer <API_KEY>" "${originUrl}/api/v1/projects/${selectedProject.projectId}/connection"`
+    : ''
+
   return (
-    <div className="cw-shell" data-theme={theme} data-testid="cloud-console-page">
+    <div className="pa-workbench cw-shell" data-theme={theme} data-testid="cloud-console-page">
       <header className="cw-topbar">
         <div className="cw-topbar-left">
           <span className="cw-brand">寸链 CunLian · 云端工程控制台</span>
@@ -246,7 +265,9 @@ export function ConsolePage({ onOpenReview }: ConsolePageProps) {
             </span>
           ) : null}
           {capabilities?.attachments ? (
-            <span className="cw-meta-chip">附件：{capabilities.attachments.join(' / ').toUpperCase()}</span>
+            <span className="cw-meta-chip">
+              附件：{capabilities.attachments.join(' / ').toUpperCase()}
+            </span>
           ) : null}
         </div>
         <div className="cw-topbar-center" />
@@ -262,7 +283,7 @@ export function ConsolePage({ onOpenReview }: ConsolePageProps) {
           <input
             type="password"
             className="cw-input cw-console-apikey-input pa-mono"
-            placeholder="输入 Bearer API Key"
+            placeholder="Bearer API Key"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             data-testid="console-api-key-input"
@@ -278,194 +299,298 @@ export function ConsolePage({ onOpenReview }: ConsolePageProps) {
         </div>
       </header>
 
-      <AgentPipelineStepper
-        activeStage={pipelineStage}
-        leaseLocked={Boolean(busyMessage)}
-        leaseLabel={busyMessage ? '写入租约执行中…' : '等待 AgentArts 编排调用'}
-      />
-
-      <main className="cw-console-main">
-        {error ? (
-          <div className="cw-alert cw-alert-danger" role="alert">
-            <strong>操作失败：</strong>
-            <span>{error}</span>
-          </div>
-        ) : null}
-
-        {busyMessage ? (
-          <div className="cw-alert" role="status">
-            <span>{busyMessage}</span>
-          </div>
-        ) : null}
-
-        <section className="cw-commit-box">
-          <h2 className="cw-section-title">1. 创建 3D 装配公差分析项目</h2>
-          <div className="cw-console-create-row">
+      <div className="cw-console-workspace" data-testid="console-workspace">
+        {/* 左侧 300px 项目资源管理器侧边栏 */}
+        <aside
+          className="cw-console-sidebar"
+          aria-label="项目资源管理器"
+          data-testid="console-project-sidebar"
+        >
+          <div className="cw-console-create-form">
+            <div className="cw-console-sidebar-head">
+              <span className="cw-console-sidebar-label">新建项目</span>
+            </div>
             <input
               type="text"
               className="cw-input cw-console-project-input"
               value={newProjectName}
               onChange={(e) => setNewProjectName(e.target.value)}
-              placeholder="输入项目名称（例如：减速器壳体装配公差分析）"
+              placeholder="输入项目名称…"
             />
-            <button
-              type="button"
-              className="cw-btn cw-btn-primary"
-              onClick={() => void handleCreateProject('empty')}
-              disabled={!apiKey.trim() || Boolean(busyMessage)}
-              data-testid="console-create-empty-btn"
-            >
-              + 新建空白 3D 项目
-            </button>
-            <button
-              type="button"
-              className="cw-btn"
-              onClick={() => void handleCreateProject('builtin-shaft-spacer')}
-              disabled={!apiKey.trim() || Boolean(busyMessage)}
-            >
-              + 新建示例尺寸链项目
-            </button>
+            <div className="cw-console-create-actions">
+              <button
+                type="button"
+                className="cw-btn cw-btn-primary"
+                onClick={() => void handleCreateProject('empty')}
+                disabled={!apiKey.trim() || Boolean(busyMessage)}
+                data-testid="console-create-empty-btn"
+              >
+                + 新建项目
+              </button>
+              <button
+                type="button"
+                className="cw-btn"
+                onClick={() => void handleCreateProject('builtin-shaft-spacer')}
+                disabled={!apiKey.trim() || Boolean(busyMessage)}
+                data-testid="console-create-sample-btn"
+              >
+                + 示例尺寸链
+              </button>
+            </div>
           </div>
-        </section>
 
-        <div className="cw-console-grid">
-          <section className="cw-commit-box">
-            <h2 className="cw-section-title">2. 项目列表（{projects.length}）</h2>
-            {projects.length === 0 ? (
+          <div className="cw-console-list-head">
+            <span>工程项目列表</span>
+            <span className="pa-mono">{projects.length}</span>
+          </div>
+
+          {projects.length === 0 ? (
+            <div className="cw-console-empty-sidebar">
               <p className="pa-muted">
-                {apiKey.trim() ? '暂无项目，点击上方按钮新建一个 3D 项目。' : '请先在右上角输入 API Key 连接云端服务。'}
+                {apiKey.trim()
+                  ? '暂无项目，在上方输入名称后点击「+ 新建项目」。'
+                  : '请先在顶栏输入 API Key 并点击「连接 / 刷新」。'}
               </p>
-            ) : (
-              <div className="cw-project-list">
-                {projects.map((p) => {
-                  const active = p.projectId === selectedProjectId
-                  return (
-                    <div
-                      key={p.projectId}
-                      onClick={() => setSelectedProjectId(p.projectId)}
-                      className={`cw-project-card${active ? ' is-active' : ''}`}
-                    >
-                      <div className="cw-project-card-row">
-                        <strong>{p.name}</strong>
+            </div>
+          ) : (
+            <div className="cw-project-list" role="list">
+              {projects.map((p) => {
+                const active = p.projectId === selectedProjectId
+                return (
+                  <div
+                    key={p.projectId}
+                    role="listitem"
+                    onClick={() => setSelectedProjectId(p.projectId)}
+                    className={`cw-project-card${active ? ' is-active' : ''}`}
+                    data-testid={`console-project-item-${p.projectId}`}
+                    data-active={active ? 'true' : 'false'}
+                  >
+                    <div className="cw-project-card-row">
+                      <strong className="cw-project-name" title={p.name}>
+                        {p.name}
+                      </strong>
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-compact"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleCopy(p.projectId, '项目 ID')
+                        }}
+                      >
+                        复制 ID
+                      </button>
+                    </div>
+                    <div className="cw-project-card-row">
+                      <span className="cw-project-meta pa-mono pa-muted" title={p.projectId}>
+                        {p.draftRevision ? `草稿 ${p.draftRevision}` : p.projectId}
+                      </span>
+                      {p.draftRevision ? (
                         <button
                           type="button"
-                          className="cw-btn"
+                          className="cw-btn cw-btn-primary cw-btn-compact"
                           onClick={(e) => {
                             e.stopPropagation()
-                            void handleCopy(p.projectId, '项目 ID')
+                            onOpenReview(p.projectId, p.draftRevision!, apiKey.trim())
                           }}
                         >
-                          复制 ID
+                          进入审阅台
                         </button>
-                      </div>
-                      <span className="cw-meta-xs pa-mono pa-muted">
-                        ID: {p.projectId}
-                      </span>
-                      <div className="cw-project-card-row">
-                        <span className="cw-meta-xs pa-mono pa-muted">
-                          草稿：{p.draftRevision ?? '暂无草稿'}
-                        </span>
-                        {p.draftRevision ? (
-                          <button
-                            type="button"
-                            className="cw-btn cw-btn-primary"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onOpenReview(p.projectId, p.draftRevision!, apiKey.trim())
-                            }}
-                          >
-                            进入审阅台 →
-                          </button>
-                        ) : null}
-                      </div>
+                      ) : (
+                        <span className="cw-meta-xs pa-mono pa-muted cw-noshrink">无草稿</span>
+                      )}
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="cw-commit-box">
-            <h2 className="cw-section-title">
-              3. 上传 STEP / PDF 附件{selectedProject ? `（${selectedProject.name}）` : ''}
-            </h2>
-            <div
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragActive(true)
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={handleDrop}
-              className={`cw-dropzone${dragActive ? ' is-drag-active' : ''}`}
-            >
-              <p className="cw-dropzone-hint">拖拽 `.step` / `.stp` / `.pdf` / `.stl` 文件到此处，或点击选择上传</p>
-              <label className="cw-btn cw-btn-primary">
-                选择文件上传
-                <input
-                  type="file"
-                  accept=".step,.stp,.pdf,.stl"
-                  className="cw-file-input-hidden"
-                  onChange={handleFileInput}
-                  disabled={!selectedProjectId || Boolean(busyMessage)}
-                />
-              </label>
+                  </div>
+                )
+              })}
             </div>
+          )}
+        </aside>
 
-            {projectUploads.length > 0 ? (
-              <div className="cw-upload-list">
-                <strong className="cw-subhead">已上传附件（点击复制虚拟路径传给 AgentArts）：</strong>
-                {projectUploads.map((item) => (
-                  <div key={item.attachmentId} className="cw-upload-row">
-                    <div className="cw-upload-info">
-                      <div className="cw-upload-title">
-                        <strong>{item.fileName}</strong>{' '}
-                        <span className="pa-muted">({item.kind.toUpperCase()})</span>
-                      </div>
-                      <div className="cw-upload-path pa-mono pa-muted">
-                        {item.path}
-                      </div>
-                    </div>
+        {/* 右侧项目详情、附件检视器与 AgentArts 编排工作区 */}
+        <main className="cw-console-detail" data-testid="console-detail-pane">
+          <AgentPipelineStepper
+            activeStage={pipelineStage}
+            leaseLocked={Boolean(busyMessage)}
+            leaseLabel={busyMessage ? '写入租约执行中…' : '等待 AgentArts 编排调用'}
+          />
+
+          <div className="cw-console-detail-body">
+            {error ? (
+              <div className="cw-alert cw-alert-danger" role="alert">
+                <strong>操作失败：</strong>
+                <span>{error}</span>
+              </div>
+            ) : null}
+
+            {busyMessage ? (
+              <div className="cw-alert" role="status">
+                <span>{busyMessage}</span>
+              </div>
+            ) : null}
+
+            <section className="cw-console-panel">
+              <div className="cw-console-panel-head">
+                <h2 className="cw-section-title">项目工作区概览</h2>
+                {selectedProject ? (
+                  <div className="cw-console-panel-actions">
                     <button
                       type="button"
                       className="cw-btn"
-                      onClick={() => void handleCopy(item.path, '附件路径')}
+                      onClick={() => void handleCopy(selectedProject.projectId, '项目 ID')}
                     >
-                      复制路径
+                      复制 ID
                     </button>
+                    {selectedProject.draftRevision ? (
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-primary"
+                        onClick={() =>
+                          onOpenReview(
+                            selectedProject.projectId,
+                            selectedProject.draftRevision!,
+                            apiKey.trim(),
+                          )
+                        }
+                      >
+                        进入审阅台
+                      </button>
+                    ) : null}
                   </div>
-                ))}
+                ) : null}
               </div>
-            ) : null}
+
+              {selectedProject ? (
+                <div className="cw-kv-grid">
+                  <span className="cw-kv-label">项目名称</span>
+                  <span className="cw-kv-value">{selectedProject.name}</span>
+                  <span className="cw-kv-label">项目 ID</span>
+                  <span className="cw-kv-value pa-mono">{selectedProject.projectId}</span>
+                  <span className="cw-kv-label">基准修订</span>
+                  <span className="cw-kv-value pa-mono">
+                    {selectedProject.baseRevision ?? '（初始版本）'}
+                  </span>
+                  <span className="cw-kv-label">待审草稿</span>
+                  <span className="cw-kv-value pa-mono">
+                    {selectedProject.draftRevision ?? '暂无待审草稿'}
+                  </span>
+                </div>
+              ) : (
+                <p className="pa-muted">
+                  在左侧项目资源管理器中选择或新建一个工程项目，即可在此上传几何附件与获取 AgentArts 编排指令。
+                </p>
+              )}
+            </section>
+
+            <section className="cw-console-panel">
+              <div className="cw-console-panel-head">
+                <h2 className="cw-section-title">
+                  STEP / PDF / 归档附件检视器
+                  {selectedProject ? `（${selectedProject.name}）` : ''}
+                </h2>
+                <span className="cw-meta-xs pa-mono pa-muted">
+                  已上传 {projectUploads.length} 项
+                </span>
+              </div>
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragActive(true)
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={handleDrop}
+                className={`cw-dropzone${dragActive ? ' is-drag-active' : ''}`}
+              >
+                <div className="cw-dropzone-copy">
+                  <span className="cw-dropzone-title">
+                    拖拽 `.step` / `.stp` / `.pdf` / `.stl` 工程文件至此上传
+                  </span>
+                  <span className="pa-muted cw-meta-xs">
+                    上传时自动校验并申请当前项目写入租约（Writer Lease）
+                  </span>
+                </div>
+                <label
+                  className={`cw-btn cw-btn-primary${!selectedProjectId || Boolean(busyMessage) ? ' is-disabled' : ''}`}
+                >
+                  选择文件上传
+                  <input
+                    type="file"
+                    accept=".step,.stp,.pdf,.stl"
+                    className="cw-file-input-hidden"
+                    onChange={handleFileInput}
+                    disabled={!selectedProjectId || Boolean(busyMessage)}
+                  />
+                </label>
+              </div>
+
+              {projectUploads.length > 0 ? (
+                <div className="cw-upload-list">
+                  <div className="cw-subhead pa-muted">
+                    已登记虚拟附件路径（可直接传入 AgentArts MCP 工具）：
+                  </div>
+                  {projectUploads.map((item) => (
+                    <div key={item.attachmentId} className="cw-upload-row">
+                      <div className="cw-upload-info">
+                        <div className="cw-upload-title">
+                          <strong>{item.fileName}</strong>
+                          <span className="cw-badge pa-mono">{item.kind.toUpperCase()}</span>
+                          <span className="pa-muted pa-mono cw-meta-xs">
+                            {formatByteSize(item.byteSize)}
+                          </span>
+                        </div>
+                        <div className="cw-upload-path pa-mono pa-muted">{item.path}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className="cw-btn"
+                        onClick={() => void handleCopy(item.path, '附件路径')}
+                      >
+                        复制路径
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
 
             {selectedProject ? (
-              <div className="cw-prompt-preview">
-                <div className="cw-prompt-header">
-                  <strong className="cw-subhead">AgentArts 快捷指令模板：</strong>
-                  <button
-                    type="button"
-                    className="cw-btn"
-                    onClick={() =>
-                      void handleCopy(
-                        `请基于项目 ${selectedProject.projectId}，导入 STEP 模型 ${
-                          projectUploads.find((u) => u.kind === 'step')?.path ?? '<上传后的STEP路径或HTTPS链接>'
-                        }，自动推荐配合并执行 3D 装配公差仿真，完成后输出审阅结果。`,
-                        'AgentArts 指令',
-                      )
-                    }
-                  >
-                    复制指令
-                  </button>
+              <section className="cw-console-panel" data-testid="console-agentarts-reference">
+                <div className="cw-console-panel-head">
+                  <h2 className="cw-section-title">AgentArts MCP / curl 编排参考</h2>
                 </div>
-                <pre className="cw-prompt-code pa-mono">
-                  {`请基于项目 ${selectedProject.projectId}，导入 STEP 模型 ${
-                    projectUploads.find((u) => u.kind === 'step')?.path ?? '<上传后的STEP路径或HTTPS链接>'
-                  }，自动推荐配合并执行 3D 装配公差仿真，完成后输出审阅结果。`}
-                </pre>
-              </div>
+
+                <div className="cw-prompt-preview">
+                  <div className="cw-prompt-header">
+                    <strong className="cw-subhead">AgentArts 编排提示词模板</strong>
+                    <button
+                      type="button"
+                      className="cw-btn"
+                      onClick={() => void handleCopy(agentArtsPrompt, 'AgentArts 指令')}
+                    >
+                      复制指令
+                    </button>
+                  </div>
+                  <pre className="cw-prompt-code pa-mono">{agentArtsPrompt}</pre>
+                </div>
+
+                <div className="cw-prompt-preview">
+                  <div className="cw-prompt-header">
+                    <strong className="cw-subhead">云端项目连接状态检视（curl）</strong>
+                    <button
+                      type="button"
+                      className="cw-btn"
+                      onClick={() => void handleCopy(curlReference, 'curl 命令')}
+                    >
+                      复制 curl
+                    </button>
+                  </div>
+                  <pre className="cw-prompt-code pa-mono">{curlReference}</pre>
+                </div>
+              </section>
             ) : null}
-          </section>
-        </div>
-      </main>
+          </div>
+        </main>
+      </div>
 
       {toastMessage ? (
         <div className="cw-toast" role="status" data-testid="console-toast">

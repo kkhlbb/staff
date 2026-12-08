@@ -12,7 +12,11 @@ import {
 } from '../m2WorkbenchBridge'
 import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import type { M2ArtifactStatusMeta } from '../M2CenterCanvas'
-import { readWindowChromeInfo, type WorkbenchTheme } from '../workbenchTheme'
+import {
+  readWindowChromeInfo,
+  resolveDesktopShellChrome,
+  type WorkbenchTheme,
+} from '../workbenchTheme'
 import {
   formatClientConnectionLabel,
   formatSourceLabel,
@@ -224,7 +228,19 @@ export function WorkbenchTopBar({
   const projMenuAnchorRef = useRef<HTMLDivElement | null>(null)
   const [exportModalOpen, setExportModalOpen] = useState(false)
 
-  const windowChrome = useMemo(() => readWindowChromeInfo(), [])
+  const windowChrome = useMemo(
+    () => resolveDesktopShellChrome().windowChrome ?? readWindowChromeInfo(),
+    [],
+  )
+  const isMacPlatform = useMemo(() => {
+    if (windowChrome?.platform) {
+      return windowChrome.platform === 'darwin'
+    }
+    if (typeof navigator === 'undefined') return false
+    if (/jsdom/i.test(navigator.userAgent ?? '')) return false
+    return /mac|darwin/i.test(`${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`)
+  }, [windowChrome])
+  const formatModShortcut = (key: string): string => (isMacPlatform ? `⌘${key}` : `Ctrl+${key}`)
   const leftInsetPx =
     windowChrome?.hasCustomTitlebar && windowChrome.leftInsetPx > 0 ? windowChrome.leftInsetPx : 0
   const rightInsetPx =
@@ -267,11 +283,11 @@ export function WorkbenchTopBar({
     if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
       return trimmed.slice(0, 8)
     }
-    if (/^(v\d+|draft[-_\s]?\S+)/i.test(trimmed) && trimmed.length <= 16) {
+    if (/^(v\d+|draft[-_\s]?\S+)/i.test(trimmed) && trimmed.length <= 24) {
       return trimmed
     }
     const display = formatRevisionDisplay(trimmed)
-    return display.length > 16 ? `${display.slice(0, 12)}…` : display
+    return display.length > 24 ? `${display.slice(0, 16)}…` : display
   }
 
   const revisionSummary = draftRevision
@@ -358,7 +374,7 @@ export function WorkbenchTopBar({
                 }}
               >
                 <span>导入 STEP 装配…</span>
-                <span className="pa-pm-k">Ctrl+I</span>
+                <span className="pa-pm-k">{formatModShortcut('I')}</span>
               </button>
               <button
                 type="button"
@@ -372,7 +388,7 @@ export function WorkbenchTopBar({
                 }}
               >
                 <span>新建 .cunlian 项目</span>
-                <span className="pa-pm-k">Ctrl+N</span>
+                <span className="pa-pm-k">{formatModShortcut('N')}</span>
               </button>
               <button
                 type="button"
@@ -386,7 +402,7 @@ export function WorkbenchTopBar({
                 }}
               >
                 <span>打开 .cunlian 项目…</span>
-                <span className="pa-pm-k">Ctrl+O</span>
+                <span className="pa-pm-k">{formatModShortcut('O')}</span>
               </button>
 
               {localProjects.length > 0 ? (
@@ -428,7 +444,7 @@ export function WorkbenchTopBar({
                 }}
               >
                 <span>AI 连接与模型配置…</span>
-                <span className="pa-pm-k">Ctrl+,</span>
+                <span className="pa-pm-k">{formatModShortcut(',')}</span>
               </button>
               {hasMigrationReport ? (
                 <button
@@ -642,7 +658,7 @@ export function WorkbenchTopBar({
               data-testid="complete-and-save-btn"
               className="pa-tb-icon-btn pa-tb-icon-btn-accent"
               aria-expanded={showCompletionView}
-              title="确认并保存修订 (Ctrl+S)"
+              title={`确认并保存修订 (${formatModShortcut('S')})`}
               onClick={onToggleCompletionView}
             >
               保存

@@ -945,6 +945,111 @@ export function ProjectAgentM1Workbench({
     },
   })
 
+  const isPreferencesModal =
+    session.showOnboarding && canDismissOnboarding && session.onboardingStep === 'connect'
+
+  const renderOnboardingWizard = (asModal: boolean) => (
+    <OnboardingWizard
+      asModal={asModal}
+      onboardingStep={session.onboardingStep}
+      onChangeStep={session.setOnboardingStep}
+      onboardingChoice={session.onboardingChoice}
+      onSelectChoice={session.setOnboardingChoice}
+      canDismissOnboarding={canDismissOnboarding}
+      onClose={() => {
+        if (!canDismissOnboarding) return
+        persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+        session.setShowOnboarding(false)
+      }}
+      projectId={session.projectId}
+      projectName={session.projectName}
+      baseRevision={session.baseRevision}
+      draftRevision={session.draftRevision}
+      projectActionPending={onboardingProjectPending}
+      projectActionFeedback={onboardingProjectFeedback}
+      onNewProject={handleOnboardingNewProject}
+      onOpenProjectFile={handleOnboardingOpenProjectFile}
+      onImportStep={handleOnboardingImportStep}
+      hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
+      hasModelApiTest={session.probe.capabilities.modelApiTest}
+      detectingLocalAgents={session.detectingLocalAgents}
+      localAgentDetectCompleted={session.localAgentDetectCompleted}
+      localAgentDetectError={session.localAgentDetectError}
+      sortedDetectedLocalAgents={session.sortedDetectedLocalAgents}
+      registeringAgentId={session.registeringAgentId}
+      registerFeedback={session.registerFeedback}
+      localAgentNotice={session.localAgentNotice}
+      onDetectLocalAgents={() => { void session.handleDetectLocalAgents() }}
+      onRegisterLocalAgent={(agent) => { void session.handleRegisterLocalAgent(agent) }}
+      onEnterWorkbenchExternal={() => {
+        persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+        setCanDismissOnboarding(true)
+        session.setSidebarSection('conversation')
+        session.setSidebarTab('builtin')
+        session.setShowOnboarding(false)
+        queueMicrotask(() => {
+          session.chatInputRef.current?.focus()
+        })
+      }}
+      cliAgents={session.hasDetectedCliAgents ? session.cliAgents : []}
+      onConnectAndStartCliChat={(engineId) => {
+        persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+        setCanDismissOnboarding(true)
+        session.handleConnectAndStartChat(engineId)
+      }}
+      apiProviderId={session.apiProviderId}
+      currentProviderPreset={session.currentProviderPreset}
+      apiBaseUrl={session.apiBaseUrl}
+      apiKey={session.apiKey}
+      apiModel={session.apiModel}
+      availableApiModels={session.availableApiModels}
+      manualModelInputMode={session.manualModelInputMode}
+      modelListLoading={session.modelListLoading}
+      effectiveModelListNotice={session.effectiveModelListNotice}
+      outgoingContextSummary={session.outgoingContextSummary}
+      modelApiFailure={session.modelApiFailure}
+      modelApiTestResult={session.modelApiTestResult}
+      builtinUnlocked={session.builtinUnlocked}
+      apiTesting={session.apiTesting}
+      testModelApiButtonRef={session.testModelApiButtonRef}
+      onProviderChange={session.handleProviderChange}
+      onChangeApiBaseUrl={(value) => {
+        session.setApiBaseUrl(value)
+        session.setAvailableApiModels([])
+        session.setModelListNotice(null)
+        session.resetModelApiUnlock()
+      }}
+      onChangeApiKey={(value) => {
+        session.setApiKey(value)
+        session.resetModelApiUnlock()
+      }}
+      onChangeApiModel={(value) => {
+        session.setApiModel(value)
+        session.resetModelApiUnlock()
+      }}
+      onToggleManualModelInputMode={() => session.setManualModelInputMode((prev) => !prev)}
+      onRefreshModelList={() => {
+        void session.fetchModelApiModels({
+          baseUrl: session.apiBaseUrl,
+          apiKey: session.apiKey,
+          providerId: session.apiProviderId,
+          explicit: true,
+        })
+      }}
+      onTestModelApi={() => {
+        void session.handleTestModelApi()
+      }}
+      onStartBuiltinModeling={() => {
+        persistWorkbenchSessionPrefs({ skippedOnboarding: true })
+        setCanDismissOnboarding(true)
+        session.handleConnectAndStartChat('model-api')
+      }}
+      recentProjects={recentProjects}
+      onOpenLocalProject={handleOpenLocalProjectWithHistory}
+      onOpenRecentProject={handleOpenRecentProject}
+    />
+  )
+
   const rootClassName = className ? `pa-workbench ${className}` : 'pa-workbench'
 
   return (
@@ -955,110 +1060,13 @@ export function ProjectAgentM1Workbench({
       onKeyDown={session.handleWorkbenchKeyDown}
     >
       <IndustrialBootSplash theme={session.theme} />
-      {session.showOnboarding ? (
+      {session.showOnboarding && !isPreferencesModal ? (
         <>
           <StartupTopBar
             theme={session.theme}
             onToggleTheme={session.handleToggleTheme}
           />
-          <OnboardingWizard
-            onboardingStep={session.onboardingStep}
-            onChangeStep={session.setOnboardingStep}
-            onboardingChoice={session.onboardingChoice}
-            onSelectChoice={session.setOnboardingChoice}
-            canDismissOnboarding={canDismissOnboarding}
-            onClose={() => {
-              if (!canDismissOnboarding) return
-              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              session.setShowOnboarding(false)
-            }}
-            projectId={session.projectId}
-            projectName={session.projectName}
-            baseRevision={session.baseRevision}
-            draftRevision={session.draftRevision}
-            projectActionPending={onboardingProjectPending}
-            projectActionFeedback={onboardingProjectFeedback}
-            onNewProject={handleOnboardingNewProject}
-            onOpenProjectFile={handleOnboardingOpenProjectFile}
-            onImportStep={handleOnboardingImportStep}
-            hasDetectLocalAgents={session.connUxProbe.capabilities.detectLocalAgents}
-            hasModelApiTest={session.probe.capabilities.modelApiTest}
-            detectingLocalAgents={session.detectingLocalAgents}
-            localAgentDetectCompleted={session.localAgentDetectCompleted}
-            localAgentDetectError={session.localAgentDetectError}
-            sortedDetectedLocalAgents={session.sortedDetectedLocalAgents}
-            registeringAgentId={session.registeringAgentId}
-            registerFeedback={session.registerFeedback}
-            localAgentNotice={session.localAgentNotice}
-            onDetectLocalAgents={() => { void session.handleDetectLocalAgents() }}
-            onRegisterLocalAgent={(agent) => { void session.handleRegisterLocalAgent(agent) }}
-            onEnterWorkbenchExternal={() => {
-              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setCanDismissOnboarding(true)
-              session.setSidebarSection('conversation')
-              session.setSidebarTab('builtin')
-              session.setShowOnboarding(false)
-              queueMicrotask(() => {
-                session.chatInputRef.current?.focus()
-              })
-            }}
-            cliAgents={session.hasDetectedCliAgents ? session.cliAgents : []}
-            onConnectAndStartCliChat={(engineId) => {
-              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setCanDismissOnboarding(true)
-              session.handleConnectAndStartChat(engineId)
-            }}
-            apiProviderId={session.apiProviderId}
-            currentProviderPreset={session.currentProviderPreset}
-            apiBaseUrl={session.apiBaseUrl}
-            apiKey={session.apiKey}
-            apiModel={session.apiModel}
-            availableApiModels={session.availableApiModels}
-            manualModelInputMode={session.manualModelInputMode}
-            modelListLoading={session.modelListLoading}
-            effectiveModelListNotice={session.effectiveModelListNotice}
-            outgoingContextSummary={session.outgoingContextSummary}
-            modelApiFailure={session.modelApiFailure}
-            modelApiTestResult={session.modelApiTestResult}
-            builtinUnlocked={session.builtinUnlocked}
-            apiTesting={session.apiTesting}
-            testModelApiButtonRef={session.testModelApiButtonRef}
-            onProviderChange={session.handleProviderChange}
-            onChangeApiBaseUrl={(value) => {
-              session.setApiBaseUrl(value)
-              session.setAvailableApiModels([])
-              session.setModelListNotice(null)
-              session.resetModelApiUnlock()
-            }}
-            onChangeApiKey={(value) => {
-              session.setApiKey(value)
-              session.resetModelApiUnlock()
-            }}
-            onChangeApiModel={(value) => {
-              session.setApiModel(value)
-              session.resetModelApiUnlock()
-            }}
-            onToggleManualModelInputMode={() => session.setManualModelInputMode((prev) => !prev)}
-            onRefreshModelList={() => {
-              void session.fetchModelApiModels({
-                baseUrl: session.apiBaseUrl,
-                apiKey: session.apiKey,
-                providerId: session.apiProviderId,
-                explicit: true,
-              })
-            }}
-            onTestModelApi={() => {
-              void session.handleTestModelApi()
-            }}
-            onStartBuiltinModeling={() => {
-              persistWorkbenchSessionPrefs({ skippedOnboarding: true })
-              setCanDismissOnboarding(true)
-              session.handleConnectAndStartChat('model-api')
-            }}
-            recentProjects={recentProjects}
-            onOpenLocalProject={handleOpenLocalProjectWithHistory}
-            onOpenRecentProject={handleOpenRecentProject}
-          />
+          {renderOnboardingWizard(false)}
         </>
       ) : (
         <>
@@ -1068,7 +1076,7 @@ export function ProjectAgentM1Workbench({
             baseRevision={session.baseRevision}
             draftRevision={session.draftRevision}
             workflowStep={session.workflowStep}
-            showOnboarding={session.showOnboarding}
+            showOnboarding={session.showOnboarding && !isPreferencesModal}
             effectiveViewMode={viewport.effectiveViewMode}
             isNarrow={viewport.isNarrow}
             modelStatusMeta={viewport.modelStatusMeta}
@@ -1186,7 +1194,9 @@ export function ProjectAgentM1Workbench({
             takeoverNotice={session.takeoverNotice}
             takeoverError={session.takeoverError}
             discardedStaleCount={session.discardedStaleCount}
-            showFeature3dDisabledBanner={!assembly3d.feature3dAssemblyM1 && !session.showOnboarding}
+            showFeature3dDisabledBanner={
+              !assembly3d.feature3dAssemblyM1 && (!session.showOnboarding || isPreferencesModal)
+            }
             feature3dEnablePending={feature3dPending}
             onEnableFeature3dAssemblyM1={() => {
               void handleToggleFeature3dAssemblyM1(true)
@@ -1473,6 +1483,7 @@ export function ProjectAgentM1Workbench({
             onChangeIncludeSelectedInChat={session.setIncludeSelectedInChat}
           />
         </div>
+        {isPreferencesModal ? renderOnboardingWizard(true) : null}
         </>
       )}
     </main>

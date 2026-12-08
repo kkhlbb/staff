@@ -2,6 +2,24 @@
    Overlays — Popovers, dropdown menus, OnboardingWizard, FloatingCompareWindow & toasts
    ============================================================================ */
 
+.pa-modal-backdrop,
+.pa-modal-backdrop.pa-onboarding-focused {
+  position: fixed;
+  inset: 0;
+  z-index: 108;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 10, 9, 0.58);
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-app-region: no-drag;
+}
+
+.pa-onboarding-modal .pa-onboarding-container { max-height: calc(100vh - 44px); overflow-y: auto; overflow-x: hidden; }
+
 .pa-onboarding-shell {
   padding: 20px 24px 24px;
   background: var(--bg-app);
@@ -110,20 +128,8 @@
   gap: 4px;
 }
 
-.pa-popover-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pa-popover-footer {
-  padding-top: 8px;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
+.pa-popover-meta { display: flex; flex-direction: column; gap: 6px; }
+.pa-popover-footer { padding-top: 8px; border-top: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 .pa-menu-item {
   width: 100%;
@@ -427,7 +433,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  resize: both;
 }
 
 .pa-floating-compare.dragging {

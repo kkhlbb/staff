@@ -187,7 +187,15 @@ export function WorkbenchStatusBanners({
 
       {/* Completion View & Bound One-Time Formal Commit (A11 / A04) */}
       {showCompletionView ? (
-        <div className="pa-completion-shell">
+        <div
+          className="pa-completion-shell"
+          data-testid="completion-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              onCloseCompletionView()
+            }
+          }}
+        >
           <M3CompletionView
             partName={partName}
             projectName={projectName}
@@ -205,6 +213,7 @@ export function WorkbenchStatusBanners({
             undoPending={undoPending}
             undoFeedback={undoFeedback}
             onClose={onCloseCompletionView}
+            onBackToWorkbench={onCloseCompletionView}
             onKeepDraft={onKeepDraft}
             onUndoBlockedDraft={onUndoBlockedDraft}
             onLocateCheckSource={onLocateCheckSource}

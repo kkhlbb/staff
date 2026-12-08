@@ -238,10 +238,13 @@ describe('Cloud Web Engineering Visuals & Console Theme', () => {
     expect(optCard.textContent).toContain('±0.18')
   })
 
-  it('toggles ConsolePage between dark and light design-system themes', () => {
+  it('toggles ConsolePage between dark and light design-system themes and renders 2-pane desktop console', () => {
     render(<ConsolePage onOpenReview={() => {}} />)
     const root = screen.getByTestId('cloud-console-page')
     expect(root.getAttribute('data-theme')).toBe('dark')
+    expect(screen.getByTestId('console-workspace')).toBeTruthy()
+    expect(screen.getByTestId('console-project-sidebar')).toBeTruthy()
+    expect(screen.getByTestId('console-detail-pane')).toBeTruthy()
     fireEvent.click(screen.getByTestId('console-theme-toggle'))
     expect(root.getAttribute('data-theme')).toBe('light')
   })

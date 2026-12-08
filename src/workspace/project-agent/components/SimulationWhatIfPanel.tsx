@@ -50,6 +50,8 @@ export interface SimulationWhatIfPanelProps {
   readonly reportExport?: Omit<ReportExportMenuProps, 'variant' | 'simulationResult'>
   /** Default collapsed 36px 1-line readout bar (v4); pass true when opened in dedicated tab. */
   readonly defaultExpanded?: boolean
+  /** When mounted in dedicated 仿真 sidebar tab, expand naturally without a nested 340px scrollbox. */
+  readonly fullHeightInspector?: boolean
 }
 
 const GDT_QUICK_MODIFIERS: readonly GdtMaterialModifier[] = ['RFS', 'MMC', 'LMC']
@@ -150,6 +152,7 @@ export function SimulationWhatIfPanel({
   onClickContributor,
   reportExport,
   defaultExpanded = false,
+  fullHeightInspector = false,
 }: SimulationWhatIfPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(defaultExpanded)
   const interferenceRisk = resolveSimulationInterferenceRisk(result)
@@ -235,10 +238,15 @@ export function SimulationWhatIfPanel({
 
   return (
     <section
-      className="pa-sim-panel pa-readout-bar"
+      className={
+        fullHeightInspector
+          ? 'pa-sim-panel pa-readout-bar pa-sim-panel-full'
+          : 'pa-sim-panel pa-readout-bar'
+      }
       aria-label="3D 仿真诊断与 What-If 面板"
       data-testid="simulation-whatif-panel"
       data-expanded={drawerOpen ? 'true' : 'false'}
+      data-full-height={fullHeightInspector ? 'true' : 'false'}
       data-solver-source={result.source ?? 'local'}
     >
       {/* 36px 1-line monospace summary bar (default collapsed in conversation view) */}
@@ -277,7 +285,11 @@ export function SimulationWhatIfPanel({
       {drawerOpen ? (
         <div
           id="pa-sim-readout-drawer"
-          className="pa-readout-drawer"
+          className={
+            fullHeightInspector
+              ? 'pa-readout-drawer pa-readout-drawer-full'
+              : 'pa-readout-drawer'
+          }
           data-testid="simulation-readout-drawer"
         >
       {/* Closed-loop KPI Summary */}

@@ -87,7 +87,10 @@ export function M3MigrationBanner({
                     <div>
                       <div className="pa-row">
                         <strong className="pa-mono">{field.fieldPath}</strong>
-                        <span className="pa-pill pa-tone-muted pa-mono">
+                        <span
+                          className="pa-evidence-chip pa-mono"
+                          title={`原值：${field.rawValueSummary}`}
+                        >
                           原值：{field.rawValueSummary}
                         </span>
                         <span className="pa-pill pa-tone-pass">保留在原件</span>

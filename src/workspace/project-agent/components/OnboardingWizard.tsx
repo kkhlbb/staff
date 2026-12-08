@@ -1,6 +1,7 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import type { CliAgentInfo, CliEngineId } from '../../../transport/types'
 import {
+  M1_MODEL_API_PROVIDER_PRESETS,
   type M1DetectedLocalAgent,
   type M1LocalAgentId,
   type M1ModelApiProviderPreset,
@@ -139,6 +140,7 @@ export interface ModelApiFailureNotice {
 }
 
 export interface OnboardingWizardProps {
+  readonly asModal?: boolean
   readonly onboardingStep: OnboardingStep
   readonly onChangeStep: (step: OnboardingStep) => void
   readonly onboardingChoice?: OnboardingChoice
@@ -180,12 +182,15 @@ export interface OnboardingWizardProps {
   readonly cliAgents?: readonly CliAgentInfo[]
   readonly onConnectAndStartCliChat?: (engineId: CliEngineId) => void
 
-  // Deprecated Model API props (kept optional for backward compatibility)
+  // OpenAI-compatible Model API direct connection props
   readonly apiProviderId?: M1ModelApiProviderPresetId
   readonly currentProviderPreset?: M1ModelApiProviderPreset
   readonly apiBaseUrl?: string
+  readonly modelApiBaseUrl?: string
   readonly apiKey?: string
+  readonly modelApiKey?: string
   readonly apiModel?: string
+  readonly modelApiModel?: string
   readonly availableApiModels?: readonly string[]
   readonly manualModelInputMode?: boolean
   readonly modelListLoading?: boolean
@@ -198,8 +203,11 @@ export interface OnboardingWizardProps {
   readonly testModelApiButtonRef?: RefObject<HTMLButtonElement | null>
   readonly onProviderChange?: (nextProviderId: M1ModelApiProviderPresetId) => void
   readonly onChangeApiBaseUrl?: (value: string) => void
+  readonly onModelApiBaseUrlChange?: (value: string) => void
   readonly onChangeApiKey?: (value: string) => void
+  readonly onModelApiKeyChange?: (value: string) => void
   readonly onChangeApiModel?: (value: string) => void
+  readonly onModelApiModelChange?: (value: string) => void
   readonly onToggleManualModelInputMode?: () => void
   readonly onRefreshModelList?: () => void
   readonly onTestModelApi?: () => void
@@ -217,6 +225,7 @@ export interface OnboardingWizardProps {
  * - Step 2: Connect Local Agent CLI & MCP
  */
 export function OnboardingWizard({
+  asModal = false,
   onboardingStep,
   onChangeStep,
   onClose,
@@ -231,6 +240,7 @@ export function OnboardingWizard({
   onOpenProjectFile,
   onImportStep,
   hasDetectLocalAgents,
+  hasModelApiTest,
   detectingLocalAgents,
   localAgentDetectCompleted,
   localAgentDetectError,
@@ -243,10 +253,48 @@ export function OnboardingWizard({
   onEnterWorkbenchExternal,
   cliAgents = [],
   onConnectAndStartCliChat,
+  apiProviderId = 'deepseek',
+  currentProviderPreset,
+  apiBaseUrl,
+  modelApiBaseUrl,
+  apiKey,
+  modelApiKey,
+  apiModel,
+  modelApiModel,
+  availableApiModels = [],
+  manualModelInputMode = false,
+  modelListLoading = false,
+  effectiveModelListNotice = null,
+  modelApiFailure = null,
+  modelApiTestResult = null,
+  builtinUnlocked = false,
+  apiTesting = false,
+  testModelApiButtonRef,
+  onProviderChange,
+  onChangeApiBaseUrl,
+  onModelApiBaseUrlChange,
+  onChangeApiKey,
+  onModelApiKeyChange,
+  onChangeApiModel,
+  onModelApiModelChange,
+  onToggleManualModelInputMode,
+  onRefreshModelList,
+  onTestModelApi,
+  onStartBuiltinModeling,
   recentProjects = [],
   onOpenLocalProject,
   onOpenRecentProject,
 }: OnboardingWizardProps) {
+  const [directApiOpen, setDirectApiOpen] = useState(false)
+  const resolvedBaseUrl = apiBaseUrl ?? modelApiBaseUrl ?? ''
+  const resolvedApiKey = apiKey ?? modelApiKey ?? ''
+  const resolvedModel = apiModel ?? modelApiModel ?? ''
+  const handleBaseUrlChange = onChangeApiBaseUrl ?? onModelApiBaseUrlChange
+  const handleApiKeyChange = onChangeApiKey ?? onModelApiKeyChange
+  const handleModelChange = onChangeApiModel ?? onModelApiModelChange
+  const hasDirectApiControls = Boolean(
+    handleBaseUrlChange && handleApiKeyChange && handleModelChange && onTestModelApi,
+  )
   useEffect(() => {
     if (!canDismissOnboarding) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -324,15 +372,20 @@ export function OnboardingWizard({
 
   return (
     <div
-      className="pa-onboarding-shell pa-onboarding-focused"
+      className={
+        asModal
+          ? 'pa-modal-backdrop pa-onboarding-focused pa-onboarding-modal'
+          : 'pa-onboarding-shell pa-onboarding-focused'
+      }
       data-testid="onboarding-wizard-backdrop"
+      data-modal={asModal ? 'true' : 'false'}
       onClick={(event) => {
         if (canDismissOnboarding && event.target === event.currentTarget) {
           onClose()
         }
       }}
     >
-      <OnboardingCadBackdrop step={onboardingStep} />
+      {!asModal ? <OnboardingCadBackdrop step={onboardingStep} /> : null}
       <section className="pa-panel pa-onboarding-container" aria-label="首次启动与连接向导">
         <div className="pa-header pa-onboarding-hero">
           <div>
@@ -617,7 +670,191 @@ export function OnboardingWizard({
                 </div>
               ) : null}
 
+              {hasDirectApiControls ? (
+                <div className="pa-direct-api-disclosure" data-testid="onboarding-direct-api-section">
+                  <button
+                    type="button"
+                    className="pa-direct-api-toggle"
+                    data-testid="onboarding-direct-api-toggle"
+                    aria-expanded={directApiOpen}
+                    onClick={() => setDirectApiOpen((prev) => !prev)}
+                  >
+                    <span>OpenAI 兼容模型 API 直连</span>
+                    <span className="pa-mono pa-muted">{directApiOpen ? '收起 ▴' : '展开 ▾'}</span>
+                  </button>
+
+                  {directApiOpen ? (
+                    <div
+                      className="pa-direct-api-panel"
+                      data-testid="onboarding-direct-api-panel"
+                    >
+                      <div className="pa-form-grid-two">
+                        {onProviderChange ? (
+                          <label className="pa-field">
+                            <span>服务商预设</span>
+                            <select
+                              aria-label="模型服务商预设"
+                              data-testid="direct-api-provider-select"
+                              className="pa-select"
+                              value={apiProviderId}
+                              onChange={(event) =>
+                                onProviderChange(event.target.value as M1ModelApiProviderPresetId)
+                              }
+                            >
+                              {M1_MODEL_API_PROVIDER_PRESETS.map((preset) => (
+                                <option key={preset.id} value={preset.id}>
+                                  {preset.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : null}
+
+                        <label className="pa-field">
+                          <span>Base URL</span>
+                          <input
+                            type="url"
+                            aria-label="API 地址"
+                            data-testid="direct-api-baseurl-input"
+                            className="pa-input pa-mono"
+                            placeholder="https://api.openai.com/v1"
+                            value={resolvedBaseUrl}
+                            onChange={(event) => handleBaseUrlChange?.(event.target.value)}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="pa-form-grid-two">
+                        <label className="pa-field">
+                          <span>
+                            API Key
+                            {currentProviderPreset?.apiKeyOptional ? '（本地服务可留空）' : ''}
+                          </span>
+                          <input
+                            type="password"
+                            aria-label="API 密钥"
+                            data-testid="direct-api-key-input"
+                            className="pa-input pa-mono"
+                            placeholder={
+                              currentProviderPreset?.apiKeyOptional ? '可选' : 'sk-...'
+                            }
+                            value={resolvedApiKey}
+                            onChange={(event) => handleApiKeyChange?.(event.target.value)}
+                          />
+                        </label>
+
+                        <label className="pa-field">
+                          <span className="pa-model-field-meta">
+                            <span>模型 ID</span>
+                            {onToggleManualModelInputMode && availableApiModels.length > 0 ? (
+                              <button
+                                type="button"
+                                className="pa-link-subtle"
+                                onClick={onToggleManualModelInputMode}
+                              >
+                                {manualModelInputMode ? '从列表选择' : '手动输入'}
+                              </button>
+                            ) : null}
+                          </span>
+                          {!manualModelInputMode && availableApiModels.length > 0 ? (
+                            <select
+                              aria-label="模型名称"
+                              data-testid="direct-api-model-select"
+                              className="pa-select pa-mono"
+                              value={resolvedModel}
+                              onChange={(event) => handleModelChange?.(event.target.value)}
+                            >
+                              {availableApiModels.map((modelId) => (
+                                <option key={modelId} value={modelId}>
+                                  {modelId}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              aria-label="模型名称"
+                              data-testid="direct-api-model-input"
+                              className="pa-input pa-mono"
+                              placeholder={
+                                currentProviderPreset?.defaultModel || 'deepseek-chat / gpt-4o'
+                              }
+                              value={resolvedModel}
+                              onChange={(event) => handleModelChange?.(event.target.value)}
+                            />
+                          )}
+                        </label>
+                      </div>
+
+                      {effectiveModelListNotice ? (
+                        <span className="pa-muted">{effectiveModelListNotice}</span>
+                      ) : null}
+
+                      {modelApiFailure ? (
+                        <div className="pa-danger-box" role="alert">
+                          <strong>{modelApiFailure.title}</strong>
+                          <span>{modelApiFailure.detail}</span>
+                        </div>
+                      ) : null}
+
+                      {modelApiTestResult ? (
+                        <div className="pa-pass-box" role="status">
+                          <strong>
+                            ✓ 已验证模型 {modelApiTestResult.selectedModel}
+                            {modelApiTestResult.toolRoundTripPassed ? '（工具调用就绪）' : ''}
+                          </strong>
+                        </div>
+                      ) : null}
+
+                      <div className="pa-controls">
+                        {onRefreshModelList ? (
+                          <button
+                            type="button"
+                            className="pa-btn pa-btn-sm"
+                            disabled={modelListLoading}
+                            onClick={onRefreshModelList}
+                          >
+                            {modelListLoading ? '拉取模型…' : '刷新模型列表'}
+                          </button>
+                        ) : null}
+                        <button
+                          ref={testModelApiButtonRef}
+                          type="button"
+                          data-testid="direct-api-test-btn"
+                          className="pa-btn pa-btn-sm"
+                          disabled={apiTesting}
+                          onClick={onTestModelApi}
+                        >
+                          {apiTesting ? '测试中…' : '测试连接'}
+                        </button>
+                        {onStartBuiltinModeling ? (
+                          <button
+                            type="button"
+                            data-testid="direct-api-start-btn"
+                            className="pa-btn pa-btn-primary pa-btn-sm"
+                            disabled={apiTesting || (hasModelApiTest !== false && !builtinUnlocked)}
+                            onClick={onStartBuiltinModeling}
+                          >
+                            使用 API 直连并进入
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="pa-onboarding-cta-row">
+                {canDismissOnboarding ? (
+                  <button
+                    type="button"
+                    data-testid="onboarding-return-workbench-btn"
+                    className="pa-btn"
+                    onClick={onClose}
+                  >
+                    返回工作台
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="pa-btn pa-btn-primary"

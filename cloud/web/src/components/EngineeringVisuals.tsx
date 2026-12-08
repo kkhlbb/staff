@@ -35,7 +35,7 @@ export function AgentPipelineStepper({
           const isDone = idx < currentIdx
           const isActive = idx === currentIdx
           return (
-            <span key={step.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span key={step.id} className="cw-pipeline-item">
               <span
                 className={`cw-pipeline-step${isDone ? ' is-done' : ''}${isActive ? ' is-active' : ''}`}
                 data-stage={step.id}
@@ -57,9 +57,11 @@ export function AgentPipelineStepper({
                     step.num
                   )}
                 </span>
-                <span>{step.label}</span>
+                <span className="cw-pipeline-label">{step.label}</span>
               </span>
-              {idx < PIPELINE_STEPS.length - 1 ? <span className="cw-pipeline-arrow">→</span> : null}
+              {idx < PIPELINE_STEPS.length - 1 ? (
+                <span className="cw-pipeline-arrow" aria-hidden="true">/</span>
+              ) : null}
             </span>
           )
         })}
@@ -69,7 +71,9 @@ export function AgentPipelineStepper({
         data-testid="writer-lease-pill"
       >
         <span className="cw-lease-dot" aria-hidden="true" />
-        <span>{leaseLabel ?? (leaseLocked ? '写锁锁定中（design）' : '写锁空闲 / 只读审阅')}</span>
+        <span className="cw-lease-text">
+          {leaseLabel ?? (leaseLocked ? '写锁锁定中（design）' : '写锁空闲 / 只读审阅')}
+        </span>
       </span>
     </div>
   )
@@ -195,7 +199,7 @@ export function MonteCarloHistogramCard({
   }
 
   return (
-    <div className="cw-commit-box" data-testid="monte-carlo-histogram-card">
+    <div className="cw-panel-section" data-testid="monte-carlo-histogram-card">
       <h2 className="cw-section-title">3D 蒙特卡洛公差分布</h2>
       <div className="cw-vis-metrics">
         <div className="cw-vis-kpi">
@@ -316,7 +320,7 @@ export function ToleranceOptimizerCard({
   const relaxRows = result?.allocations.filter((a) => a.action === 'relax') ?? []
 
   return (
-    <div className="cw-commit-box cw-vis-card" data-testid="tolerance-optimizer-card">
+    <div className="cw-panel-section cw-vis-card" data-testid="tolerance-optimizer-card">
       <div className="cw-vis-head">
         <h2 className="cw-section-title cw-vis-title">AI 公差反算与降本分配</h2>
         <div className="cw-vis-actions">
@@ -523,7 +527,7 @@ export function ParetoScenarioCard({ items, specHalfWidthMm }: ParetoScenarioCar
   }
 
   return (
-    <div className="cw-commit-box cw-vis-card" data-testid="pareto-scenario-card">
+    <div className="cw-panel-section cw-vis-card" data-testid="pareto-scenario-card">
       <div className="cw-vis-head">
         <h2 className="cw-section-title cw-vis-title">多方案帕累托对比（成本 vs 良率）</h2>
         <button
@@ -620,7 +624,7 @@ export function ReviewGateChecklistCard({ report }: { readonly report: ReviewGat
 
   return (
     <div
-      className="cw-commit-box cw-vis-card"
+      className="cw-panel-section cw-vis-card"
       data-testid="review-gate-checklist-card"
       data-decision={report.decision}
     >

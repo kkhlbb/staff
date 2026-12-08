@@ -839,4 +839,76 @@ describe('ReviewPage', () => {
     expect(shell).toHaveAttribute('data-theme', 'light')
     expect(screen.getByRole('button', { name: '深色' })).toBeInTheDocument()
   })
+
+  it('PHASE4-FE-01: 截断 64 位图纸指纹至 12 位并提供三段式检视器快捷过滤标签与常驻底部签核船坞', async () => {
+    const user = userEvent.setup()
+    const fullFp = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'
+    const baseTransport = createMockTransport({
+      review: {
+        projectId: 'proj-p4',
+        draftRevision: 'draft-p4',
+        checksetFingerprint: 'csfp-p4',
+        checks: [
+          {
+            checkId: 'chk-p4',
+            requirementId: 'req-p4',
+            title: '端盖孔距校核',
+            required: true,
+            status: 'pass',
+            summary: '合规',
+            linkedFeatureIds: ['feat-plate-body'],
+            linkedAnnotationIds: ['ann-gap'],
+          },
+        ],
+        evidenceByCheckId: SAMPLE_EVIDENCE,
+      },
+    })
+    const transport: Transport = {
+      ...baseTransport,
+      getDrawing: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+          fingerprint: fullFp,
+        },
+      })),
+    }
+
+    render(
+      <ReviewPage
+        locationLike={{ pathname: '/review/proj-p4/draft-p4' }}
+        transport={transport}
+        feature3dAssemblyM1={true}
+        initialGdtSnapshot={{
+          metrics: { cpk: 1.45, ppm: 14, threeSigmaIntervalMm: [-0.08, 0.08] },
+        }}
+      />,
+    )
+
+    expect(await screen.findByTestId('review-fingerprint')).toHaveTextContent('csfp-p4')
+
+    // 64 位图纸指纹截断显示前 12 位，且 title 保留完整哈希
+    const fpEl = screen.getByTestId('review-drawing-fingerprint')
+    expect(fpEl).toHaveTextContent(fullFp.slice(0, 12))
+    expect(fpEl).toHaveAttribute('title', fullFp)
+
+    // 默认 'all' 标签页挂载并展示全部区域
+    expect(screen.getByTestId('review-gate-checklist-card')).toBeInTheDocument()
+    expect(screen.getByTestId('monte-carlo-histogram-card')).toBeInTheDocument()
+    expect(screen.getByTestId('review-evidence-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('review-commit-panel')).toBeInTheDocument()
+
+    // 切换至「公差 & 帕累托」，过滤掉门禁与溯源，但底部签核船坞始终常驻
+    await user.click(screen.getByTestId('review-tab-tolerance'))
+    expect(screen.queryByTestId('review-gate-checklist-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('review-evidence-panel')).not.toBeInTheDocument()
+    expect(screen.getByTestId('monte-carlo-histogram-card')).toBeInTheDocument()
+    expect(screen.getByTestId('review-commit-panel')).toBeInTheDocument()
+
+    // 切换至「变更 & 溯源」
+    await user.click(screen.getByTestId('review-tab-trace'))
+    expect(screen.queryByTestId('monte-carlo-histogram-card')).not.toBeInTheDocument()
+    expect(screen.getByTestId('review-evidence-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('review-commit-panel')).toBeInTheDocument()
+  })
 })

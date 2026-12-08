@@ -16,6 +16,9 @@
   overflow: hidden;
 }
 
+.pa-check > :first-child { flex: 1; min-width: 0; }
+.pa-check > :last-child { flex-shrink: 0; }
+
 .pa-pass-box {
   padding: 10px 12px;
   border-radius: 8px;
@@ -62,24 +65,31 @@
 }
 
 .pa-completion-shell {
-  flex: 1 1 100%;
-  min-height: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 16px 24px;
-  background: var(--bg-app);
-  border-bottom: 1px solid var(--border-hairline);
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 10, 9, 0.58);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  -webkit-app-region: no-drag;
 }
 
 .pa-completion-view {
-  max-width: 1020px;
-  margin: 0 auto;
+  width: min(880px, calc(100vw - 40px));
+  max-width: min(880px, calc(100vw - 40px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0;
   border-color: var(--border-subtle);
   border-radius: 10px;
   padding: 18px 20px;
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
   gap: 14px;
 }
 
@@ -99,6 +109,9 @@
 .pa-migration-drawer {
   padding-top: 10px;
   border-top: 1px solid var(--warn-border);
+  max-height: min(300px, 40vh);
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .pa-evidence-chip {
@@ -108,6 +121,9 @@
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   color: var(--text-secondary);
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pa-evidence-chip-active {
@@ -274,9 +290,13 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--text-primary);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.38;
 }
 
 .pa-review-badge {

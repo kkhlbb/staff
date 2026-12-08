@@ -192,7 +192,7 @@ export function CollaborationSidebar(props: CollaborationSidebarProps) {
     handleFilesSelected(event.dataTransfer?.files ?? null)
   }
 
-  const renderSimulationPanel = (defaultExpanded: boolean) =>
+  const renderSimulationPanel = (defaultExpanded: boolean, fullHeightInspector = false) =>
     simulationResult ? (
       <SimulationWhatIfPanel
         result={simulationResult}
@@ -210,6 +210,7 @@ export function CollaborationSidebar(props: CollaborationSidebarProps) {
         onHoverContributor={props.onHoverContributor}
         onClickContributor={props.onClickContributor}
         defaultExpanded={defaultExpanded}
+        fullHeightInspector={fullHeightInspector}
       />
     ) : null
 
@@ -294,7 +295,7 @@ export function CollaborationSidebar(props: CollaborationSidebarProps) {
         <div key={sidebarSection} className="pa-sidebar-content pa-sidebar-panel-enter">
           {feature3dAssemblyM1 && sidebarSection === 'simulation' ? (
             simulationResult ? (
-              renderSimulationPanel(true)
+              renderSimulationPanel(true, true)
             ) : (
               <div className="pa-empty-guide" data-testid="simulation-empty-state">
                 <p className="pa-muted">当前项目暂无公差仿真结果。请先导入 STEP 装配体并配置配合/测量后运行求解。</p>

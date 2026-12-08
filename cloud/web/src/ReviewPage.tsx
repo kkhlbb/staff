@@ -121,6 +121,14 @@ export interface ReviewPageProps {
 }
 
 type LoadPhase = 'loading' | 'ready' | 'conflict' | 'committed' | 'error'
+type InspectorTab = 'all' | 'gates' | 'tolerance' | 'trace'
+
+const INSPECTOR_TABS: readonly { readonly id: InspectorTab; readonly label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'gates', label: '门禁 & 校核' },
+  { id: 'tolerance', label: '公差 & 帕累托' },
+  { id: 'trace', label: '变更 & 溯源' },
+]
 
 interface ReviewDataState {
   readonly review: CheckSet
@@ -191,6 +199,7 @@ export function ReviewPage({
   const [explosionFactor, setExplosionFactor] = useState<number>(0)
   const [xrayMode, setXrayMode] = useState<boolean>(false)
   const [animationPlaying, setAnimationPlaying] = useState<boolean>(false)
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('all')
 
   const [humanConfirmed, setHumanConfirmed] = useState(false)
   const [reviewNote, setReviewNote] = useState('')
@@ -876,7 +885,7 @@ export function ReviewPage({
                 data-has-failed-features={failedFeatureIds.size > 0 ? 'true' : 'false'}
               >
                 <div className="cw-stage-header">
-                  <span>三维模型预览</span>
+                  <span className="cw-stage-title">三维模型预览</span>
                   <div className="cw-stage-tools">
                     <button
                       type="button"
@@ -1027,11 +1036,15 @@ export function ReviewPage({
             {(viewMode === 'drawing' || viewMode === 'split') && (
               <div className="cw-stage-card" data-testid="review-2d-card">
                 <div className="cw-stage-header">
-                  <span>
+                  <span className="cw-stage-title">
                     二维工程图（SVG）
                     {data?.drawingFingerprint ? (
-                      <span className="pa-mono" style={{ marginLeft: 8, fontWeight: 400 }}>
-                        {data.drawingFingerprint}
+                      <span
+                        className="pa-mono cw-drawing-fp"
+                        title={data.drawingFingerprint}
+                        data-testid="review-drawing-fingerprint"
+                      >
+                        {data.drawingFingerprint.slice(0, 12)}
                       </span>
                     ) : null}
                   </span>
@@ -1085,383 +1098,426 @@ export function ReviewPage({
           </div>
         </section>
 
-        {/* 右侧：检查集 + 原文溯源 + 人工确认提交区 */}
+        {/* 右侧检视栏：顶部 34px 快捷过滤标签 + 中部流式检视区 + 底部常驻签核船坞 */}
         <aside className="cw-sidebar" aria-label="检查结果与人工确认栏">
-          <div className="cw-section">
-            <h2 className="cw-section-title">
-              <span>确定性检查集</span>
-              <span className="pa-mono" data-testid="review-check-total">
-                共 {checkCounts.total} 项
-              </span>
-            </h2>
-            <div className="cw-counts" data-testid="review-check-counts">
-              <span className="pa-pill pa-tone-pass">✓ 通过 {checkCounts.pass}</span>
-              <span className="pa-pill pa-tone-danger">✕ 不通过 {checkCounts.fail}</span>
-              <span className="pa-pill pa-tone-pending">? 待澄清 {checkCounts.pending}</span>
-              {checkCounts.other > 0 ? (
-                <span className="pa-pill pa-tone-muted">○ 其他 {checkCounts.other}</span>
-              ) : null}
-            </div>
-
-            <div className="cw-check-list" role="list">
-              {checks.map((check) => {
-                const disp = getCheckStatusDisplay(check.status)
-                const isSelected = selectedCheckId === check.checkId
-                return (
-                  <button
-                    key={check.checkId}
-                    type="button"
-                    role="listitem"
-                    className="cw-check-item"
-                    data-testid={`review-check-item-${check.checkId}`}
-                    data-selected={isSelected ? 'true' : 'false'}
-                    data-problem={disp.isProblem ? 'true' : 'false'}
-                    onClick={() => handleSelectCheck(check)}
-                  >
-                    <div className="cw-check-head">
-                      <span className="cw-check-title">
-                        {check.title}
-                        {check.required ? '（必需）' : ''}
-                      </span>
-                      <span className={`pa-pill ${disp.toneClass}`}>
-                        <span aria-hidden="true">{disp.icon}</span>
-                        <span>{disp.label}</span>
-                      </span>
-                    </div>
-                    <span className="cw-check-summary">{check.summary}</span>
-                  </button>
-                )
-              })}
-              {checks.length === 0 && phase !== 'loading' ? (
-                <p className="pa-muted">当前草稿暂无检查条款。</p>
-              ) : null}
-            </div>
+          <div
+            className="cw-inspector-tabs"
+            role="tablist"
+            aria-label="审核检视器分区过滤"
+            data-testid="review-inspector-tabs"
+          >
+            {INSPECTOR_TABS.map((tab) => {
+              const active = inspectorTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`cw-inspector-tab${active ? ' is-active' : ''}`}
+                  data-testid={`review-tab-${tab.id}`}
+                  onClick={() => setInspectorTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
           </div>
 
-          {showReadonlyGdt &&
-          (readonlyGdtContributions.length > 0 || readonlyGdtWarnings.length > 0) ? (
-            <div className="cw-section" data-testid="review-gdt-contributions">
-              <h2 className="cw-section-title">
-                <span>GD&amp;T 贡献度拆解（只读）</span>
-                <span className="pa-mono">{readonlyGdtContributions.length} 项</span>
-              </h2>
-              <div className="cw-gdt-contrib-list" role="list" aria-label="云端只读 GD&T 贡献度列表">
-                {readonlyGdtContributions.map((item) => {
-                  const matchedControl = readonlyGdtControls.find((c) => c.id === item.gdtId)
-                  const fcf = matchedControl
-                    ? formatFcfCells(matchedControl, readonlyDatums)
-                    : null
-                  const isActive = activeGdtId === item.gdtId
-                  return (
-                    <button
-                      key={item.gdtId}
-                      type="button"
-                      role="listitem"
-                      className="cw-check-item cw-gdt-contrib-item"
-                      data-testid={`review-gdt-contrib-${item.gdtId}`}
-                      data-selected={isActive ? 'true' : 'false'}
-                      onMouseEnter={() => {
-                        setActiveGdtId(item.gdtId)
-                        if (matchedControl) setHoveredGdtFeatureId(matchedControl.featureId)
-                      }}
-                      onMouseLeave={() => {
-                        setHoveredGdtFeatureId(null)
-                      }}
-                      onClick={() => {
-                        setActiveGdtId(item.gdtId)
-                        if (matchedControl) setSelectedObjectId(matchedControl.featureId)
-                      }}
-                    >
-                      <div className="cw-check-head">
-                        <span className="cw-check-title">
-                          {GDT_KIND_META[item.kind].symbol} {item.label}
-                        </span>
-                        <span className="pa-pill pa-tone-action pa-mono">
-                          {item.varianceSharePct.toFixed(1)}%
-                        </span>
-                      </div>
-                      {fcf ? <span className="pa-mono pa-muted">{fcf.summaryText}</span> : null}
-                      <div className="cw-gdt-metrics">
-                        <span className="pa-pill pa-tone-pass pa-mono">
-                          MMC Bonus +{item.bonusMeanMm.toFixed(3)} mm
-                        </span>
-                        <span className="pa-pill pa-tone-muted pa-mono">
-                          Datum Shift {item.datumShiftContributionPct.toFixed(1)}%
-                        </span>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-              {readonlyGdtWarnings.length > 0 ? (
-                <div className="cw-alert" role="status" data-testid="review-gdt-warnings">
-                  {readonlyGdtWarnings.map((w, idx) => (
-                    <div key={`${w.code}-${idx}`}>
-                      <span className="pa-mono">[{w.code}]</span> {w.message}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {readonlyCompliantSummary ? (
-            <div className="cw-section" data-testid="review-compliant-comparison-card">
-              <h2 className="cw-section-title">
-                <span>刚体 vs 柔性对比（只读）</span>
-                <label className="cw-compliant-toggle">
-                  <input
-                    type="checkbox"
-                    data-testid="review-toggle-rigid-baseline"
-                    checked={reviewIncludeCompliant}
-                    onChange={(e) => {
-                      const next = e.target.checked
-                      setReviewIncludeCompliant(next)
-                      if (!next) setReviewDeformationMode('nominal')
-                    }}
+          <div className="cw-inspector-body" data-testid="review-inspector-body">
+            {(inspectorTab === 'all' || inspectorTab === 'gates') && (
+              <>
+                {data ? (
+                  <ReviewGateChecklistCard
+                    report={
+                      data.gateReport ??
+                      (evaluateReviewGate({
+                        checksetFingerprint: data.review.checksetFingerprint,
+                        checks: data.review.checks,
+                        datums: readonlyDatums,
+                        gdtControls: readonlyGdtControls,
+                        interference: data.interferenceSnapshot,
+                        cpk: effectiveGdtSnapshot?.metrics?.cpk ?? null,
+                        toleranceItems: readonlyGdtControls.map((g) => ({
+                          id: g.id,
+                          name: g.kind,
+                          toleranceMm: typeof g.toleranceQ === 'number' ? g.toleranceQ / 10000 : 0.05,
+                        })),
+                      }) as ReviewGateReport)
+                    }
                   />
-                  <span>计入柔性</span>
-                </label>
-              </h2>
+                ) : null}
 
-              {!reviewIncludeCompliant ? (
-                <div className="cw-alert cw-alert-danger" role="alert" data-testid="review-rigid-warning">
-                  提示：当前正在查看纯刚体基线，忽略柔性形变将低估风险。
-                </div>
-              ) : null}
+                {data?.interferenceSnapshot?.criticalPair &&
+                data.interferenceSnapshot.criticalPair.severity !== 'ok' ? (
+                  <div className="cw-panel-section">
+                    <InterferenceAlertCard
+                      pairLabel={`${data.interferenceSnapshot.criticalPair.partAName} ↔ ${data.interferenceSnapshot.criticalPair.partBName}`}
+                      nominalClearanceMm={data.interferenceSnapshot.criticalPair.nominalClearanceMm}
+                      worstCaseClearanceMm={data.interferenceSnapshot.criticalPair.worstCaseClearanceMm}
+                      severity={data.interferenceSnapshot.criticalPair.severity}
+                    />
+                  </div>
+                ) : null}
 
-              <div className="cw-compliant-grid">
-                <div
-                  className={`cw-compliant-metric ${!reviewIncludeCompliant ? 'cw-compliant-metric-active' : ''}`}
-                  data-testid="review-rigid-baseline-box"
-                >
-                  <span className="cw-kv-label">纯刚体基线</span>
-                  <strong className="pa-mono">
-                    Cpk {readonlyCompliantSummary.rigidBaseline.cpk?.toFixed(2) ?? '—'}
-                  </strong>
-                  <span className="pa-mono pa-muted">
-                    {readonlyCompliantSummary.rigidBaseline.ppm.toLocaleString('en-US')} PPM
-                  </span>
-                </div>
-                <div
-                  className={`cw-compliant-metric ${reviewIncludeCompliant ? 'cw-compliant-metric-active' : ''}`}
-                  data-testid="review-compliant-result-box"
-                >
-                  <span className="cw-kv-label">柔性耦合</span>
-                  <strong className="pa-mono">
-                    Cpk {readonlyCompliantSummary.compliantResult.cpk?.toFixed(2) ?? '—'}
-                  </strong>
-                  <span className="pa-mono pa-muted">
-                    {readonlyCompliantSummary.compliantResult.ppm.toLocaleString('en-US')} PPM
-                  </span>
-                </div>
-              </div>
+                <div className="cw-panel-section" data-testid="review-checks-section">
+                  <h2 className="cw-section-title">
+                    <span>确定性检查集</span>
+                    <span className="pa-mono" data-testid="review-check-total">
+                      共 {checkCounts.total} 项
+                    </span>
+                  </h2>
+                  <div className="cw-counts" data-testid="review-check-counts">
+                    <span className="pa-pill pa-tone-pass">✓ 通过 {checkCounts.pass}</span>
+                    <span className="pa-pill pa-tone-danger">✕ 不通过 {checkCounts.fail}</span>
+                    <span className="pa-pill pa-tone-pending">? 待澄清 {checkCounts.pending}</span>
+                    {checkCounts.other > 0 ? (
+                      <span className="pa-pill pa-tone-muted">○ 其他 {checkCounts.other}</span>
+                    ) : null}
+                  </div>
 
-              {readonlyCompliantSummary.flexDeltaCpk !== null ? (
-                <div className="cw-check-head">
-                  <span className="cw-kv-label">柔性 Cpk 变化量</span>
-                  <span
-                    className={`pa-pill pa-mono ${
-                      readonlyCompliantSummary.flexDeltaCpk < 0 ? 'pa-tone-danger' : 'pa-tone-pass'
-                    }`}
-                    data-testid="review-flex-delta-cpk"
-                  >
-                    ΔCpk {readonlyCompliantSummary.flexDeltaCpk >= 0 ? '+' : ''}
-                    {readonlyCompliantSummary.flexDeltaCpk.toFixed(2)}
-                  </span>
+                  <div className="cw-check-list" role="list">
+                    {checks.map((check) => {
+                      const disp = getCheckStatusDisplay(check.status)
+                      const isSelected = selectedCheckId === check.checkId
+                      return (
+                        <button
+                          key={check.checkId}
+                          type="button"
+                          role="listitem"
+                          className="cw-check-item"
+                          data-testid={`review-check-item-${check.checkId}`}
+                          data-selected={isSelected ? 'true' : 'false'}
+                          data-problem={disp.isProblem ? 'true' : 'false'}
+                          onClick={() => handleSelectCheck(check)}
+                        >
+                          <div className="cw-check-head">
+                            <span className="cw-check-title">
+                              {check.title}
+                              {check.required ? '（必需）' : ''}
+                            </span>
+                            <span className={`pa-pill ${disp.toneClass}`}>
+                              <span aria-hidden="true">{disp.icon}</span>
+                              <span>{disp.label}</span>
+                            </span>
+                          </div>
+                          <span className="cw-check-summary">{check.summary}</span>
+                        </button>
+                      )
+                    })}
+                    {checks.length === 0 && phase !== 'loading' ? (
+                      <p className="pa-muted">当前草稿暂无检查条款。</p>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
+              </>
+            )}
 
-              {readonlyCompliantSummary.flexContributionItems.length > 0 ? (
-                <div className="cw-gdt-contrib-list" role="list" aria-label="柔性因素方差贡献">
-                  {readonlyCompliantSummary.flexContributionItems.map((item) => (
-                    <div
-                      key={item.modelId}
-                      role="listitem"
-                      className="cw-check-item"
-                      data-testid={`review-flex-contrib-${item.modelId}`}
-                    >
-                      <div className="cw-check-head">
-                        <span className="cw-check-title">
-                          <span className="pa-pill pa-tone-pending">
-                            {COMPLIANT_MODEL_LABELS[item.kind]}
-                          </span>{' '}
-                          {item.label}
+            {(inspectorTab === 'all' || inspectorTab === 'tolerance') && (
+              <>
+                {effectiveGdtSnapshot?.metrics ? (
+                  <MonteCarloHistogramCard
+                    cpk={effectiveGdtSnapshot.metrics.cpk}
+                    ppm={effectiveGdtSnapshot.metrics.ppm}
+                    threeSigmaIntervalMm={effectiveGdtSnapshot.metrics.threeSigmaIntervalMm}
+                  />
+                ) : null}
+
+                {showReadonlyGdt &&
+                (readonlyGdtContributions.length > 0 || readonlyGdtWarnings.length > 0) ? (
+                  <div className="cw-panel-section" data-testid="review-gdt-contributions">
+                    <h2 className="cw-section-title">
+                      <span>GD&amp;T 贡献度拆解（只读）</span>
+                      <span className="pa-mono">{readonlyGdtContributions.length} 项</span>
+                    </h2>
+                    <div className="cw-gdt-contrib-list" role="list" aria-label="云端只读 GD&T 贡献度列表">
+                      {readonlyGdtContributions.map((item) => {
+                        const matchedControl = readonlyGdtControls.find((c) => c.id === item.gdtId)
+                        const fcf = matchedControl
+                          ? formatFcfCells(matchedControl, readonlyDatums)
+                          : null
+                        const isActive = activeGdtId === item.gdtId
+                        return (
+                          <button
+                            key={item.gdtId}
+                            type="button"
+                            role="listitem"
+                            className="cw-check-item cw-gdt-contrib-item"
+                            data-testid={`review-gdt-contrib-${item.gdtId}`}
+                            data-selected={isActive ? 'true' : 'false'}
+                            onMouseEnter={() => {
+                              setActiveGdtId(item.gdtId)
+                              if (matchedControl) setHoveredGdtFeatureId(matchedControl.featureId)
+                            }}
+                            onMouseLeave={() => {
+                              setHoveredGdtFeatureId(null)
+                            }}
+                            onClick={() => {
+                              setActiveGdtId(item.gdtId)
+                              if (matchedControl) setSelectedObjectId(matchedControl.featureId)
+                            }}
+                          >
+                            <div className="cw-check-head">
+                              <span className="cw-check-title">
+                                {GDT_KIND_META[item.kind].symbol} {item.label}
+                              </span>
+                              <span className="pa-pill pa-tone-action pa-mono">
+                                {item.varianceSharePct.toFixed(1)}%
+                              </span>
+                            </div>
+                            {fcf ? <span className="pa-mono pa-muted">{fcf.summaryText}</span> : null}
+                            <div className="cw-gdt-metrics">
+                              <span className="pa-pill pa-tone-pass pa-mono">
+                                MMC Bonus +{item.bonusMeanMm.toFixed(3)} mm
+                              </span>
+                              <span className="pa-pill pa-tone-muted pa-mono">
+                                Datum Shift {item.datumShiftContributionPct.toFixed(1)}%
+                              </span>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {readonlyGdtWarnings.length > 0 ? (
+                      <div className="cw-alert" role="status" data-testid="review-gdt-warnings">
+                        {readonlyGdtWarnings.map((w, idx) => (
+                          <div key={`${w.code}-${idx}`}>
+                            <span className="pa-mono">[{w.code}]</span> {w.message}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {readonlyCompliantSummary ? (
+                  <div className="cw-panel-section" data-testid="review-compliant-comparison-card">
+                    <h2 className="cw-section-title">
+                      <span>刚体 vs 柔性对比（只读）</span>
+                      <label className="cw-compliant-toggle">
+                        <input
+                          type="checkbox"
+                          data-testid="review-toggle-rigid-baseline"
+                          checked={reviewIncludeCompliant}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                            setReviewIncludeCompliant(next)
+                            if (!next) setReviewDeformationMode('nominal')
+                          }}
+                        />
+                        <span>计入柔性</span>
+                      </label>
+                    </h2>
+
+                    {!reviewIncludeCompliant ? (
+                      <div className="cw-alert cw-alert-danger" role="alert" data-testid="review-rigid-warning">
+                        提示：当前正在查看纯刚体基线，忽略柔性形变将低估风险。
+                      </div>
+                    ) : null}
+
+                    <div className="cw-compliant-grid">
+                      <div
+                        className={`cw-compliant-metric ${!reviewIncludeCompliant ? 'cw-compliant-metric-active' : ''}`}
+                        data-testid="review-rigid-baseline-box"
+                      >
+                        <span className="cw-kv-label">纯刚体基线</span>
+                        <strong className="pa-mono">
+                          Cpk {readonlyCompliantSummary.rigidBaseline.cpk?.toFixed(2) ?? '—'}
+                        </strong>
+                        <span className="pa-mono pa-muted">
+                          {readonlyCompliantSummary.rigidBaseline.ppm.toLocaleString('en-US')} PPM
                         </span>
-                        <span className="pa-pill pa-tone-action pa-mono">
-                          {item.varianceSharePct.toFixed(1)}%
+                      </div>
+                      <div
+                        className={`cw-compliant-metric ${reviewIncludeCompliant ? 'cw-compliant-metric-active' : ''}`}
+                        data-testid="review-compliant-result-box"
+                      >
+                        <span className="cw-kv-label">柔性耦合</span>
+                        <strong className="pa-mono">
+                          Cpk {readonlyCompliantSummary.compliantResult.cpk?.toFixed(2) ?? '—'}
+                        </strong>
+                        <span className="pa-mono pa-muted">
+                          {readonlyCompliantSummary.compliantResult.ppm.toLocaleString('en-US')} PPM
                         </span>
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
 
-          <div className="cw-section" data-testid="review-evidence-panel">
-            <h2 className="cw-section-title">
-              <span>原文溯源（EvidenceRef）</span>
-              {selectedCheck ? (
-                <span className="pa-mono" style={{ fontWeight: 400, fontSize: 11.5 }}>
-                  {selectedCheck.checkId}
-                </span>
-              ) : null}
-            </h2>
-            {evidenceItems.length > 0 ? (
-              evidenceItems.map((ev) => (
-                <div key={ev.key} className="cw-evidence-card" data-testid="review-evidence-item">
-                  <div className="cw-check-head">
-                    <span className="pa-pill pa-tone-action">{ev.badge}</span>
-                    <span className="pa-muted">{ev.sourceLabel}</span>
+                    {readonlyCompliantSummary.flexDeltaCpk !== null ? (
+                      <div className="cw-check-head">
+                        <span className="cw-kv-label">柔性 Cpk 变化量</span>
+                        <span
+                          className={`pa-pill pa-mono ${
+                            readonlyCompliantSummary.flexDeltaCpk < 0 ? 'pa-tone-danger' : 'pa-tone-pass'
+                          }`}
+                          data-testid="review-flex-delta-cpk"
+                        >
+                          ΔCpk {readonlyCompliantSummary.flexDeltaCpk >= 0 ? '+' : ''}
+                          {readonlyCompliantSummary.flexDeltaCpk.toFixed(2)}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {readonlyCompliantSummary.flexContributionItems.length > 0 ? (
+                      <div className="cw-gdt-contrib-list" role="list" aria-label="柔性因素方差贡献">
+                        {readonlyCompliantSummary.flexContributionItems.map((item) => (
+                          <div
+                            key={item.modelId}
+                            role="listitem"
+                            className="cw-check-item"
+                            data-testid={`review-flex-contrib-${item.modelId}`}
+                          >
+                            <div className="cw-check-head">
+                              <span className="cw-check-title">
+                                <span className="pa-pill pa-tone-pending">
+                                  {COMPLIANT_MODEL_LABELS[item.kind]}
+                                </span>{' '}
+                                {item.label}
+                              </span>
+                              <span className="pa-pill pa-tone-action pa-mono">
+                                {item.varianceSharePct.toFixed(1)}%
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                  <pre className="cw-evidence-excerpt">{ev.excerpt}</pre>
-                  {ev.meta ? <span className="pa-muted pa-mono">{ev.meta}</span> : null}
+                ) : null}
+
+                {readonlyGdtContributions.length > 0 ? (() => {
+                  const optimizerSpecHalfWidth = effectiveGdtSnapshot?.metrics
+                    ? Math.max(
+                        0.05,
+                        (effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[1] -
+                          effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[0]) /
+                          2,
+                      )
+                    : 0.2
+                  const optimizerItems = readonlyGdtContributions.slice(0, 6).map((c) => {
+                    const matchedControl = readonlyGdtControls.find((ctrl) => ctrl.id === c.gdtId)
+                    const tolMm =
+                      matchedControl?.toleranceQ !== undefined && matchedControl.toleranceQ > 0
+                        ? matchedControl.toleranceQ / 10000
+                        : 0.08
+                    return {
+                      id: c.gdtId,
+                      name: c.label,
+                      currentToleranceMm: tolMm,
+                      sensitivity: Math.max(0.2, Math.sqrt(Math.max(1, c.varianceSharePct) / 10)),
+                      costWeight: 1.5,
+                    }
+                  })
+                  return (
+                    <>
+                      <ToleranceOptimizerCard
+                        specHalfWidthMm={optimizerSpecHalfWidth}
+                        items={optimizerItems}
+                      />
+                      <ParetoScenarioCard
+                        specHalfWidthMm={optimizerSpecHalfWidth}
+                        items={optimizerItems}
+                      />
+                    </>
+                  )
+                })() : null}
+
+                {inspectorTab === 'tolerance' &&
+                !effectiveGdtSnapshot?.metrics &&
+                !(showReadonlyGdt && (readonlyGdtContributions.length > 0 || readonlyGdtWarnings.length > 0)) &&
+                !readonlyCompliantSummary ? (
+                  <div className="cw-panel-section" data-testid="review-tolerance-empty">
+                    <p className="pa-muted">当前草稿未包含 3D 公差仿真或帕累托决策数据。</p>
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {(inspectorTab === 'all' || inspectorTab === 'trace') && (
+              <>
+                {data?.assemblySnapshot ? (
+                  <div className="cw-panel-section" data-testid="review-assembly-snapshot-card">
+                    <h2 className="cw-section-title">3D 装配体摘要（STEP）</h2>
+                    <div className="cw-kv-grid">
+                      <span className="cw-kv-label">零件 / 特征</span>
+                      <span className="cw-kv-value pa-mono">
+                        {data.assemblySnapshot.partCount} 零件 · {data.assemblySnapshot.featureCount} 拓扑特征
+                      </span>
+                      <span className="cw-kv-label">配合 / 测量环</span>
+                      <span className="cw-kv-value pa-mono">
+                        {data.assemblySnapshot.mateCount} 配合 · {data.assemblySnapshot.measurementCount} 测量目标
+                      </span>
+                    </div>
+                    {data.assemblySnapshot.parts.length > 0 ? (
+                      <div className="cw-badge-list">
+                        {data.assemblySnapshot.parts.map((part) => (
+                          <span key={part.id} className="cw-badge pa-mono">
+                            {part.name}（{part.featureCount} 特征{part.fixed ? ' · 固定' : ''}）
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {data?.diffSnapshot ? (
+                  <div className="cw-panel-section" data-testid="review-diff-card">
+                    <h2 className="cw-section-title">草稿 vs 正式版变更对比（Diff）</h2>
+                    <div className="cw-kv-grid">
+                      <span className="cw-kv-label">版本演进</span>
+                      <span className="cw-kv-value pa-mono">
+                        {data.diffSnapshot.baseRevision ?? '初始版本'} → {data.diffSnapshot.draftRevision}
+                      </span>
+                    </div>
+                    {data.diffSnapshot.changedFields.length > 0 ? (
+                      <ul className="cw-diff-list">
+                        {data.diffSnapshot.changedFields.map((item, idx) => (
+                          <li
+                            key={item}
+                            className="cw-diff-item"
+                            style={{ animationDelay: `${idx * 45}ms` }}
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="pa-muted">
+                        当前草稿与基线相比暂无结构化字段差异。
+                      </p>
+                    )}
+                  </div>
+                ) : null}
+
+                <div className="cw-panel-section" data-testid="review-evidence-panel">
+                  <h2 className="cw-section-title">
+                    <span>原文溯源（EvidenceRef）</span>
+                    {selectedCheck ? (
+                      <span className="pa-mono cw-evidence-id">
+                        {selectedCheck.checkId}
+                      </span>
+                    ) : null}
+                  </h2>
+                  {evidenceItems.length > 0 ? (
+                    evidenceItems.map((ev) => (
+                      <div key={ev.key} className="cw-evidence-card" data-testid="review-evidence-item">
+                        <div className="cw-check-head">
+                          <span className="pa-pill pa-tone-action">{ev.badge}</span>
+                          <span className="pa-muted">{ev.sourceLabel}</span>
+                        </div>
+                        <pre className="cw-evidence-excerpt">{ev.excerpt}</pre>
+                        {ev.meta ? <span className="pa-muted pa-mono">{ev.meta}</span> : null}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="pa-muted">点击检查条款查看对应任务书原文或人工确认依据。</p>
+                  )}
                 </div>
-              ))
-            ) : (
-              <p className="pa-muted">点击上方检查条款查看对应任务书原文或人工确认依据。</p>
+              </>
             )}
           </div>
 
-          {/* 通用 3D STEP 装配体摘要卡片 */}
-          {data?.assemblySnapshot ? (
-            <div className="cw-commit-box" data-testid="review-assembly-snapshot-card">
-              <h2 className="cw-section-title">3D 装配体摘要（STEP）</h2>
-              <div className="cw-kv-grid">
-                <span className="cw-kv-label">零件 / 特征</span>
-                <span className="cw-kv-value pa-mono">
-                  {data.assemblySnapshot.partCount} 零件 · {data.assemblySnapshot.featureCount} 拓扑特征
-                </span>
-                <span className="cw-kv-label">配合 / 测量环</span>
-                <span className="cw-kv-value pa-mono">
-                  {data.assemblySnapshot.mateCount} 配合 · {data.assemblySnapshot.measurementCount} 测量目标
-                </span>
-              </div>
-              {data.assemblySnapshot.parts.length > 0 ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                  {data.assemblySnapshot.parts.map((part) => (
-                    <span key={part.id} className="cw-badge pa-mono">
-                      {part.name}（{part.featureCount} 特征{part.fixed ? ' · 固定' : ''}）
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* 草稿 vs 正式版 Diff 对比卡片 */}
-          {data?.diffSnapshot ? (
-            <div className="cw-commit-box" data-testid="review-diff-card">
-              <h2 className="cw-section-title">草稿 vs 正式版变更对比（Diff）</h2>
-              <div className="cw-kv-grid">
-                <span className="cw-kv-label">版本演进</span>
-                <span className="cw-kv-value pa-mono">
-                  {data.diffSnapshot.baseRevision ?? '初始版本'} → {data.diffSnapshot.draftRevision}
-                </span>
-              </div>
-              {data.diffSnapshot.changedFields.length > 0 ? (
-                <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12.5 }}>
-                  {data.diffSnapshot.changedFields.map((item, idx) => (
-                    <li
-                      key={item}
-                      className="cw-diff-item"
-                      style={{ animationDelay: `${idx * 45}ms` }}
-                    >
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="pa-muted" style={{ margin: '6px 0 0' }}>
-                  当前草稿与基线相比暂无结构化字段差异。
-                </p>
-              )}
-            </div>
-          ) : null}
-
-          {data?.interferenceSnapshot?.criticalPair &&
-          data.interferenceSnapshot.criticalPair.severity !== 'ok' ? (
-            <div className="cw-section">
-              <InterferenceAlertCard
-                pairLabel={`${data.interferenceSnapshot.criticalPair.partAName} ↔ ${data.interferenceSnapshot.criticalPair.partBName}`}
-                nominalClearanceMm={data.interferenceSnapshot.criticalPair.nominalClearanceMm}
-                worstCaseClearanceMm={data.interferenceSnapshot.criticalPair.worstCaseClearanceMm}
-                severity={data.interferenceSnapshot.criticalPair.severity}
-              />
-            </div>
-          ) : null}
-
-          {/* 阶段 C：蒙特卡洛分布图与 AI 公差反算对比卡 */}
-          {effectiveGdtSnapshot?.metrics ? (
-            <MonteCarloHistogramCard
-              cpk={effectiveGdtSnapshot.metrics.cpk}
-              ppm={effectiveGdtSnapshot.metrics.ppm}
-              threeSigmaIntervalMm={effectiveGdtSnapshot.metrics.threeSigmaIntervalMm}
-            />
-          ) : null}
-
-          {readonlyGdtContributions.length > 0 ? (() => {
-            const optimizerSpecHalfWidth = effectiveGdtSnapshot?.metrics
-              ? Math.max(
-                  0.05,
-                  (effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[1] -
-                    effectiveGdtSnapshot.metrics.threeSigmaIntervalMm[0]) /
-                    2,
-                )
-              : 0.2
-            const optimizerItems = readonlyGdtContributions.slice(0, 6).map((c) => {
-              const matchedControl = readonlyGdtControls.find((ctrl) => ctrl.id === c.gdtId)
-              const tolMm =
-                matchedControl?.toleranceQ !== undefined && matchedControl.toleranceQ > 0
-                  ? matchedControl.toleranceQ / 10000
-                  : 0.08
-              return {
-                id: c.gdtId,
-                name: c.label,
-                currentToleranceMm: tolMm,
-                sensitivity: Math.max(0.2, Math.sqrt(Math.max(1, c.varianceSharePct) / 10)),
-                costWeight: 1.5,
-              }
-            })
-            return (
-              <>
-                <ToleranceOptimizerCard
-                  specHalfWidthMm={optimizerSpecHalfWidth}
-                  items={optimizerItems}
-                />
-                <ParetoScenarioCard
-                  specHalfWidthMm={optimizerSpecHalfWidth}
-                  items={optimizerItems}
-                />
-              </>
-            )
-          })() : null}
-
-          {/* 工业标准严格审查门禁清单 */}
-          {data ? (
-            <ReviewGateChecklistCard
-              report={
-                data.gateReport ??
-                (evaluateReviewGate({
-                  checksetFingerprint: data.review.checksetFingerprint,
-                  checks: data.review.checks,
-                  datums: readonlyDatums,
-                  gdtControls: readonlyGdtControls,
-                  interference: data.interferenceSnapshot,
-                  cpk: effectiveGdtSnapshot?.metrics?.cpk ?? null,
-                  toleranceItems: readonlyGdtControls.map((g) => ({
-                    id: g.id,
-                    name: g.kind,
-                    toleranceMm: typeof g.toleranceQ === 'number' ? g.toleranceQ / 10000 : 0.05,
-                  })),
-                }) as ReviewGateReport)
-              }
-            />
-          ) : null}
-
-          {/* 人工确认与原子提交区 */}
-          <div className="cw-commit-box" data-testid="review-commit-panel">
+          {/* 底部常驻人工签核与原子提交船坞 */}
+          <div className="cw-commit-dock" data-testid="review-commit-panel">
             <h2 className="cw-section-title">人工确认与正式提交</h2>
 
             <div className="cw-kv-grid">

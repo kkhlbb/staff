@@ -305,12 +305,12 @@
   from { transform: rotate(0deg) scale(0.985); opacity: 0.58; }
   to { transform: rotate(calc(var(--pa-ring-dir, 1) * 14deg)) scale(1.015); opacity: 0.86; }
 }
-@keyframes pa-panel-rise { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes pa-step-slide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes pa-card-stagger { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes pa-workbench-reveal { from { opacity: 0; transform: scale(0.994); } to { opacity: 1; transform: scale(1); } }
-@keyframes pa-viewport-switch { from { opacity: 0; transform: scale(0.992); } to { opacity: 1; transform: scale(1); } }
-@keyframes pa-sidebar-tab-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pa-panel-rise { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+@keyframes pa-step-slide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pa-card-stagger { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pa-workbench-reveal { from { opacity: 0; transform: scale(0.994); } to { opacity: 1; transform: none; } }
+@keyframes pa-viewport-switch { from { opacity: 0; transform: scale(0.992); } to { opacity: 1; transform: none; } }
+@keyframes pa-sidebar-tab-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes pa-popover-in { from { opacity: 0; transform: translateY(-4px) scale(0.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes pa-drawer-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes pa-pill-rise { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }

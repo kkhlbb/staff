@@ -26,6 +26,7 @@ export interface M3CompletionViewProps {
   readonly undoPending: boolean
   readonly undoFeedback: string | null
   readonly onClose: () => void
+  readonly onBackToWorkbench?: () => void
   readonly onKeepDraft: () => void
   readonly onUndoBlockedDraft: () => void
   readonly onLocateCheckSource: (check: M2CheckItem) => void
@@ -34,6 +35,22 @@ export interface M3CompletionViewProps {
   readonly onConfirmCommitFormal: () => void
   /** Optional one-click engineering simulation report export props. */
   readonly reportExport?: Omit<ReportExportMenuProps, 'variant'>
+}
+
+function formatCompactTokenOrHash(value: string | null | undefined): string {
+  if (!value) return '无'
+  const trimmed = value.trim()
+  if (/^[0-9a-f]{20,}$/i.test(trimmed)) {
+    return `${trimmed.slice(0, 8)}…${trimmed.slice(-4)}`
+  }
+  const prefixedHex = trimmed.match(/^([a-z0-9_-]{2,10}[:-])([0-9a-f]{20,})$/i)
+  if (prefixedHex) {
+    return `${prefixedHex[1]}${prefixedHex[2].slice(0, 8)}…${prefixedHex[2].slice(-4)}`
+  }
+  if (trimmed.length > 28) {
+    return `${trimmed.slice(0, 12)}…${trimmed.slice(-6)}`
+  }
+  return trimmed
 }
 
 function formatSlotStatus(slot: M2ArtifactSlotState, label: string): {
@@ -83,6 +100,7 @@ export function M3CompletionView({
   undoPending,
   undoFeedback,
   onClose,
+  onBackToWorkbench,
   onKeepDraft,
   onUndoBlockedDraft,
   onLocateCheckSource,
@@ -121,6 +139,20 @@ export function M3CompletionView({
     }
   }, [blockingSignature, canUndoBlockedDraft, undoPending])
 
+  const dismissCompletion = onBackToWorkbench ?? onClose
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        dismissCompletion()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [dismissCompletion])
+
   return (
     <section
       className="pa-panel pa-completion-view"
@@ -133,12 +165,15 @@ export function M3CompletionView({
           <span className="pa-pill pa-tone-action" data-testid="completion-part-name">
             零件：{partName}
           </span>
-          <span className="pa-pill pa-tone-muted pa-mono">
-            项目 {projectName} · 基线正式版 {baseRevision ?? '无'} · 当前草稿{' '}
-            {draftRevision ?? '无'}
+          <span
+            className="pa-pill pa-tone-muted pa-mono"
+            title={`项目 ${projectName} · 基线正式版 ${baseRevision ?? '无'} · 当前草稿 ${draftRevision ?? '无'}`}
+          >
+            项目 {projectName} · 基线正式版 {formatCompactTokenOrHash(baseRevision)} · 当前草稿{' '}
+            {formatCompactTokenOrHash(draftRevision)}
           </span>
         </div>
-        <button type="button" className="pa-btn" onClick={onClose}>
+        <button type="button" className="pa-btn" onClick={dismissCompletion}>
           关闭完成视图
         </button>
       </div>
@@ -179,11 +214,19 @@ export function M3CompletionView({
               {readiness.artifactsAligned ? '✓ 同修订对齐' : '○ 未同修订对齐'}
             </span>
           </div>
-          <span className="pa-muted pa-mono">
-            模型指纹：{model.fingerprint ?? '无'} · 图纸指纹：{drawing.fingerprint ?? '无'}
+          <span
+            className="pa-muted pa-mono"
+            title={`模型指纹：${model.fingerprint ?? '无'} · 图纸指纹：${drawing.fingerprint ?? '无'}`}
+          >
+            模型指纹：{formatCompactTokenOrHash(model.fingerprint)} · 图纸指纹：
+            {formatCompactTokenOrHash(drawing.fingerprint)}
           </span>
-          <span className="pa-muted pa-mono" data-testid="completion-check-fingerprint">
-            检查集指纹：{checkSetFingerprint}
+          <span
+            className="pa-muted pa-mono"
+            data-testid="completion-check-fingerprint"
+            title={checkSetFingerprint}
+          >
+            检查集指纹：{formatCompactTokenOrHash(checkSetFingerprint)}
           </span>
         </div>
 
@@ -349,14 +392,23 @@ export function M3CompletionView({
         <section className="pa-card pa-confirm-box" aria-label="一次性人工确认提交步骤">
           <div className="pa-header">
             <strong>一次性人工确认（已绑定当前草稿与检查集指纹）</strong>
-            <span className="pa-pill pa-tone-action pa-mono">
-              令牌 {pendingConfirmation.confirmationToken}
+            <span
+              className="pa-pill pa-tone-action pa-mono"
+              title={pendingConfirmation.confirmationToken}
+            >
+              令牌 {formatCompactTokenOrHash(pendingConfirmation.confirmationToken)}
             </span>
           </div>
           <div className="pa-row pa-mono">
-            <span>基线正式版：{pendingConfirmation.baseRevision ?? '无'}</span>
-            <span>· 草稿修订：{pendingConfirmation.draftRevision}</span>
-            <span>· 检查集指纹：{pendingConfirmation.checkSetFingerprint}</span>
+            <span title={pendingConfirmation.baseRevision ?? '无'}>
+              基线正式版：{formatCompactTokenOrHash(pendingConfirmation.baseRevision)}
+            </span>
+            <span title={pendingConfirmation.draftRevision}>
+              · 草稿修订：{formatCompactTokenOrHash(pendingConfirmation.draftRevision)}
+            </span>
+            <span title={pendingConfirmation.checkSetFingerprint}>
+              · 检查集指纹：{formatCompactTokenOrHash(pendingConfirmation.checkSetFingerprint)}
+            </span>
           </div>
           <p className="pa-muted">
             若在点击确认前草稿修订或检查结果发生变化，本次绑定确认将自动失效。

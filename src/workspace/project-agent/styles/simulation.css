@@ -481,10 +481,12 @@
   padding: 10px 14px 12px;
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
-  max-height: 340px;
+  max-height: 280px;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.pa-sim-panel-full { border-bottom: none; }
+.pa-readout-drawer-full { max-height: none; overflow: visible; padding: 8px 0 2px; background: transparent; border-top: none; }
