@@ -193,6 +193,7 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
     'check_interference_3d',
     'analyze_thermal_stackup',
     'compare_design_scenarios',
+    'evaluate_review_gate',
     'undo_draft',
     'render_preview_png',
   ]) {
@@ -308,6 +309,9 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   assert.equal(reviewBody.interferenceSnapshot.ok, true)
   assert(reviewBody.interferenceSnapshot.pairCount >= 1)
   assert(Math.abs(reviewBody.interferenceSnapshot.minNominalClearanceMm - 5) < 0.01)
+  assert(reviewBody.gateReport, 'Expected gateReport on review')
+  assert.equal(reviewBody.gateReport.ok, true)
+  assert(Array.isArray(reviewBody.gateReport.clauses) && reviewBody.gateReport.clauses.length >= 4)
 
   // 8c. check_interference_3d via Cloud MCP tools/call
   const interferenceRes = await cloud.rpc('tools/call', {
@@ -393,6 +397,21 @@ test('Cloud MCP exposes flat-schema 3D tools and runs import_step (attachment + 
   assert.equal(paretoRes.structuredContent.ok, true)
   assert.equal(paretoRes.structuredContent.scenarios.length, 2)
   assert(paretoRes.structuredContent.paretoOptimalIds.length >= 1)
+
+  // 9e. evaluate_review_gate via Cloud MCP
+  const gateRes = await cloud.rpc('tools/call', {
+    name: 'evaluate_review_gate',
+    arguments: {
+      checksetFingerprint: 'fp-mcp-gate-1',
+      cpk: 0.92,
+      interference: { pairCount: 1, hasInterference: true, worstCaseClearanceMm: -0.05 },
+      toleranceItems: [{ id: 'a', name: '主轴孔', toleranceMm: 0.005, nominalMm: 50 }],
+    },
+  })
+  assert(!gateRes.isError, `evaluate_review_gate failed: ${JSON.stringify(gateRes)}`)
+  assert.equal(gateRes.structuredContent.decision, 'BLOCKED')
+  assert.equal(gateRes.structuredContent.canRelease, false)
+  assert(gateRes.structuredContent.summary.block >= 2)
 
   // 10. undo_draft rolls back to previous checkpoint
   const undone = await cloud.rpc('tools/call', {

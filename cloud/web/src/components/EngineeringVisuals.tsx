@@ -285,12 +285,12 @@ export function ToleranceOptimizerCard({
   const relaxRows = result?.allocations.filter((a) => a.action === 'relax') ?? []
 
   return (
-    <div className="cw-commit-box" data-testid="tolerance-optimizer-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <h2 className="cw-section-title" style={{ margin: 0 }}>AI 公差反算与降本分配</h2>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <label style={{ fontSize: 11.5 }}>
-            目标 Cpk
+    <div className="cw-commit-box cw-vis-card" data-testid="tolerance-optimizer-card">
+      <div className="cw-vis-head">
+        <h2 className="cw-section-title cw-vis-title">AI 公差反算与降本分配</h2>
+        <div className="cw-vis-actions">
+          <label className="cw-vis-input-label">
+            <span>目标 Cpk</span>
             <input
               type="number"
               step="0.05"
@@ -298,8 +298,7 @@ export function ToleranceOptimizerCard({
               max="3.0"
               value={targetCpk}
               onChange={(e) => setTargetCpk(Number(e.target.value) || 1.33)}
-              className="cw-input pa-mono"
-              style={{ width: 62, marginLeft: 4 }}
+              className="cw-input pa-mono cw-vis-cpk-input"
             />
           </label>
           <button
@@ -314,7 +313,7 @@ export function ToleranceOptimizerCard({
       </div>
 
       {result ? (
-        <div style={{ marginTop: 8 }}>
+        <div className="cw-vis-result-body">
           <div className="cw-vis-metrics">
             <div className="cw-vis-kpi">
               <span className="cw-vis-kpi-label">Cpk 提升</span>
@@ -339,12 +338,12 @@ export function ToleranceOptimizerCard({
             <div className="cw-opt-col is-tighten">
               <strong>收紧保良率（{tightenRows.length}）</strong>
               {tightenRows.length === 0 ? (
-                <div className="pa-muted">无需收紧</div>
+                <div className="pa-muted cw-opt-row">无需收紧</div>
               ) : (
                 tightenRows.map((row) => (
-                  <div key={row.id} className="pa-mono" style={{ marginTop: 4 }}>
+                  <div key={row.id} className="pa-mono cw-opt-row">
                     <div>{row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}</div>
-                    <div className="pa-muted" style={{ fontSize: 11 }}>
+                    <div className="pa-muted cw-opt-row-sub">
                       {row.currentItGrade}({row.currentProcess}) → {row.recommendedItGrade}({row.recommendedProcess})
                     </div>
                   </div>
@@ -354,12 +353,12 @@ export function ToleranceOptimizerCard({
             <div className="cw-opt-col is-relax">
               <strong>放宽降本（{relaxRows.length}）</strong>
               {relaxRows.length === 0 ? (
-                <div className="pa-muted">无可放宽项</div>
+                <div className="pa-muted cw-opt-row">无可放宽项</div>
               ) : (
                 relaxRows.map((row) => (
-                  <div key={row.id} className="pa-mono" style={{ marginTop: 4 }}>
+                  <div key={row.id} className="pa-mono cw-opt-row">
                     <div>{row.name}: ±{row.currentToleranceMm} → ±{row.recommendedToleranceMm}</div>
-                    <div className="pa-muted" style={{ fontSize: 11 }}>
+                    <div className="pa-muted cw-opt-row-sub">
                       {row.currentItGrade}({row.currentProcess}) → {row.recommendedItGrade}({row.recommendedProcess})
                     </div>
                   </div>
@@ -369,7 +368,7 @@ export function ToleranceOptimizerCard({
           </div>
         </div>
       ) : (
-        <p className="pa-muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+        <p className="pa-muted cw-vis-empty">
           点击「一键反算」，基于敏感度与成本权重自动计算最优公差分配方案。
         </p>
       )}
@@ -392,17 +391,17 @@ export function InterferenceAlertCard({
 }: InterferenceAlertCardProps) {
   return (
     <div className="cw-interference-card" role="alert" data-testid="interference-alert-card">
-      <div style={{ fontWeight: 700, fontSize: 12.5 }}>
+      <div className="cw-interference-title">
         {severity === 'interference'
           ? '检测到 3D 实体名义干涉'
           : severity === 'worst-case-interference'
             ? '检测到最坏公差工况（Worst-Case）干涉风险'
             : '检测到最小间隙低于安全阈值'}
       </div>
-      <div className="pa-mono" style={{ fontSize: 12, marginTop: 4 }}>
+      <div className="pa-mono cw-interference-meta">
         危险零件对：{pairLabel}
       </div>
-      <div className="pa-mono" style={{ fontSize: 12, marginTop: 2 }}>
+      <div className="pa-mono cw-interference-meta">
         名义间隙：{nominalClearanceMm.toFixed(3)} mm · 最坏工况：{worstCaseClearanceMm.toFixed(3)} mm
       </div>
     </div>
@@ -493,9 +492,9 @@ export function ParetoScenarioCard({ items, specHalfWidthMm }: ParetoScenarioCar
   }
 
   return (
-    <div className="cw-commit-box" data-testid="pareto-scenario-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <h2 className="cw-section-title" style={{ margin: 0 }}>多方案帕累托对比（成本 vs 良率）</h2>
+    <div className="cw-commit-box cw-vis-card" data-testid="pareto-scenario-card">
+      <div className="cw-vis-head">
+        <h2 className="cw-section-title cw-vis-title">多方案帕累托对比（成本 vs 良率）</h2>
         <button
           type="button"
           className="cw-btn cw-btn-primary"
@@ -506,37 +505,143 @@ export function ParetoScenarioCard({ items, specHalfWidthMm }: ParetoScenarioCar
         </button>
       </div>
       {comparison ? (
-        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="cw-pareto-list">
           {comparison.scenarios.map((sc) => {
             const isRec = sc.id === comparison.recommendedScenarioId
+            const cpkPct = Math.max(8, Math.min(100, Math.round((sc.cpk / 2.0) * 100)))
             return (
               <div
                 key={sc.id}
-                className={`cw-opt-col${isRec ? ' is-relax' : ''}`}
+                className={`cw-pareto-row${isRec ? ' is-recommended' : ''}`}
                 data-pareto={sc.paretoOptimal ? 'true' : 'false'}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <div className="cw-pareto-head">
                   <strong>{sc.name}</strong>
-                  <span className="pa-mono" style={{ fontSize: 11 }}>
+                  <span className={`pa-pill pa-mono ${isRec ? 'pa-tone-pass' : sc.paretoOptimal ? 'pa-tone-action' : 'pa-tone-muted'}`}>
                     {isRec ? '推荐 · ' : ''}
                     {sc.paretoOptimal ? '帕累托最优' : '非最优'}
                   </span>
                 </div>
-                <div className="pa-mono pa-muted" style={{ fontSize: 11.5, marginTop: 3 }}>
+                <div className="pa-mono pa-muted cw-pareto-metrics">
                   Cpk {sc.cpk.toFixed(2)} · PPM {Math.round(sc.ppm)} · 成本指数 {sc.totalCostIndex.toFixed(2)}
+                </div>
+                <div className="cw-pareto-bar-track" aria-hidden="true">
+                  <div className="cw-pareto-bar-fill" style={{ width: `${cpkPct}%` }} />
                 </div>
               </div>
             )
           })}
-          <p className="pa-muted" style={{ margin: '4px 0 0', fontSize: 11.5 }}>
+          <p className="pa-muted cw-pareto-summary">
             {comparison.recommendationSummary}
           </p>
         </div>
       ) : (
-        <p className="pa-muted" style={{ margin: '6px 0 0', fontSize: 12 }}>
+        <p className="pa-muted cw-vis-empty">
           一键并行求解当前基线、低成本放宽与帕累托平衡三套方案，对比工艺成本指数与装配良率。
         </p>
       )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  6. Industrial Strict Review Gate Checklist (BLOCK / WARN / PASS)  */
+/* ------------------------------------------------------------------ */
+
+export interface ReviewGateClause {
+  readonly gateId: string
+  readonly standard: string
+  readonly title: string
+  readonly severity: 'BLOCK' | 'WARN' | 'PASS'
+  readonly status: 'pass' | 'warn' | 'block'
+  readonly detail: string
+  readonly remediation: string | null
+}
+
+export interface ReviewGateReport {
+  readonly ok: boolean
+  readonly standardSuite: string
+  readonly decision: 'BLOCKED' | 'APPROVED_WITH_WARNINGS' | 'APPROVED_FOR_SIGNOFF'
+  readonly canRelease: boolean
+  readonly summary: {
+    readonly pass: number
+    readonly warn: number
+    readonly block: number
+    readonly total: number
+  }
+  readonly clauses: readonly ReviewGateClause[]
+}
+
+export function ReviewGateChecklistCard({ report }: { readonly report: ReviewGateReport }) {
+  const decisionLabel =
+    report.decision === 'BLOCKED'
+      ? '硬拦截 · 禁止放行'
+      : report.decision === 'APPROVED_WITH_WARNINGS'
+        ? '带预警 · 审慎签发'
+        : '全项合规 · 准予签发'
+
+  const decisionTone =
+    report.decision === 'BLOCKED'
+      ? 'pa-tone-danger'
+      : report.decision === 'APPROVED_WITH_WARNINGS'
+        ? 'pa-tone-warn'
+        : 'pa-tone-pass'
+
+  return (
+    <div
+      className="cw-commit-box cw-vis-card"
+      data-testid="review-gate-checklist-card"
+      data-decision={report.decision}
+    >
+      <div className="cw-vis-head">
+        <h2 className="cw-section-title cw-vis-title">
+          工业标准严格审查门禁（Gate Checklist）
+        </h2>
+        <span className={`pa-pill pa-mono ${decisionTone}`} data-testid="review-gate-decision">
+          {decisionLabel}
+        </span>
+      </div>
+      <div className="pa-mono pa-muted cw-gate-meta">
+        {report.standardSuite} · PASS {report.summary.pass} / WARN {report.summary.warn} / BLOCK {report.summary.block}
+      </div>
+      <div className="cw-gate-list">
+        {report.clauses.map((c) => {
+          const pillTone =
+            c.status === 'block'
+              ? 'pa-tone-danger'
+              : c.status === 'warn'
+                ? 'pa-tone-warn'
+                : 'pa-tone-pass'
+          const badge = c.status === 'block' ? 'BLOCK' : c.status === 'warn' ? 'WARN' : 'PASS'
+          return (
+            <div
+              key={c.gateId}
+              className="cw-gate-row"
+              data-gate-id={c.gateId}
+              data-status={c.status}
+            >
+              <div className="cw-gate-head">
+                <span className="cw-gate-title">
+                  <strong className="pa-mono">{c.gateId}</strong> · {c.title}
+                </span>
+                <span className={`pa-pill pa-mono ${pillTone}`}>
+                  {badge}
+                </span>
+              </div>
+              <div className="pa-muted cw-gate-detail">
+                <span className="pa-mono cw-gate-std">[{c.standard}]</span>
+                {c.detail}
+              </div>
+              {c.remediation ? (
+                <div className="cw-gate-remediation">
+                  <strong>整改建议：</strong>
+                  {c.remediation}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

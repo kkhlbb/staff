@@ -224,6 +224,11 @@ describe('Cloud Web Engineering Visuals & Console Theme', () => {
     expect(alertCard.textContent).toContain('减速器壳体 ↔ 轴承端盖')
     expect(alertCard.textContent).toContain('-0.060 mm')
 
+    const gateCard = screen.getByTestId('review-gate-checklist-card')
+    expect(gateCard.getAttribute('data-decision')).toBe('BLOCKED')
+    expect(gateCard.textContent).toContain('GATE-INTF-01')
+    expect(gateCard.textContent).toContain('硬拦截')
+
     expect(screen.getByTestId('review-gdt-contributions')).toBeTruthy()
     expect(screen.queryByTestId('contribution-bar-chart')).toBeNull()
 

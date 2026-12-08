@@ -8,6 +8,8 @@ import {
   resolveMaterial,
 } from '../solver/materials'
 // @ts-expect-error -- untyped ESM kernel module
+import { evaluateReviewGate } from '../solver/reviewGate.mjs'
+// @ts-expect-error -- untyped ESM kernel module
 import { analyzeThermalMultiCondition, classifyIso286Process, compareDesignScenarios, optimizeToleranceAllocation } from '../solver/toleranceOptimizer.mjs'
 import { buildSpacerDrawing } from '../../drawing/spacerDrawing'
 import { exportDxf } from '../../drawing/dxfExport'
@@ -346,5 +348,35 @@ describe('Phase 3 Engineering Kernel & Production Wire-up', () => {
     expect(cmp.paretoOptimalIds).toContain('low-cost')
     expect(cmp.paretoOptimalIds).toContain('precision')
     expect(cmp.paretoOptimalIds).not.toContain('dominated')
+  })
+
+  it('evaluates strict industrial Review Gate clauses with BLOCK, WARN, and PASS verdicts', () => {
+    const blocked = evaluateReviewGate({
+      checksetFingerprint: 'fp-test-1',
+      checks: [{ checkId: 'c1', status: 'pass', required: true }],
+      datums: [{ id: 'A', label: 'A' }],
+      gdtControls: [{ id: 'g1', kind: 'position', datumIds: ['A', 'MISSING_B'] }],
+      interference: { pairCount: 2, hasInterference: true, worstCaseClearanceMm: -0.08 },
+      cpk: 0.85,
+      toleranceItems: [{ id: 't1', name: '精密主轴', toleranceMm: 0.005, nominalMm: 50 }],
+    })
+    expect(blocked.ok).toBe(true)
+    expect(blocked.decision).toBe('BLOCKED')
+    expect(blocked.canRelease).toBe(false)
+    expect(blocked.summary.block).toBeGreaterThanOrEqual(3)
+    expect(blocked.summary.warn).toBeGreaterThanOrEqual(1)
+
+    const clean = evaluateReviewGate({
+      checksetFingerprint: 'fp-test-2',
+      checks: [{ checkId: 'c1', status: 'pass', required: true }],
+      datums: [{ id: 'A', label: 'A' }],
+      gdtControls: [{ id: 'g1', kind: 'position', datumIds: ['A'] }],
+      interference: { pairCount: 2, hasInterference: false, warningCount: 0 },
+      cpk: 1.45,
+      toleranceItems: [{ id: 't1', name: '端盖', toleranceMm: 0.03, nominalMm: 50 }],
+    })
+    expect(clean.decision).toBe('APPROVED_FOR_SIGNOFF')
+    expect(clean.canRelease).toBe(true)
+    expect(clean.summary.block).toBe(0)
   })
 })

@@ -42,12 +42,16 @@ import {
 } from './reviewHelpers'
 import { parseReviewRoute, type ParsedReviewRoute, type RouteLocationLike } from './router'
 import { ConsolePage } from './ConsolePage'
+// @ts-expect-error -- untyped ESM solver kernel
+import { evaluateReviewGate } from '../../../src/core/solver/reviewGate.mjs'
 import {
   AgentPipelineStepper,
   InterferenceAlertCard,
   MonteCarloHistogramCard,
   ParetoScenarioCard,
+  ReviewGateChecklistCard,
   ToleranceOptimizerCard,
+  type ReviewGateReport,
 } from './components/EngineeringVisuals'
 
 export interface ReviewAssemblyReadonlySnapshot {
@@ -130,6 +134,7 @@ interface ReviewDataState {
   readonly assemblySnapshot: ReviewAssemblyReadonlySnapshot | null
   readonly diffSnapshot: ReviewDiffSnapshot | null
   readonly interferenceSnapshot: ReviewInterferenceSnapshot | null
+  readonly gateReport?: ReviewGateReport | null
 }
 
 function createRequestToken(prefix: string): string {
@@ -306,11 +311,13 @@ export function ReviewPage({
           readonly assemblySnapshot?: ReviewAssemblyReadonlySnapshot | null
           readonly diffSnapshot?: ReviewDiffSnapshot | null
           readonly interferenceSnapshot?: ReviewInterferenceSnapshot | null
+          readonly gateReport?: ReviewGateReport | null
         })
       : null
     const serverAssemblySnapshot = rawReviewExtra?.assemblySnapshot ?? null
     const serverDiffSnapshot = rawReviewExtra?.diffSnapshot ?? null
     const serverInterferenceSnapshot = rawReviewExtra?.interferenceSnapshot ?? null
+    const serverGateReport = rawReviewExtra?.gateReport ?? null
 
     if (statusRes.ok && statusRes.value.state === 'committed') {
       const committed = statusRes.value.result
@@ -336,6 +343,7 @@ export function ReviewPage({
         assemblySnapshot: serverAssemblySnapshot,
         diffSnapshot: serverDiffSnapshot,
         interferenceSnapshot: serverInterferenceSnapshot,
+        gateReport: serverGateReport,
       })
       setSelectedCheckId(committedReview.checks[0]?.checkId ?? null)
       setSelectedObjectId(committedReview.checks[0]?.linkedFeatureIds[0] ?? null)
@@ -367,6 +375,7 @@ export function ReviewPage({
       assemblySnapshot: serverAssemblySnapshot,
       diffSnapshot: serverDiffSnapshot,
       interferenceSnapshot: serverInterferenceSnapshot,
+      gateReport: serverGateReport,
     }
     setData(nextData)
 
@@ -1428,6 +1437,28 @@ export function ReviewPage({
               </>
             )
           })() : null}
+
+          {/* 工业标准严格审查门禁清单 */}
+          {data ? (
+            <ReviewGateChecklistCard
+              report={
+                data.gateReport ??
+                (evaluateReviewGate({
+                  checksetFingerprint: data.review.checksetFingerprint,
+                  checks: data.review.checks,
+                  datums: readonlyDatums,
+                  gdtControls: readonlyGdtControls,
+                  interference: data.interferenceSnapshot,
+                  cpk: effectiveGdtSnapshot?.metrics?.cpk ?? null,
+                  toleranceItems: readonlyGdtControls.map((g) => ({
+                    id: g.id,
+                    name: g.kind,
+                    toleranceMm: typeof g.toleranceQ === 'number' ? g.toleranceQ / 10000 : 0.05,
+                  })),
+                }) as ReviewGateReport)
+              }
+            />
+          ) : null}
 
           {/* 人工确认与原子提交区 */}
           <div className="cw-commit-box" data-testid="review-commit-panel">

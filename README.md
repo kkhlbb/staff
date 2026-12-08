@@ -4,7 +4,7 @@
 > **技术架构**：Electron + React + TypeScript + Open CASCADE 7.8.1 Unified XCAF WASM
 > **开源许可**：MIT（Open CASCADE LGPL-2.1-only + OCCT Exception 与第三方组件许可见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)）
 
-**寸链**是一个面向机械设计师与公差工程师的**桌面 + 云端双模**可审计制图与三维装配公差分析工作台：**把零件任务书 PDF、STEP 装配模型与工程约束交给本地 Agent（MCP）或云端 AgentArts / REST 服务，寸链基于确定性几何与物理内核完成三维构形、二维正投影出图、10 类 GD&T 形位公差与柔性装配仿真，并输出离线可审计报告；任何写入授权、接管与正式版本提交都必须由人确认，零静默改图。**
+**寸链**是一个面向机械设计与装配变更的**工业级严格审查与放行工作台**（桌面 + 云端双模）：**AI 负责理解需求与提议，所有精确几何与公差操作必须通过 Open CASCADE 7.8.1 + ASME Y14.5 / Y14.3 / ISO 286 确定性内核与指纹绑定人机审签门禁逐项审查，做到零幻觉、零静默改图、不合规绝不放行。**
 
 ---
 
@@ -16,7 +16,8 @@
 | **10 类 GD&T 6-DOF 小位移旋量（SDT）与柔性形变公差仿真** | 支持 3-2-1 基准参考系（DRF A/B/C）、MMC/LMC 实体补偿与共享基准偏移（Datum Shift），覆盖 **10 类 GD&T**：位置度、平行度、垂直度、平面度、同轴度、轮廓度（含不等双边 `UZ`）、圆跳动、全跳动、圆柱度、复合位置度。<br>原生耦合 **4 类解析柔性模型**（轴向压紧回弹、Kirchhoff 薄板压装变形、Euler–Bernoulli 悬臂/简支梁弯曲、热膨胀/双层热翘曲）与 **MIC 刚度/影响系数矩阵** 批量评估（+0 MB 内置 FEA 二进制），支持 CalculiX / Code_Aster / ANSYS / Abaqus 外置 FEA Sidecar 协议与 **3D 变形云图动画**（刚性 vs 柔性 Cp/Cpk/PPM 对比）。 |
 | **AI 装配配合关系草稿与人机确认闭环** | 基于装配几何特征自动生成配合关系草稿（面接触、同轴、浮动间隙等），经 SE(3) 求解器执行收敛性与欠约束诊断；**零静默改图**——必需条款未通过严禁提交正式版，所有写入授权、接管与正式提交均须人工确认并校验修订指纹（`checksetFingerprint`）。 |
 | **离线工程审计报告（HTML / PDF / CSV / JSON）** | 一键导出四格式自包含离线报告（零外部 CDN/字体依赖），内置 `EvidenceRef` 完整溯源、`appVersion` 版本标识、`projectId`、`revision`、`checksetFingerprint`、确定性随机种子 `seed`、SHA-256 摘要及 GD&T/柔性贡献度图表；桌面 IPC、MCP（`export_simulation_report`）与 Cloud REST 全链路同源一致。 |
-| **双模部署：桌面端 + 云端 / AgentArts** | **桌面端**：一键检测并配置 Claude Code / Codex / Claude Desktop / Cursor / Windsurf 的 `cunlian-local` stdio MCP 桥接 + 10 家 OpenAI 兼容内置模型 API 预设。<br>**云端 / AgentArts**：支持 Streamable HTTP MCP、OpenAPI REST、写入租约（Writer Lease）、Webhook 签名重试与只读 Web 审查台（`cloud/web`）；默认 `FEATURE_3D_ASSEMBLY_M1=false` 保持基线兼容，开启 `FEATURE_3D_ASSEMBLY_M1=true` 解锁完整 3D + GD&T + 柔性 + 报告能力。 |
+| **工业级严格审查门禁与 AgentArts RAG 知识库** | 内置 7 项带标准条款编号的确定性放行门禁（`evaluate_review_gate`：`GATE-EVID-01`、`GATE-DRAW-01`、`GATE-ASME-01`、`GATE-INTF-01`、`GATE-CPK-01`、`GATE-THERM-01`、`GATE-ISO286-01`），在云端 Web 审阅台（`ReviewPage`）显式展示 `BLOCK`（硬拦截）/ `WARN`（预警）/ `PASS` 清单；配套 4 份单一真源 AgentArts RAG 知识库（[`cloud/agentarts/kb/`](cloud/agentarts/kb/)），支持审签备注 `reviewNote` 自动沉淀 `ragLesson` Markdown 回流知识库。 |
+| **双模部署：桌面端 + 云端 / AgentArts** | **桌面端**：一键检测并配置 Claude Code / Codex / Claude Desktop / Cursor / Windsurf 的 `cunlian-local` stdio MCP 桥接 + 10 家 OpenAI 兼容内置模型 API 预设。<br>**云端 / AgentArts**：支持 **33 个**扁平 Schema Streamable HTTP MCP 工具、4 角色最小权限 ACL、OpenAPI REST、写入租约（Writer Lease）、多温区热-公差耦合（`-40/+20/+85℃`）、ISO 286 工艺成本优化与帕累托多方案对比。 |
 | **旧项目数据兼容** | 完整兼容旧版 `.cunlian` 隔套一维整数 `q`（`1q = 0.0001 mm`）尺寸链项目与安装板任务书项目存档，统一在现代化 M1 双入口工作台内打开与编辑。 |
 
 ---

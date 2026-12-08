@@ -14,6 +14,7 @@ import {
   compareDesignScenarios,
   optimizeToleranceAllocation,
 } from '../../src/core/solver/toleranceOptimizer.mjs'
+import { evaluateReviewGate } from '../../src/core/solver/reviewGate.mjs'
 import { tools, validate, HttpError } from './contracts.mjs'
 import { gdtTools } from '../../mcp/lib/gdt.ts'
 import { compliantTools } from '../../mcp/lib/compliant.ts'
@@ -156,6 +157,8 @@ export function createMcp(projects, config) {
         return analyzeThermalMultiCondition(args)
       case 'compare_design_scenarios':
         return compareDesignScenarios(args)
+      case 'evaluate_review_gate':
+        return evaluateReviewGate(args)
       case 'calc_chain':
       case 'check_requirement': return findTool(name).run(args)
       case 'render_drawing': {

@@ -1,4 +1,5 @@
 import { assemblyDrawing } from '../../src/report/assemblyDrawing.mjs'
+import { evaluateReviewGate } from '../../src/core/solver/reviewGate.mjs'
 import {
   TEMPLATE_IDS,
   detectImportedSnapshotTemplate,
@@ -870,6 +871,19 @@ export function createProjects(storage, engine, config) {
           }
         }
       }
+      value.gateReport = evaluateReviewGate({
+        checksetFingerprint: review.checksetFingerprint,
+        checks: review.checks,
+        datums: value.gdtSnapshot?.datums ?? [],
+        gdtControls: value.gdtSnapshot?.gdt ?? [],
+        interference: value.interferenceSnapshot ?? null,
+        cpk: value.gdtSnapshot?.metrics?.cpk ?? null,
+        toleranceItems: (value.gdtSnapshot?.gdt ?? []).map((g) => ({
+          id: g.id,
+          name: g.kind,
+          toleranceMm: typeof g.toleranceQ === 'number' ? g.toleranceQ / 10000 : 0.05,
+        })),
+      })
       return { token, value }
     },
     draftMatches,

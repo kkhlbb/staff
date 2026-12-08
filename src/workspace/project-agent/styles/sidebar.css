@@ -36,11 +36,13 @@
   border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-app);
   padding: 0 12px;
+  overflow: hidden;
+  user-select: none;
 }
 
 .pa-sidebar-tab {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 8px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -54,6 +56,10 @@
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pa-sidebar-tab:hover {
@@ -81,7 +87,9 @@
 .pa-sidebar-content {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -90,6 +98,8 @@
 
 .pa-sidebar-content > * {
   flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pa-field {

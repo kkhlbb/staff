@@ -34,6 +34,7 @@
         "optimize_tolerance_allocation",
         "analyze_thermal_stackup",
         "compare_design_scenarios",
+        "evaluate_review_gate",
         "render_preview_png",
         "render_drawing",
         "calc_chain",

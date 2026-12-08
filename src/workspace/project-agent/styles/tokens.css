@@ -81,10 +81,26 @@
   --checking-bg: var(--accent-soft);
   --checking-border: var(--accent-border);
 
-  --shadow-sm: none;
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.32);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.48);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.46);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --glass-bg: rgba(27, 26, 25, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --accent-glow: 0 0 0 3px rgba(217, 119, 87, 0.18);
+
+  /* Precision Geometry & Motion Tokens */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --ease-industrial: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
 
   /* 3D / 2D Precision Canvas Tokens */
   --grid-dot: rgba(255, 255, 255, 0.06);
@@ -111,7 +127,9 @@
 }
 
 .pa-workbench[data-theme="light"],
-.pa-workbench.pa-workbench--light {
+.pa-workbench.pa-workbench--light,
+.cw-shell[data-theme="light"],
+[data-theme="light"] {
   /* Core Warm Parchment 3-Tier Surface Palette (Light) */
   --bg-canvas: #F2F0E9;
   --bg-app: #FAF9F5;
@@ -186,10 +204,14 @@
   --checking-bg: var(--accent-soft);
   --checking-border: var(--accent-border);
 
-  --shadow-sm: none;
-  --shadow-md: 0 8px 20px rgba(28, 25, 23, 0.10);
-  --shadow-lg: 0 10px 28px rgba(28, 25, 23, 0.12);
-  --shadow-float: 0 10px 28px rgba(28, 25, 23, 0.12);
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --shadow-md: 0 8px 22px rgba(28, 25, 23, 0.09);
+  --shadow-lg: 0 16px 36px rgba(28, 25, 23, 0.13);
+  --shadow-float: 0 12px 30px rgba(28, 25, 23, 0.12);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glass-bg: rgba(250, 249, 245, 0.84);
+  --glass-border: rgba(28, 25, 23, 0.10);
+  --accent-glow: 0 0 0 3px rgba(198, 97, 63, 0.15);
 
   --grid-dot: rgba(28, 25, 23, 0.075);
   --canvas-grid: rgba(28, 25, 23, 0.075);

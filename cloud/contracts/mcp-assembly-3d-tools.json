@@ -213,6 +213,87 @@
         },
         "required": ["lslMm", "uslMm", "scenarios"]
       }
+    },
+    {
+      "name": "evaluate_review_gate",
+      "description": "执行寸链工业级严格审查门禁（ASME Y14.5-2018 / ASME Y14.3 / ISO 22514 / ISO 286-1 / CunLian ADR-001）：输出带条款编号的 BLOCK（硬拦截）/ WARN（预警）/ PASS 门禁清单与最终放行裁决（BLOCKED / APPROVED_WITH_WARNINGS / APPROVED_FOR_SIGNOFF）。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "checksetFingerprint": { "type": "string" },
+          "targetCpk": { "type": "number", "minimum": 0.1, "maximum": 10 },
+          "cpk": { "type": "number", "minimum": 0 },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "checkId": { "type": "string" },
+                "status": { "type": "string" },
+                "required": { "type": "boolean" }
+              }
+            }
+          },
+          "datums": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "label": { "type": "string" }
+              }
+            }
+          },
+          "gdtControls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "kind": { "type": "string" },
+                "datumIds": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
+          "interference": {
+            "type": "object",
+            "properties": {
+              "pairCount": { "type": "number" },
+              "hasInterference": { "type": "boolean" },
+              "warningCount": { "type": "number" },
+              "worstCaseClearanceMm": { "type": "number" }
+            }
+          },
+          "thermal": {
+            "type": "object",
+            "properties": {
+              "hasThermalInterferenceRisk": { "type": "boolean" },
+              "worstCaseCondition": {
+                "type": "object",
+                "properties": {
+                  "label": { "type": "string" },
+                  "cpk": { "type": "number" },
+                  "worstCaseMinMm": { "type": "number" },
+                  "interferenceRisk": { "type": "boolean" }
+                }
+              }
+            }
+          },
+          "toleranceItems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "nominalMm": { "type": "number" },
+                "toleranceMm": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
