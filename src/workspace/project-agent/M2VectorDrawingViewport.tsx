@@ -7,6 +7,7 @@ import {
 } from 'react'
 import {
   buildAntiOccludedDrawingPlan,
+  formatDrawingCompactRevision,
   toSvgPoint,
   VIEW_LABELS,
 } from './drawingAnnotationLayout'
@@ -43,9 +44,15 @@ export function M2VectorDrawingViewport({
   onSelectAnnotation,
   onUpdateDrawingViewport,
 }: M2VectorDrawingViewportProps) {
+  const rawRevision = drawingRevision ?? drawingVector.revision
+  const displayRev = useMemo(() => {
+    const formatted = formatRevisionDisplay(rawRevision)
+    return formatDrawingCompactRevision(formatted)
+  }, [rawRevision])
+
   const plan = useMemo(
-    () => buildAntiOccludedDrawingPlan(drawingVector, annotations),
-    [drawingVector, annotations],
+    () => buildAntiOccludedDrawingPlan(drawingVector, annotations, 2.6, displayRev),
+    [drawingVector, annotations, displayRev],
   )
   const { layout, annotations: renderableAnnotations } = plan
 
@@ -57,7 +64,6 @@ export function M2VectorDrawingViewport({
   const viewBoxStr = `${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vbWidth.toFixed(2)} ${vbHeight.toFixed(2)}`
 
   const dragRef = useRef<{ x: number; y: number } | null>(null)
-  const displayRev = formatRevisionDisplay(drawingRevision ?? drawingVector.revision)
 
   const handleMouseDown = (event: ReactMouseEvent<SVGSVGElement>) => {
     if (event.button !== 0) return
@@ -293,6 +299,7 @@ export function M2VectorDrawingViewport({
 
         {/* Compact Non-Overlapping Legend Block */}
         <g data-testid="m2-drawing-legend">
+          <title>{rawRevision}</title>
           <rect
             x={layout.legendRect.x}
             y={layout.legendRect.y}

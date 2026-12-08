@@ -37,15 +37,16 @@
  * 超过上限（1440 约 8 行、960 约 6 行）才在表内滚动，不再由复核区 200px 硬裁切。
  */
 .requirement-history__scroll {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   max-height: 360px;
 }
 
 .requirement-history__table {
   border-collapse: collapse;
   font-size: 0.78rem;
-  min-width: var(--layout-requirementrevisionhistory-47-min-width);
   width: 100%;
+  table-layout: fixed;
 }
 
 .requirement-history__table th,
@@ -54,6 +55,8 @@
   padding: 6px 8px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .requirement-history__table thead th {
@@ -66,10 +69,16 @@
   background: rgba(34, 197, 94, 0.08);
 }
 
-.requirement-history__id,
-.requirement-history__rect {
+.requirement-history__id {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: nowrap;
+}
+
+.requirement-history__rect {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .requirement-history__file {

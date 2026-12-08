@@ -8,10 +8,25 @@ import {
   type RefObject,
 } from 'react'
 import {
+  SIDEBAR_WIDTH_MIN,
   clampSidebarWidth,
   persistSidebarWidth,
   readStoredSidebarWidth,
 } from '../workbenchTheme'
+
+const MIN_CENTER_CANVAS_WIDTH_PX = 480
+
+function clampSidebarWidthForViewport(width: number): number {
+  const clamped = clampSidebarWidth(width)
+  if (
+    typeof window === 'undefined' ||
+    !Number.isFinite(window.innerWidth) ||
+    window.innerWidth <= 0
+  ) {
+    return clamped
+  }
+  return Math.min(clamped, Math.max(SIDEBAR_WIDTH_MIN, Math.round(window.innerWidth - MIN_CENTER_CANVAS_WIDTH_PX)))
+}
 
 export interface UseWorkbenchLayoutOptions {
   readonly bodyRef: RefObject<HTMLDivElement | null>
@@ -39,12 +54,23 @@ export function useWorkbenchLayout({
   onShortcutOpenSettings,
 }: UseWorkbenchLayoutOptions) {
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => readStoredSidebarWidth())
+  const [, setViewportResizeTick] = useState(0)
   const [isResizing, setIsResizing] = useState(false)
-  const latestWidthRef = useRef(sidebarWidth)
+  const effectiveSidebarWidth = clampSidebarWidthForViewport(sidebarWidth)
+  const latestWidthRef = useRef(effectiveSidebarWidth)
 
   useEffect(() => {
-    latestWidthRef.current = sidebarWidth
-  }, [sidebarWidth])
+    latestWidthRef.current = effectiveSidebarWidth
+  }, [effectiveSidebarWidth])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => {
+      setViewportResizeTick((tick) => tick + 1)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   const handleResizerPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -63,7 +89,7 @@ export function useWorkbenchLayout({
       if (!isResizing) return
       const rect = bodyRef.current?.getBoundingClientRect()
       const rightEdge = rect && rect.width > 0 ? rect.right : window.innerWidth
-      const next = clampSidebarWidth(rightEdge - event.clientX)
+      const next = clampSidebarWidthForViewport(rightEdge - event.clientX)
       latestWidthRef.current = next
       setSidebarWidth(next)
     },
@@ -81,7 +107,7 @@ export function useWorkbenchLayout({
     const onMove = (event: PointerEvent) => {
       const rect = bodyRef.current?.getBoundingClientRect()
       const rightEdge = rect && rect.width > 0 ? rect.right : window.innerWidth
-      const next = clampSidebarWidth(rightEdge - event.clientX)
+      const next = clampSidebarWidthForViewport(rightEdge - event.clientX)
       latestWidthRef.current = next
       setSidebarWidth(next)
     }
@@ -103,14 +129,14 @@ export function useWorkbenchLayout({
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
       setSidebarWidth((prev) => {
-        const next = clampSidebarWidth(prev + 20)
+        const next = clampSidebarWidthForViewport(clampSidebarWidthForViewport(prev) + 20)
         persistSidebarWidth(next)
         return next
       })
     } else if (event.key === 'ArrowRight') {
       event.preventDefault()
       setSidebarWidth((prev) => {
-        const next = clampSidebarWidth(prev - 20)
+        const next = clampSidebarWidthForViewport(clampSidebarWidthForViewport(prev) - 20)
         persistSidebarWidth(next)
         return next
       })
@@ -160,7 +186,7 @@ export function useWorkbenchLayout({
   ])
 
   return {
-    sidebarWidth,
+    sidebarWidth: effectiveSidebarWidth,
     isResizing,
     handleResizerPointerDown,
     handleResizerPointerMove,

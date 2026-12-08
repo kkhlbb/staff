@@ -142,8 +142,18 @@ export function CanvasModelPane({
     )
   }
 
+  const hasStageCompareBtn = !inFloatingWindow
+  const suppressDuplicateHeatScale =
+    feature3dAssemblyM1 &&
+    !inFloatingWindow &&
+    Boolean(displacementFields && displacementFields.length > 0)
+
   return (
-    <div className="pa-viewport-body">
+    <div
+      className="pa-viewport-body"
+      data-has-stage-compare-btn={hasStageCompareBtn ? 'true' : undefined}
+      data-suppress-duplicate-heat-scale={suppressDuplicateHeatScale ? 'true' : undefined}
+    >
       {modelMesh || (feature3dAssemblyM1 && partMeshes.length > 0) ? (
         <M2ThreeMeshViewport
           modelMesh={modelMesh ?? EMPTY_ASSEMBLY_FALLBACK_MESH}

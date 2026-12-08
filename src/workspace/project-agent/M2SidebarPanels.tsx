@@ -94,6 +94,19 @@ export function M2SidebarPanels({
   }
 
   // History panel (Timeline: formal versions, uncommitted drafts, contextual undo, restore & migration)
+  const formatShortRevisionDisplay = (rev: string | null | undefined): string => {
+    if (!rev) return '无'
+    const trimmed = rev.trim()
+    if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
+      return `版本 #${trimmed.slice(0, 8)}`
+    }
+    const display = formatRevisionDisplay(trimmed)
+    return display.length > 16 ? `${display.slice(0, 10)}…` : display
+  }
+
+  const formatShortRawRevision = (rev: string): string =>
+    rev.length > 16 ? rev.slice(0, 10) : rev
+
   const formatDraftStatus = (status: M3UncommittedDraftItem['status']) => {
     if (status === 'passed') return { label: '✓ 可提交', tone: 'pa-tone-pass' }
     if (status === 'blocked') return { label: '✕ 已阻塞', tone: 'pa-tone-danger' }
@@ -117,8 +130,12 @@ export function M2SidebarPanels({
             </span>
           </div>
           <div className="pa-row pa-mono">
-            <span>正式版：{restoreStatus.baseRevision ?? '无'}</span>
-            <span>· 草稿：{restoreStatus.draftRevision ?? '无'}</span>
+            <span title={restoreStatus.baseRevision ?? '无'}>
+              正式版：{formatShortRevisionDisplay(restoreStatus.baseRevision)}
+            </span>
+            <span title={restoreStatus.draftRevision ?? '无'}>
+              · 草稿：{formatShortRevisionDisplay(restoreStatus.draftRevision)}
+            </span>
             <span>· 已恢复来源证据：{restoreStatus.restoredSourceCount} 条</span>
           </div>
           <p className="pa-muted">{restoreStatus.summary}</p>
@@ -138,8 +155,12 @@ export function M2SidebarPanels({
               <li key={ver.revision} className="pa-check">
                 <div>
                   <div className="pa-row">
-                    <strong className="pa-mono">{formatRevisionDisplay(ver.revision)}</strong>
-                    <span className="pa-muted pa-mono">{ver.revision}</span>
+                    <strong className="pa-mono" title={ver.revision}>
+                      {formatShortRevisionDisplay(ver.revision)}
+                    </strong>
+                    <span className="pa-muted pa-mono" title={ver.revision}>
+                      {formatShortRawRevision(ver.revision)}
+                    </span>
                     {ver.isCurrent ? (
                       <span className="pa-pill pa-tone-pass">当前正式版</span>
                     ) : null}
@@ -186,12 +207,12 @@ export function M2SidebarPanels({
                 <li key={draft.draftRevision} className="pa-check">
                   <div>
                     <div className="pa-row">
-                      <strong className="pa-mono">
-                        {formatRevisionDisplay(draft.draftRevision)}
+                      <strong className="pa-mono" title={draft.draftRevision}>
+                        {formatShortRevisionDisplay(draft.draftRevision)}
                       </strong>
                       <span className={`pa-pill ${badge.tone}`}>{badge.label}</span>
-                      <span className="pa-muted pa-mono">
-                        基线：{draft.baseRevision ?? '无'}
+                      <span className="pa-muted pa-mono" title={draft.baseRevision ?? '无'}>
+                        基线：{formatShortRevisionDisplay(draft.baseRevision)}
                       </span>
                     </div>
                     <p className="pa-muted">{draft.summary}</p>
@@ -263,8 +284,8 @@ export function M2SidebarPanels({
                 ) : entry.status === 'failed' ? (
                   <span className="pa-pill pa-tone-danger">失败</span>
                 ) : (
-                  <span className="pa-pill pa-tone-muted pa-mono">
-                    {formatRevisionDisplay(entry.revision)} · #{entry.sequence}
+                  <span className="pa-pill pa-tone-muted pa-mono" title={entry.revision ?? undefined}>
+                    {formatShortRevisionDisplay(entry.revision)} · #{entry.sequence}
                   </span>
                 )}
               </div>

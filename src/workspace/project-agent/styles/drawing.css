@@ -94,6 +94,7 @@
   font-size: 4.4px;
   fill: var(--cad-ink);
   font-family: var(--pa-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .pa-svg-annotation-highlighted .pa-svg-dim-line,
@@ -171,6 +172,7 @@
   font-size: 3.4px;
   font-weight: 600;
   fill: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .pa-svg-legend-meta {

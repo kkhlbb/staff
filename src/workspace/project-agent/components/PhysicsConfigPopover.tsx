@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import type {
   AssemblyFeatureSelectionItem,
   AssemblyPhysicsSpec,
@@ -129,6 +129,7 @@ export function PhysicsConfigPopover({
   )
 
   // MIC matrix advanced import state
+  const micFileInputRef = useRef<HTMLInputElement | null>(null)
   const [showMicSection, setShowMicSection] = useState(false)
   const [micFileName, setMicFileName] = useState<string>('mic-matrix.json')
   const [micJsonText, setMicJsonText] = useState<string>('')
@@ -565,15 +566,39 @@ export function PhysicsConfigPopover({
 
         {showMicSection ? (
           <div className="pa-physics-mic-panel" data-testid="physics-mic-panel">
-            <label className="pa-gdt-field-inline">
-              <span>选择 JSON 文件</span>
+            <div className="pa-gdt-field-inline" style={{ width: '100%', minWidth: 0 }}>
               <input
+                ref={micFileInputRef}
                 type="file"
                 accept=".json,application/json"
                 data-testid="mic-file-input"
+                aria-label="选择 JSON 文件"
+                style={{ display: 'none' }}
                 onChange={handleMicFileChange}
               />
-            </label>
+              <button
+                type="button"
+                data-testid="mic-file-trigger-btn"
+                className="pa-btn pa-btn-sm"
+                style={{ flexShrink: 0 }}
+                onClick={() => micFileInputRef.current?.click()}
+              >
+                选择 JSON 文件
+              </button>
+              <span
+                className="pa-mono pa-muted"
+                title={micFileName}
+                style={{
+                  minWidth: 0,
+                  flex: 1,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {micFileName}
+              </span>
+            </div>
             <textarea
               data-testid="mic-json-textarea"
               aria-label="MIC 矩阵 JSON 内容"

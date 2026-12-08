@@ -128,9 +128,12 @@
 }
 
 .pa-gdt-dot {
-  width: 22px;
+  min-width: 22px;
+  width: auto;
   height: 22px;
-  padding: 0;
+  padding: 0 5px;
+  box-sizing: border-box;
+  white-space: nowrap;
   border-radius: 4px;
   border: 1.5px solid #60a5fa;
   background: var(--panel);
@@ -337,7 +340,15 @@
 }
 
 .pa-gdt-config-popover {
-  width: min(420px, 92vw);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 12px;
+  z-index: 40;
+  width: min(400px, calc(100% - 24px));
+  max-height: min(460px, calc(100vh - 140px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
@@ -350,8 +361,14 @@
 }
 
 .pa-datum-picker-popover {
-  width: auto;
-  min-width: 260px;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 12px;
+  z-index: 40;
+  width: min(400px, calc(100% - 24px));
+  max-height: min(460px, calc(100vh - 140px));
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .pa-datum-picker-row,

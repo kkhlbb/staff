@@ -23,6 +23,7 @@
 }
 
 .pa-sim-kpi-box {
+  min-width: 0;
   border: 1px solid var(--border-hairline);
   border-radius: 8px;
   padding: 7px 10px;
@@ -40,6 +41,9 @@
 .pa-sim-kpi-val {
   font-size: 12.5px;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pa-sim-histogram-wrap {
@@ -110,6 +114,7 @@
 
 .pa-sim-pareto-head {
   width: 100%;
+  min-width: 0;
   border: none;
   background: transparent;
   padding: 0;
@@ -124,6 +129,8 @@
 }
 
 .pa-sim-share-pct {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-weight: 500;
   color: var(--accent);
 }
@@ -278,10 +285,14 @@
 }
 
 .pa-physics-config-popover {
-  width: 360px;
-  max-width: calc(100vw - 32px);
-  max-height: 70vh;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 12px;
+  z-index: 40;
+  width: min(360px, calc(100% - 24px));
+  max-height: min(460px, calc(100vh - 140px));
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .pa-physics-select {
@@ -415,6 +426,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  overflow: hidden;
   cursor: pointer;
   font-size: 11.5px;
   color: var(--text-secondary);
@@ -426,9 +439,14 @@
 }
 
 .pa-readout-nums {
+  min-width: 0;
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11.5px;
   color: var(--text-primary);
 }
@@ -454,12 +472,18 @@
   color: var(--text-muted);
 }
 
+.pa-readout-hint {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .pa-readout-drawer {
   padding: 10px 14px 12px;
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-canvas);
   max-height: 340px;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -126,10 +126,10 @@
   color-scheme: dark;
 }
 
-.pa-workbench[data-theme="light"],
-.pa-workbench.pa-workbench--light,
 .cw-shell[data-theme="light"],
-[data-theme="light"] {
+[data-theme="light"],
+.pa-workbench[data-theme="light"],
+.pa-workbench.pa-workbench--light {
   /* Core Warm Parchment 3-Tier Surface Palette (Light) */
   --bg-canvas: #F2F0E9;
   --bg-app: #FAF9F5;

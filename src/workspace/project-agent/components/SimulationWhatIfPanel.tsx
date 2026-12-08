@@ -201,6 +201,31 @@ export function SimulationWhatIfPanel({
     padX + Math.max(0, Math.min(1, (valueMm - minMm) / spanMm)) * plotWidth
   const lslX = mapX(result.lslMm)
   const uslX = mapX(result.uslMm)
+  const limitsClose = Math.abs(uslX - lslX) < 48
+  let lslAnchor: 'start' | 'middle' | 'end' =
+    lslX < 34 ? 'start' : lslX > histWidth - 34 ? 'end' : 'middle'
+  let uslAnchor: 'start' | 'middle' | 'end' =
+    uslX > histWidth - 34 ? 'end' : uslX < 34 ? 'start' : 'middle'
+  let lslLabelX = Math.max(4, Math.min(histWidth - 4, lslX))
+  let uslLabelX = Math.max(4, Math.min(histWidth - 4, uslX))
+  if (limitsClose && lslX <= uslX) {
+    if (lslX >= 42 && uslX <= histWidth - 42) {
+      lslAnchor = 'end'
+      uslAnchor = 'start'
+      lslLabelX = Math.max(4, lslX - 3)
+      uslLabelX = Math.min(histWidth - 4, uslX + 3)
+    } else if (lslX < 42) {
+      lslAnchor = 'start'
+      uslAnchor = 'start'
+      lslLabelX = Math.max(4, lslX)
+      uslLabelX = Math.min(histWidth - 36, Math.max(uslX + 3, lslLabelX + 48))
+    } else {
+      lslAnchor = 'end'
+      uslAnchor = 'end'
+      uslLabelX = Math.min(histWidth - 4, uslX)
+      lslLabelX = Math.max(36, Math.min(lslX - 3, uslLabelX - 48))
+    }
+  }
   const barGap = 2
   const barWidth = Math.max(
     4,
@@ -435,10 +460,10 @@ export function SimulationWhatIfPanel({
               className="pa-sim-limit-line"
               data-testid="sim-hist-usl-line"
             />
-            <text x={lslX.toFixed(1)} y={histHeight - 4} textAnchor="middle" className="pa-sim-axis-text">
+            <text x={lslLabelX.toFixed(1)} y={histHeight - 4} textAnchor={lslAnchor} className="pa-sim-axis-text">
               LSL {result.lslMm.toFixed(2)}
             </text>
-            <text x={uslX.toFixed(1)} y={histHeight - 4} textAnchor="middle" className="pa-sim-axis-text">
+            <text x={uslLabelX.toFixed(1)} y={histHeight - 4} textAnchor={uslAnchor} className="pa-sim-axis-text">
               USL {result.uslMm.toFixed(2)}
             </text>
           </svg>

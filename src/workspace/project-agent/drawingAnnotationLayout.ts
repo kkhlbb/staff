@@ -66,16 +66,46 @@ export const VIEW_LABELS: Record<M2DrawingViewId, string> = {
 }
 
 /**
- * Estimates SVG text bounding box width in drawing units for mixed CJK + ASCII monospace labels.
- * CJK characters take ~1.05x font size; ASCII/digits take ~0.62x font size.
+ * Estimates SVG text bounding box width in drawing units for mixed CJK + ASCII monospace labels
+ * (calibrated for 4.4–4.5px stroke/bold state so text never spills out of `<rect class="pa-svg-dim-bg">`):
+ * - CJK & >0xFF symbols: ~1.08x fontSize
+ * - Wide engineering Latin-1 glyphs (`Ø`, `±`, `×`, `°`): ~0.78x fontSize
+ * - Uppercase ASCII (`[A-Z]`): ~0.72x fontSize
+ * - Digits & general ASCII: ~0.64x fontSize
  */
-export function estimateSvgTextWidth(text: string, fontSize = 4.2): number {
+export function estimateSvgTextWidth(text: string, fontSize = 4.5): number {
   let units = 0
   for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
     const code = text.charCodeAt(i)
-    units += code > 0xff ? 1.05 : 0.62
+    if (code > 0xff) {
+      units += 1.08
+    } else if (ch === 'Ø' || ch === 'ø' || ch === '±' || ch === '×' || ch === '°') {
+      units += 0.78
+    } else if (code >= 65 && code <= 90) {
+      units += 0.72
+    } else {
+      units += 0.64
+    }
   }
-  return Math.max(fontSize * 2.2, units * fontSize)
+  return Math.max(fontSize * 2.3, units * fontSize)
+}
+
+export function formatDrawingCompactRevision(rawRevision: string | null | undefined): string {
+  if (!rawRevision) return '无'
+  const trimmed = rawRevision.trim()
+  if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
+    return trimmed.slice(0, 8)
+  }
+  const draftMatch = /^draft[-_\s]?(\d+)$/i.exec(trimmed)
+  if (draftMatch) {
+    return `草稿 ${draftMatch[1]}`
+  }
+  const versionMatch = /^v(\d+)$/i.exec(trimmed)
+  if (versionMatch) {
+    return `版本 ${versionMatch[1]}`
+  }
+  return trimmed.length > 16 ? `${trimmed.slice(0, 12)}…` : trimmed
 }
 
 /** Returns true when two axis-aligned rectangles overlap (including a safety gap). */
@@ -100,7 +130,10 @@ export function toSvgPoint(
  * Computes compact, fit-to-container orthographic view placement with reserved
  * space for view titles, header, and bottom-right legend block.
  */
-export function computeDrawingLayout(drawingVector: M2DrawingVector): DrawingLayout {
+export function computeDrawingLayout(
+  drawingVector: M2DrawingVector,
+  displayRevision?: string,
+): DrawingLayout {
   const byId = new Map<M2DrawingViewId, M2DrawingVectorView>()
   for (const view of drawingVector.views) {
     byId.set(view.id, view)
@@ -178,14 +211,27 @@ export function computeDrawingLayout(drawingVector: M2DrawingVector): DrawingLay
     frontOriginY + Math.max(frontHeight, side?.size[1] ?? 0) + padBottom,
   )
 
+  const revLabel = displayRevision ?? formatDrawingCompactRevision(drawingVector.revision)
+  const headerText = `工程图 · 修订：${revLabel} · 单位：${drawingVector.unit}`
+  const headerW = Math.min(
+    Math.max(72, baseWidth - 8),
+    Math.max(96, estimateSvgTextWidth(headerText, 5.1) + 6),
+  )
+
   const headerRect: SvgRect = {
     x: 4,
     y: 3,
-    width: Math.min(baseWidth - 8, 96),
+    width: headerW,
     height: 10,
   }
 
-  const legendW = Math.min(54, Math.max(36, baseWidth * 0.28))
+  const legendTitleWidth = estimateSvgTextWidth(`${revLabel} · 1:1`, 3.6) + 6.5
+  const legendMetaWidth = estimateSvgTextWidth(`单位: ${drawingVector.unit}`, 3.1) + 6.5
+  const requiredLegendW = Math.max(legendTitleWidth, legendMetaWidth)
+  const legendW = Math.min(
+    Math.max(54, baseWidth - 12),
+    Math.max(38, baseWidth * 0.28, requiredLegendW),
+  )
   const legendH = 12
   const legendRect: SvgRect = {
     x: baseWidth - legendW - 4,
@@ -208,8 +254,9 @@ export function buildAntiOccludedDrawingPlan(
   drawingVector: M2DrawingVector,
   annotations: readonly M2DrawingAnnotationItem[],
   gap = 2.6,
+  displayRevision?: string,
 ): AntiOccludedDrawingPlan {
-  const layout = computeDrawingLayout(drawingVector)
+  const layout = computeDrawingLayout(drawingVector, displayRevision)
   const vectorById = new Map<string, M2DrawingVectorAnnotationAnchor>()
   for (const va of drawingVector.annotations ?? []) {
     vectorById.set(va.annotationId, va)
@@ -249,9 +296,10 @@ export function buildAntiOccludedDrawingPlan(
   const laneCounters = new Map<string, number>()
   const result: RenderableAnnotation[] = []
 
-  const labelPadX = 3.2
-  const labelHeight = 7.4
-  const laneStep = 10.2
+  const labelPadX = 3.8
+  const labelHeight = 7.6
+  const laneStep = 10.6
+  const centeredRectY = (baselineY: number): number => baselineY - labelHeight / 2 - 1.4
 
   for (const item of sourceItems) {
     const pv = layout.positionedViews.get(item.view) ?? layout.orderedViews[0]
@@ -269,7 +317,7 @@ export function buildAntiOccludedDrawingPlan(
     const baseLane = va?.lane ?? autoLane
 
     const displayText = `${item.label} ${item.valueText}`.trim()
-    const labelWidth = estimateSvgTextWidth(displayText, 4.1) + labelPadX * 2
+    const labelWidth = estimateSvgTextWidth(displayText, 4.5) + labelPadX * 2
 
     let p1x = pv.originX
     let p1y = pv.originY + pv.height
@@ -297,7 +345,7 @@ export function buildAntiOccludedDrawingPlan(
 
     // Try expanding outward across lanes and slight orthogonal staggers until collision-free
     let chosen: RenderableAnnotation | null = null
-    const maxAttempts = 28
+    const maxAttempts = 45
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       const laneIdx = baseLane + Math.floor(attempt / 3)
@@ -330,7 +378,7 @@ export function buildAntiOccludedDrawingPlan(
         leaderPoints = `${p1x.toFixed(1)},${p1y.toFixed(1)} ${xOut.toFixed(1)},${yOut.toFixed(1)}`
         labelRect = {
           x: textX - labelWidth / 2,
-          y: textY - labelHeight + 1.8,
+          y: centeredRectY(textY),
           width: labelWidth,
           height: labelHeight,
         }
@@ -345,10 +393,10 @@ export function buildAntiOccludedDrawingPlan(
           witness2 = [p2x, p2y, p2x, yDim]
         }
         textX = (p1x + p2x) / 2 + staggerAmount
-        textY = yDim - 2.2
+        textY = yDim - 2.4
         labelRect = {
           x: textX - labelWidth / 2,
-          y: textY - labelHeight + 1.8,
+          y: centeredRectY(textY),
           width: labelWidth,
           height: labelHeight,
         }
@@ -363,11 +411,12 @@ export function buildAntiOccludedDrawingPlan(
           witness2 = [p2x, p2y, xDim, p2y]
         }
         textAnchor = 'end'
-        textX = xDim - 2.4
+        const rightEdgeX = xDim - 2.4
+        textX = rightEdgeX - labelPadX
         textY = (p1y + p2y) / 2 + staggerSign * (labelHeight + 2.5)
         labelRect = {
-          x: textX - labelWidth,
-          y: textY - labelHeight / 2 - 1.2,
+          x: rightEdgeX - labelWidth,
+          y: centeredRectY(textY),
           width: labelWidth,
           height: labelHeight,
         }
@@ -382,11 +431,12 @@ export function buildAntiOccludedDrawingPlan(
           witness2 = [p2x, p2y, xDim, p2y]
         }
         textAnchor = 'start'
-        textX = xDim + 2.4
+        const leftEdgeX = xDim + 2.4
+        textX = leftEdgeX + labelPadX
         textY = (p1y + p2y) / 2 + staggerSign * (labelHeight + 2.5)
         labelRect = {
-          x: textX,
-          y: textY - labelHeight / 2 - 1.2,
+          x: leftEdgeX,
+          y: centeredRectY(textY),
           width: labelWidth,
           height: labelHeight,
         }
@@ -404,7 +454,7 @@ export function buildAntiOccludedDrawingPlan(
         textY = yDim + 5.6
         labelRect = {
           x: textX - labelWidth / 2,
-          y: textY - labelHeight + 1.8,
+          y: centeredRectY(textY),
           width: labelWidth,
           height: labelHeight,
         }

@@ -72,39 +72,51 @@ export function ChatComposerBox({
         <div className="pa-composer-tags">
           {includeSelectedInChat && selectedObject ? (
             <span className="pa-composer-tag pa-composer-tag-obj">
-              {selectedObject.breadcrumb}
+              <span className="pa-composer-tag-text" title={selectedObject.breadcrumb}>
+                {selectedObject.breadcrumb}
+              </span>
             </span>
           ) : null}
-          {attachedFiles.map((att) => (
-            <span
-              key={att.path || att.name}
-              className="pa-composer-tag pa-composer-tag-file pa-mono"
-              data-testid="file-attachment-chip"
-            >
-              {formatAttachmentChipLabel(att)}
-              <button
-                type="button"
-                className="pa-tag-remove"
-                aria-label={`移除附件 ${att.name}`}
-                onClick={() => onRemoveAttachedFile?.(att.path || att.name)}
+          {attachedFiles.map((att) => {
+            const chipLabel = formatAttachmentChipLabel(att)
+            return (
+              <span
+                key={att.path || att.name}
+                className="pa-composer-tag pa-composer-tag-file pa-mono"
+                data-testid="file-attachment-chip"
               >
-                ×
-              </button>
-            </span>
-          ))}
-          {attachedTaskbooks.map((tb) => (
-            <span key={tb.refId} className="pa-composer-tag pa-mono">
-              {tb.documentName} · P{tb.page}
-              <button
-                type="button"
-                className="pa-tag-remove"
-                aria-label={`移除引用 ${tb.documentName} P${tb.page}`}
-                onClick={() => onToggleTaskbookAttachment(tb.refId)}
-              >
-                ✕
-              </button>
-            </span>
-          ))}
+                <span className="pa-composer-tag-text" title={chipLabel}>
+                  {chipLabel}
+                </span>
+                <button
+                  type="button"
+                  className="pa-tag-remove"
+                  aria-label={`移除附件 ${att.name}`}
+                  onClick={() => onRemoveAttachedFile?.(att.path || att.name)}
+                >
+                  ×
+                </button>
+              </span>
+            )
+          })}
+          {attachedTaskbooks.map((tb) => {
+            const tbLabel = `${tb.documentName} · P${tb.page}`
+            return (
+              <span key={tb.refId} className="pa-composer-tag pa-mono">
+                <span className="pa-composer-tag-text" title={tbLabel}>
+                  {tbLabel}
+                </span>
+                <button
+                  type="button"
+                  className="pa-tag-remove"
+                  aria-label={`移除引用 ${tb.documentName} P${tb.page}`}
+                  onClick={() => onToggleTaskbookAttachment(tb.refId)}
+                >
+                  ✕
+                </button>
+              </span>
+            )
+          })}
         </div>
       ) : null}
 

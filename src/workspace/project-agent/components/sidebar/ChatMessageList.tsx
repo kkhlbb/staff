@@ -170,12 +170,14 @@ export function ChatMessageList({
                         <summary className="pa-mono">
                           <span className="pa-t-dot" aria-hidden="true" />
                           <span aria-hidden="true">▸</span>
-                          <span>{step.toolName}</span>
+                          <span className="pa-tool-step-label" title={step.toolName}>
+                            {step.toolName}
+                          </span>
                           <span
                             className={
                               step.toolStatus === 'error' ? 'pa-d-del' : 'pa-d-add'
                             }
-                            style={{ marginLeft: 'auto' }}
+                            style={{ marginLeft: 'auto', flexShrink: 0 }}
                             aria-hidden="true"
                           >
                             {statusGlyph}
@@ -208,10 +210,12 @@ export function ChatMessageList({
                         <summary className="pa-mono">
                           <span className="pa-t-dot" aria-hidden="true" />
                           <span aria-hidden="true">▸</span>
-                          <span>{display.label}</span>
+                          <span className="pa-tool-step-label" title={display.label}>
+                            {display.label}
+                          </span>
                           <span
                             className="pa-d-add"
-                            style={{ marginLeft: 'auto' }}
+                            style={{ marginLeft: 'auto', flexShrink: 0 }}
                             aria-hidden="true"
                           >
                             {statusText}
@@ -264,10 +268,12 @@ export function ChatMessageList({
                   <summary className="pa-mono">
                     <span className="pa-t-dot" aria-hidden="true" />
                     <span aria-hidden="true">▸</span>
-                    <span className="pa-ext-activity-title">{item.title}</span>
+                    <span className="pa-ext-activity-title" title={item.title}>
+                      {item.title}
+                    </span>
                     <span
                       className={`pa-pill ${badge.tone}`}
-                      style={{ marginLeft: 'auto' }}
+                      style={{ marginLeft: 'auto', flexShrink: 0 }}
                     >
                       {badge.label}
                     </span>

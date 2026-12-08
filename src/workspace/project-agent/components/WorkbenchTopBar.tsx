@@ -5,7 +5,11 @@ import type {
   M1ConnectionSource,
   M1ProjectAuthorizationState,
 } from '../m1WorkbenchBridge'
-import type { M2HistoryEntry, M2ViewMode } from '../m2WorkbenchBridge'
+import {
+  formatRevisionDisplay,
+  type M2HistoryEntry,
+  type M2ViewMode,
+} from '../m2WorkbenchBridge'
 import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import type { M2ArtifactStatusMeta } from '../M2CenterCanvas'
 import { readWindowChromeInfo, type WorkbenchTheme } from '../workbenchTheme'
@@ -43,6 +47,7 @@ export function StartupTopBar({ theme, onToggleTheme }: StartupTopBarProps) {
       aria-label="启动顶栏"
       data-testid="startup-topbar"
       data-platform={windowChrome?.platform ?? 'web'}
+      data-tauri-drag-region=""
     >
       <div
         className="pa-topbar-left"
@@ -257,10 +262,22 @@ export function WorkbenchTopBar({
     onCloseMoreMenu,
   ])
 
+  const formatTopBarRevisionTag = (rev: string): string => {
+    const trimmed = rev.trim()
+    if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
+      return trimmed.slice(0, 8)
+    }
+    if (/^(v\d+|draft[-_\s]?\S+)/i.test(trimmed) && trimmed.length <= 16) {
+      return trimmed
+    }
+    const display = formatRevisionDisplay(trimmed)
+    return display.length > 16 ? `${display.slice(0, 12)}…` : display
+  }
+
   const revisionSummary = draftRevision
-    ? `草稿 ${draftRevision}`
+    ? `草稿 ${formatTopBarRevisionTag(draftRevision)}`
     : baseRevision
-      ? `已提交 ${baseRevision}`
+      ? `已提交 ${formatTopBarRevisionTag(baseRevision)}`
       : '未提交'
 
   return (
@@ -269,6 +286,7 @@ export function WorkbenchTopBar({
       aria-label="顶部连接状态栏"
       data-testid="workbench-topbar"
       data-platform={windowChrome?.platform ?? 'web'}
+      data-tauri-drag-region=""
     >
       <div
         className="pa-topbar-left"

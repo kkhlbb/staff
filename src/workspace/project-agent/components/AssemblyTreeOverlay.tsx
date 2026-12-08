@@ -184,7 +184,9 @@ export function AssemblyTreeOverlay({
               style={{ backgroundColor: resolvedColor }}
               aria-hidden="true"
             />
-            <span>{part.displayName}</span>
+            <span className="pa-tree-label" title={part.displayName}>
+              {part.displayName}
+            </span>
             {compliantPartIds?.has(part.partId) ? (
               <span
                 className="pa-part-compliant-badge"
@@ -229,7 +231,9 @@ export function AssemblyTreeOverlay({
                   className={`pa-structure-item pa-assembly-feature-btn ${isSelected ? 'pa-structure-item-selected' : ''} ${isHighlighted ? 'pa-structure-item-highlighted' : ''}`}
                   onClick={(event) => onSelectFeature(feat, { additive: event.shiftKey })}
                 >
-                  <span>{feat.role}</span>
+                  <span className="pa-tree-label" title={feat.role}>
+                    {feat.role}
+                  </span>
                 </button>
               )
             })}
@@ -381,8 +385,12 @@ export function AssemblyTreeOverlay({
                     className={`pa-structure-item ${isSelected ? 'pa-structure-item-selected' : ''} ${isHighlighted ? 'pa-structure-item-highlighted' : ''}`}
                     onClick={() => onSelectFeature(obj)}
                   >
-                    <span>{obj.breadcrumb}</span>
-                    <span className="pa-mono pa-muted">{obj.featureRef}</span>
+                    <span className="pa-tree-label" title={obj.breadcrumb}>
+                      {obj.breadcrumb}
+                    </span>
+                    <span className="pa-mono pa-muted" style={{ flexShrink: 0 }}>
+                      {obj.featureRef}
+                    </span>
                   </button>
                 )
               })}

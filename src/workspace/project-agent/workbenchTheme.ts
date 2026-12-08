@@ -66,21 +66,116 @@ export interface WindowChromeInfo {
   readonly leftInsetPx: number
 }
 
+export type DesktopShellHostKind = 'electron' | 'tauri' | 'web'
+
+export interface DesktopShellChromeBridge {
+  readonly host: DesktopShellHostKind
+  readonly windowChrome: WindowChromeInfo | null
+  readonly setTitleBarTheme?: (theme: WorkbenchTheme) => Promise<{ readonly ok: true }> | void
+}
+
 interface CunlianDesktopChromeBridge {
   readonly windowChrome?: WindowChromeInfo
   readonly setTitleBarTheme?: (theme: WorkbenchTheme) => Promise<{ readonly ok: true }> | void
 }
 
-function getDesktopBridge(): CunlianDesktopChromeBridge | undefined {
-  if (typeof window === 'undefined') return undefined
-  return (window as Window & { readonly cunlianDesktop?: CunlianDesktopChromeBridge }).cunlianDesktop
+interface TauriInternalsBridge {
+  readonly windowChrome?: WindowChromeInfo
+  readonly metadata?: {
+    readonly currentWindow?: { readonly label?: string }
+  }
+  readonly invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>
+}
+
+function inferPlatformFromNavigator(): WindowChromeInfo['platform'] {
+  if (typeof navigator === 'undefined') return 'linux'
+  const ua = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase()
+  if (ua.includes('mac') || ua.includes('darwin')) return 'darwin'
+  if (ua.includes('win')) return 'win32'
+  return 'linux'
+}
+
+function buildTauriDefaultWindowChrome(platform: WindowChromeInfo['platform']): WindowChromeInfo {
+  if (platform === 'darwin') {
+    return {
+      platform: 'darwin',
+      hasCustomTitlebar: true,
+      titlebarHeightPx: 36,
+      leftInsetPx: 72,
+      rightInsetPx: 0,
+    }
+  }
+  if (platform === 'win32') {
+    return {
+      platform: 'win32',
+      hasCustomTitlebar: true,
+      titlebarHeightPx: 36,
+      leftInsetPx: 0,
+      rightInsetPx: 138,
+    }
+  }
+  return {
+    platform: 'linux',
+    hasCustomTitlebar: false,
+    titlebarHeightPx: 36,
+    leftInsetPx: 0,
+    rightInsetPx: 0,
+  }
+}
+
+/**
+ * Host-agnostic desktop shell chrome resolver:
+ * 1. Electron preload bridge (`window.cunlianDesktop`) today
+ * 2. Tauri v2 host (`window.__TAURI_INTERNALS__`) fallback tomorrow
+ * 3. Web / jsdom fallback (`host: 'web'`, `windowChrome: null`)
+ */
+export function resolveDesktopShellChrome(): DesktopShellChromeBridge {
+  if (typeof window === 'undefined') {
+    return { host: 'web', windowChrome: null }
+  }
+  const win = window as Window & {
+    readonly cunlianDesktop?: CunlianDesktopChromeBridge
+    readonly __TAURI_INTERNALS__?: TauriInternalsBridge
+  }
+  if (win.cunlianDesktop && typeof win.cunlianDesktop === 'object') {
+    const chrome =
+      win.cunlianDesktop.windowChrome && typeof win.cunlianDesktop.windowChrome === 'object'
+        ? win.cunlianDesktop.windowChrome
+        : null
+    return {
+      host: 'electron',
+      windowChrome: chrome,
+      setTitleBarTheme: win.cunlianDesktop.setTitleBarTheme,
+    }
+  }
+  if (win.__TAURI_INTERNALS__ && typeof win.__TAURI_INTERNALS__ === 'object') {
+    const tauri = win.__TAURI_INTERNALS__
+    const chrome =
+      tauri.windowChrome && typeof tauri.windowChrome === 'object'
+        ? tauri.windowChrome
+        : buildTauriDefaultWindowChrome(inferPlatformFromNavigator())
+    const setTitleBarTheme =
+      typeof tauri.invoke === 'function'
+        ? (theme: WorkbenchTheme) =>
+            tauri
+              .invoke!('plugin:window|set_theme', {
+                label: tauri.metadata?.currentWindow?.label ?? 'main',
+                theme,
+              })
+              .then(() => ({ ok: true as const }))
+        : undefined
+    return {
+      host: 'tauri',
+      windowChrome: chrome,
+      setTitleBarTheme,
+    }
+  }
+  return { host: 'web', windowChrome: null }
 }
 
 export function readWindowChromeInfo(): WindowChromeInfo | null {
   try {
-    const chrome = getDesktopBridge()?.windowChrome
-    if (!chrome || typeof chrome !== 'object') return null
-    return chrome
+    return resolveDesktopShellChrome().windowChrome
   } catch {
     return null
   }
@@ -88,7 +183,7 @@ export function readWindowChromeInfo(): WindowChromeInfo | null {
 
 export function syncWindowTitleBarTheme(theme: WorkbenchTheme): void {
   try {
-    const res = getDesktopBridge()?.setTitleBarTheme?.(theme)
+    const res = resolveDesktopShellChrome().setTitleBarTheme?.(theme)
     if (res && typeof (res as Promise<unknown>).catch === 'function') {
       void (res as Promise<unknown>).catch(() => undefined)
     }

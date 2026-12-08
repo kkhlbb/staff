@@ -349,6 +349,8 @@
   top: 38px;
   left: 0;
   width: 248px;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
   background: var(--bg-app);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -366,6 +368,7 @@
 
 .pa-pm-item {
   width: 100%;
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--text-2);
@@ -376,7 +379,17 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  overflow: hidden;
   text-decoration: none;
+}
+
+.pa-pm-item > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pa-pm-item:hover {
@@ -385,6 +398,8 @@
 }
 
 .pa-pm-k {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: var(--pa-font-mono);
   font-size: 10.5px;
   color: var(--text-3);

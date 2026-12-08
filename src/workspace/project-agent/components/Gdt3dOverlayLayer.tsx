@@ -62,6 +62,25 @@ export interface Gdt3dOverlayLayerProps {
 
 const MODIFIER_OPTIONS: readonly GdtMaterialModifier[] = ['RFS', 'MMC', 'LMC']
 
+function countFcfCompartments(control: GdtFeatureControl): number {
+  const maxDatums = Math.max(
+    control.datumIds.length,
+    control.lowerSegment?.datumIds.length ?? 0,
+  )
+  const hasUz =
+    control.kind === 'profile-surface' &&
+    control.unequalProfileOuterFraction !== undefined &&
+    Math.abs(control.unequalProfileOuterFraction - 0.5) >= 1e-6
+  return 2 + maxDatums + (hasUz ? 1 : 0)
+}
+
+function getHorizontalClampMarginPct(item: ProjectedGdtAnchor, collapsed: boolean): number {
+  if (item.kind === 'datum') return 7.5
+  if (collapsed || !item.control) return 4.5
+  const compartments = countFcfCompartments(item.control)
+  return Math.min(22, 5.5 + compartments * 3.1)
+}
+
 /**
  * 3D GD&T Feature Control Frame & Datum badge overlay layer:
  * - Renders standard ISO/ASME FCF boxes (5 geometric symbols, Ø, Ⓜ/Ⓛ, datum refs) & teal Datum badges
@@ -101,7 +120,7 @@ export function Gdt3dOverlayLayer({
           id: item.id,
           anchorX: item.anchorX,
           anchorY: item.anchorY,
-          width: 48,
+          width: 52,
           height: 18,
         }
       }
@@ -126,17 +145,19 @@ export function Gdt3dOverlayLayer({
               },
             )
           : false
+      const compartments = item.control ? countFcfCompartments(item.control) : 2
+      const expandedWidth = Math.min(136, 36 + compartments * 20)
       return {
         id: item.id,
         anchorX: item.anchorX,
         anchorY: item.anchorY,
-        width: collapsed ? 24 : item.control?.kind === 'composite-position' ? 96 : 82,
+        width: collapsed ? 26 : expandedWidth,
         height: collapsed ? 20 : item.control?.kind === 'composite-position' ? 30 : 20,
       }
     })
 
     return computeAntiOverlapOffsets(boxes, 6, {
-      bounds: { minX: 14, minY: 22, maxX: 306, maxY: 204 },
+      bounds: { minX: 16, minY: 22, maxX: 304, maxY: 204 },
       center: { x: 160, y: 112 },
       obstacles: [
         // Top-left assembly tree overlay trigger
@@ -215,8 +236,32 @@ export function Gdt3dOverlayLayer({
         <svg className="pa-gdt-leader-svg" viewBox="0 0 320 220" aria-hidden="true">
           {anchors.map((item) => {
             const layout = layoutMap.get(item.id)
-            const lx = layout?.labelX ?? item.anchorX
-            const ly = layout?.labelY ?? item.anchorY
+            const collapsed =
+              item.kind === 'fcf' && item.control
+                ? shouldCollapseGdtAnnotation(
+                    {
+                      id: item.id,
+                      featureId: item.control.featureId,
+                      partId: item.partId,
+                      isPreview: item.isPreview,
+                    },
+                    {
+                      displayMode,
+                      focusedPartIds,
+                      focusedFeatureIds,
+                      focusedLoopFeatureIds,
+                      goldenPulseFeatureIds,
+                      goldenPulseGdtIds,
+                      hoveredAnnotationId,
+                      editingGdtId: readOnly ? null : editingGdtId,
+                    },
+                  )
+                : false
+            const marginPct = getHorizontalClampMarginPct(item, collapsed)
+            const minX = (marginPct / 100) * 320
+            const maxX = 320 - minX
+            const lx = Math.max(minX, Math.min(maxX, layout?.labelX ?? item.anchorX))
+            const ly = Math.max(17.6, Math.min(202.4, layout?.labelY ?? item.anchorY))
             const isGolden =
               goldenPulseFeatureIds.has(item.featureId) ||
               (item.control ? goldenPulseGdtIds.has(item.control.id) : false)
@@ -257,7 +302,32 @@ export function Gdt3dOverlayLayer({
       {/* FCF & Datum Badges */}
       {anchors.map((item) => {
         const layout = layoutMap.get(item.id)
-        const leftPct = Math.max(4, Math.min(96, ((layout?.labelX ?? item.anchorX) / 320) * 100))
+        const preCollapsed =
+          item.kind === 'fcf' && item.control
+            ? shouldCollapseGdtAnnotation(
+                {
+                  id: item.id,
+                  featureId: item.control.featureId,
+                  partId: item.partId,
+                  isPreview: item.isPreview,
+                },
+                {
+                  displayMode,
+                  focusedPartIds,
+                  focusedFeatureIds,
+                  focusedLoopFeatureIds,
+                  goldenPulseFeatureIds,
+                  goldenPulseGdtIds,
+                  hoveredAnnotationId,
+                  editingGdtId: readOnly ? null : editingGdtId,
+                },
+              )
+            : false
+        const marginPct = getHorizontalClampMarginPct(item, preCollapsed)
+        const leftPct = Math.max(
+          marginPct,
+          Math.min(100 - marginPct, ((layout?.labelX ?? item.anchorX) / 320) * 100),
+        )
         const topPct = Math.max(8, Math.min(92, ((layout?.labelY ?? item.anchorY) / 220) * 100))
 
         if (item.kind === 'datum' && item.datum) {

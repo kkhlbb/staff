@@ -262,7 +262,7 @@ export function CanvasViewportToolbar({
                 data-testid="gdt-display-mode-toggle"
                 data-display-mode={gdtDisplayMode}
               >
-                <span>标注:</span>
+                <span className="pa-vp-gdt-prefix">标注:</span>
                 <button
                   type="button"
                   data-testid="gdt-mode-smart"
@@ -344,7 +344,7 @@ export function CanvasViewportToolbar({
             复位
           </button>
         )}
-        <span className="pa-mono pa-muted" aria-hidden="true">
+        <span className="pa-vp-unit-decor pa-mono pa-muted" aria-hidden="true">
           1:1 · mm
         </span>
       </div>

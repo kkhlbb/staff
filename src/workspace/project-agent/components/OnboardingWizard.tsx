@@ -12,8 +12,19 @@ import {
   type OnboardingChoice,
   type WorkbenchLocalProject,
 } from '../workbenchHelpers'
+import { formatRevisionDisplay } from '../m2WorkbenchBridge'
 import type { OnboardingStep } from '../hooks/useWorkbenchShell'
 import { OnboardingCadBackdrop } from './OnboardingCadBackdrop'
+
+function formatCompactOnboardingRevision(revision: string | null | undefined): string {
+  if (!revision) return '无'
+  const trimmed = revision.trim()
+  if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
+    return trimmed.slice(0, 8)
+  }
+  const display = formatRevisionDisplay(trimmed)
+  return display.length > 16 ? `${display.slice(0, 12)}…` : display
+}
 
 export interface OnboardingProjectActionFeedback {
   readonly ok: boolean
@@ -435,13 +446,24 @@ export function OnboardingWizard({
                           }
                         }}
                       >
-                        <span>{item.projectName}</span>
-                        <span className="pa-pm-k pa-mono">
+                        <span className="pa-truncate" title={item.projectName}>
+                          {item.projectName}
+                        </span>
+                        <span
+                          className="pa-pm-k pa-mono pa-truncate"
+                          title={`${item.filePath ?? item.projectId}${
+                            item.draftRevision
+                              ? ` · 草稿 ${item.draftRevision}`
+                              : item.baseRevision
+                                ? ` · ${item.baseRevision}`
+                                : ''
+                          }`}
+                        >
                           {item.filePath ?? item.projectId}
                           {item.draftRevision
-                            ? ` · 草稿 ${item.draftRevision}`
+                            ? ` · ${formatCompactOnboardingRevision(item.draftRevision)}`
                             : item.baseRevision
-                              ? ` · ${item.baseRevision}`
+                              ? ` · ${formatCompactOnboardingRevision(item.baseRevision)}`
                               : ''}
                         </span>
                       </button>
@@ -463,11 +485,19 @@ export function OnboardingWizard({
               <div className="pa-onboarding-project-meta">
                 <div className="pa-row">
                   <span className="pa-pill pa-tone-pass">项目已就绪</span>
-                  <strong>{projectName}</strong>
-                  <span className="pa-mono pa-muted">{projectId}</span>
+                  <strong className="pa-truncate" title={projectName}>
+                    {projectName}
+                  </strong>
+                  <span className="pa-mono pa-muted pa-truncate" title={projectId}>
+                    {projectId}
+                  </span>
                 </div>
-                <span className="pa-muted pa-mono">
-                  正式版 {baseRevision ?? '无'} · 草稿 {draftRevision ?? '无'}
+                <span
+                  className="pa-muted pa-mono pa-truncate"
+                  title={`正式版 ${baseRevision ?? '无'} · 草稿 ${draftRevision ?? '无'}`}
+                >
+                  正式版 {formatCompactOnboardingRevision(baseRevision)} · 草稿{' '}
+                  {formatCompactOnboardingRevision(draftRevision)}
                 </span>
               </div>
               <button

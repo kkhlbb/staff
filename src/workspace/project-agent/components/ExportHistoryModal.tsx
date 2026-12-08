@@ -11,7 +11,10 @@ import {
   hasAssemblyRuntimeMethod,
   type AssemblyCadExportFormat,
 } from '../assemblyRuntimeAdapter'
-import type { M2HistoryEntry } from '../m2WorkbenchBridge'
+import {
+  formatRevisionDisplay,
+  type M2HistoryEntry,
+} from '../m2WorkbenchBridge'
 import type { M3FormalVersionItem, M3UncommittedDraftItem } from '../m3WorkbenchBridge'
 import {
   buildLocalFallbackReportContent,
@@ -57,6 +60,18 @@ type DateFilterValue = null | 'all-time' | 'recent' | string // string = YYYY-MM
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
+}
+
+function formatExportRevisionLabel(revision: string): string {
+  const trimmed = revision.trim()
+  if (/^[0-9a-f]{16,}$/i.test(trimmed)) {
+    return trimmed.slice(0, 8)
+  }
+  if (/^v\d+/i.test(trimmed) && trimmed.length <= 16) {
+    return trimmed
+  }
+  const display = formatRevisionDisplay(trimmed)
+  return display.length > 16 ? `${display.slice(0, 12)}…` : display
 }
 
 function toIsoDate(date: Date): string {
@@ -116,7 +131,7 @@ export function buildExportHistoryVersions(params: {
     items.push({
       id: draft.draftRevision,
       revision: draft.draftRevision,
-      title: draft.summary || `未提交草稿 ${draft.draftRevision}`,
+      title: draft.summary || `未提交草稿 ${formatExportRevisionLabel(draft.draftRevision)}`,
       isoDate,
       timeLabel,
       isDraft: true,
@@ -131,7 +146,7 @@ export function buildExportHistoryVersions(params: {
     items.push({
       id: ver.revision,
       revision: ver.revision,
-      title: ver.summary || `正式版本 ${ver.revision}`,
+      title: ver.summary || `正式版本 ${formatExportRevisionLabel(ver.revision)}`,
       isoDate,
       timeLabel,
       isDraft: false,
@@ -147,7 +162,7 @@ export function buildExportHistoryVersions(params: {
     items.push({
       id: entry.revision,
       revision: entry.revision,
-      title: entry.title || entry.detail || `修订 ${entry.revision}`,
+      title: entry.title || entry.detail || `修订 ${formatExportRevisionLabel(entry.revision)}`,
       isoDate,
       timeLabel,
       isDraft: /^draft/i.test(entry.revision),
@@ -914,10 +929,13 @@ export function ExportHistoryModal({
                     data-ver-id={ver.id}
                     data-testid={`export-version-strip-${ver.id}`}
                     data-selected={isSelected ? 'true' : 'false'}
+                    title={ver.revision}
                     className={`pa-em-strip ${isSelected ? 'selected' : ''}`}
                     onClick={() => handlePickVersion(ver.id, false)}
                   >
-                    <span className="pa-em-vtag pa-mono">{ver.revision}</span>
+                    <span className="pa-em-vtag pa-mono" title={ver.revision}>
+                      {formatExportRevisionLabel(ver.revision)}
+                    </span>
                     <span className="pa-em-vinfo">
                       <span className="pa-em-vtitle">{ver.title}</span>
                       <span className="pa-em-vmeta pa-mono">
@@ -950,10 +968,13 @@ export function ExportHistoryModal({
                   type="button"
                   data-testid={`export-version-rail-${ver.id}`}
                   data-selected={isSelected ? 'true' : 'false'}
+                  title={ver.revision}
                   className={`pa-em-rail-item ${isSelected ? 'selected' : ''}`}
                   onClick={() => handlePickVersion(ver.id, true)}
                 >
-                  <span className="pa-em-rail-code pa-mono">{ver.revision}</span>
+                  <span className="pa-em-rail-code pa-mono" title={ver.revision}>
+                    {formatExportRevisionLabel(ver.revision)}
+                  </span>
                   <span className="pa-em-rail-dt pa-mono">{ver.isoDate.slice(5)}</span>
                 </button>
               )
@@ -977,6 +998,7 @@ export function ExportHistoryModal({
               className="pa-em-export-btn"
               data-testid="export-action-dropdown-btn"
               disabled={!selectedVersion || exportingId !== null}
+              title={selectedVersion ? `导出 ${selectedVersion.revision}` : '导出'}
               aria-haspopup="menu"
               aria-expanded={exportDropdownOpen}
               onClick={() => {
@@ -988,7 +1010,7 @@ export function ExportHistoryModal({
                 {exportingId
                   ? '正在导出…'
                   : selectedVersion
-                    ? `导出 ${selectedVersion.revision}`
+                    ? `导出 ${formatExportRevisionLabel(selectedVersion.revision)}`
                     : '导出'}
               </span>
               <span aria-hidden="true">▾</span>

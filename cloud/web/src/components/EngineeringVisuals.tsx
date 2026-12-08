@@ -167,6 +167,33 @@ export function MonteCarloHistogramCard({
     }
   }, [cpk, threeSigmaIntervalMm])
 
+  const histWidth = 280
+  const limitsClose = Math.abs(uslX - lslX) < 48
+  let lslAnchor: 'start' | 'middle' | 'end' =
+    lslX < 34 ? 'start' : lslX > histWidth - 34 ? 'end' : 'middle'
+  let uslAnchor: 'start' | 'middle' | 'end' =
+    uslX > histWidth - 34 ? 'end' : uslX < 34 ? 'start' : 'middle'
+  let lslLabelX = Math.max(4, Math.min(histWidth - 4, lslX))
+  let uslLabelX = Math.max(4, Math.min(histWidth - 4, uslX))
+  if (limitsClose && lslX <= uslX) {
+    if (lslX >= 36 && uslX <= histWidth - 36) {
+      lslAnchor = 'end'
+      uslAnchor = 'start'
+      lslLabelX = Math.max(4, lslX - 3)
+      uslLabelX = Math.min(histWidth - 4, uslX + 3)
+    } else if (lslX < 36) {
+      lslAnchor = 'start'
+      uslAnchor = 'start'
+      lslLabelX = Math.max(4, lslX)
+      uslLabelX = Math.min(histWidth - 28, Math.max(uslX + 3, lslLabelX + 48))
+    } else {
+      lslAnchor = 'end'
+      uslAnchor = 'end'
+      uslLabelX = Math.min(histWidth - 4, uslX)
+      lslLabelX = Math.max(28, Math.min(lslX - 3, uslLabelX - 48))
+    }
+  }
+
   return (
     <div className="cw-commit-box" data-testid="monte-carlo-histogram-card">
       <h2 className="cw-section-title">3D 蒙特卡洛公差分布</h2>
@@ -185,8 +212,12 @@ export function MonteCarloHistogramCard({
         </div>
         <div className="cw-vis-kpi">
           <span className="cw-vis-kpi-label">±3σ 区间 (mm)</span>
-          <span className="cw-vis-kpi-val" style={{ fontSize: 12 }}>
-            [{threeSigmaIntervalMm[0].toFixed(3)}, {threeSigmaIntervalMm[1].toFixed(3)}]
+          <span
+            className="cw-vis-kpi-val"
+            style={{ fontSize: 12, whiteSpace: 'nowrap' }}
+            title={`[${threeSigmaIntervalMm[0].toFixed(3)}, ${threeSigmaIntervalMm[1].toFixed(3)}] mm`}
+          >
+            {threeSigmaIntervalMm[0].toFixed(2)}~{threeSigmaIntervalMm[1].toFixed(2)}
           </span>
         </div>
       </div>
@@ -211,8 +242,8 @@ export function MonteCarloHistogramCard({
         <path d={curvePath} fill="none" stroke="#3b82f6" strokeWidth="1.6" />
         <line x1={lslX} y1="4" x2={lslX} y2="76" stroke="#ef4444" strokeWidth="1.2" strokeDasharray="3 2" />
         <line x1={uslX} y1="4" x2={uslX} y2="76" stroke="#ef4444" strokeWidth="1.2" strokeDasharray="3 2" />
-        <text x={Math.max(12, lslX)} y="86" fill="#ef4444" fontSize="9" textAnchor="middle">LSL</text>
-        <text x={Math.min(268, uslX)} y="86" fill="#ef4444" fontSize="9" textAnchor="middle">USL</text>
+        <text x={lslLabelX.toFixed(1)} y="86" fill="#ef4444" fontSize="9" textAnchor={lslAnchor}>LSL</text>
+        <text x={uslLabelX.toFixed(1)} y="86" fill="#ef4444" fontSize="9" textAnchor={uslAnchor}>USL</text>
       </svg>
     </div>
   )

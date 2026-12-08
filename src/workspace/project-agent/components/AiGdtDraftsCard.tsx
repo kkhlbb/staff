@@ -83,10 +83,11 @@ export function AiGdtDraftsCard({
                     onChange={() => onToggleDraft(draft.id)}
                   />
                   <span className="pa-d-add pa-mono">+ 公差</span>
-                  <span className="pa-mate-draft-title">{draft.featureLabel}</span>
+                  <span className="pa-mate-draft-title pa-truncate" title={draft.featureLabel}>
+                    {draft.featureLabel}
+                  </span>
                 </label>
                 <div className="pa-mate-draft-badges">
-                  <span className="pa-mono pa-d-add">{previewText}</span>
                   <span
                     className="pa-mono pa-muted"
                     aria-label={`置信度 ${draft.confidencePercent}%`}
@@ -97,6 +98,9 @@ export function AiGdtDraftsCard({
                 </div>
               </div>
 
+              <div className="pa-mono pa-d-add pa-sim-fcf-line pa-truncate" title={previewText}>
+                {previewText}
+              </div>
               <p className="pa-mate-draft-rationale">{draft.rationale}</p>
 
               <div className="pa-mate-draft-footer">

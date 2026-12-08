@@ -634,7 +634,13 @@ export function ContextActionPill({
               {countLabel}
             </span>
             <span className="pa-sel-prefix">已选：</span>
-            <div className="pa-context-labels pa-mono" data-testid="selection-breadcrumb">
+            <div
+              className="pa-context-labels pa-mono"
+              data-testid="selection-breadcrumb"
+              title={selectedAssemblyItems
+                .map((item) => formatHumanReadableFeatureLabel(item))
+                .join(' + ')}
+            >
               {selectedAssemblyItems.map((item, idx) => (
                 <span key={item.featureId} className="pa-context-feature-label">
                   {idx > 0 ? <span className="pa-muted"> + </span> : null}
@@ -713,7 +719,11 @@ export function ContextActionPill({
       >
         <div className="pa-sel-left">
           <span className="pa-sel-prefix">已选：</span>
-          <span className="pa-mono" data-testid="selection-breadcrumb">
+          <span
+            className="pa-mono"
+            data-testid="selection-breadcrumb"
+            title={selectedFeature.breadcrumb}
+          >
             {selectedFeature.breadcrumb}
           </span>
           {extraCount > 0 ? (

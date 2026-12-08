@@ -35,8 +35,8 @@ export function DesktopChainView({ snapshot, edit, disabled }: {
     </section>}
     <p>当前会话快照 · 数值单位 mm · 编辑经 stageDraft 提交，不等于正式保存或审查完成。</p>
     <ChainExpression draft={draft} />
-    <div className="desktop-workspace__table-scroll" role="region" aria-label="组成环表横向滚动区域" tabIndex={0}>
-      <table aria-label="组成环表"><thead><tr>{['组成环', '基本尺寸', '下偏差', '上偏差', '方向'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+    <div className="desktop-workspace__table-scroll" role="region" aria-label="组成环表横向滚动区域" tabIndex={0} style={{ overflowX: 'hidden' }}>
+      <table aria-label="组成环表" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}><thead><tr>{['组成环', '基本尺寸', '下偏差', '上偏差', '方向'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{draft.terms.map((term, index) => <tr key={term.id}>
           <th scope="row">{term.symbol} · {term.name}</th>
           {(['nominal', 'lower', 'upper'] as const).map((field, column) => {

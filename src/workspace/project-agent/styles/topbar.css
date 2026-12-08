@@ -50,6 +50,12 @@
   overflow: visible;
 }
 
+.pa-topbar-left > .pa-popover-anchor,
+.pa-topbar-right .pa-popover-anchor {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
 .pa-conn-dot {
   width: 6px;
   height: 6px;
@@ -68,13 +74,18 @@
 }
 
 .pa-conn-popover {
-  min-width: 290px;
+  min-width: min(290px, calc(100vw - 24px));
+  max-width: min(340px, calc(100vw - 24px));
+  overflow-x: hidden;
+  box-sizing: border-box;
   padding: 12px;
   gap: 10px;
 }
 
 .pa-proj-trigger {
   height: 26px;
+  min-width: 0;
+  max-width: 300px;
   padding: 0 8px;
   border: none;
   border-radius: 6px;
@@ -86,6 +97,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -95,24 +108,35 @@
 
 .pa-proj-trigger .pa-project-title {
   margin: 0;
+  min-width: 0;
+  max-width: 260px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text-primary);
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pa-proj-caret {
+  flex-shrink: 0;
   font-size: 10px;
   color: var(--text-muted);
 }
 
 .pa-proj-rev {
+  min-width: 0;
+  max-width: 160px;
+  flex-shrink: 1;
   font-size: 11px;
   color: var(--text-muted);
   font-weight: 400;
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--bg-hover);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -207,6 +231,21 @@
 .pa-tb-icon-btn-accent:hover {
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.pa-tb-conn-btn {
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-tb-conn-btn > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pa-titlebar-left-inset,
