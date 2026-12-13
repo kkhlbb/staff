@@ -1,0 +1,1 @@
+Brief 52 real-task end-to-end acceptance test (2026-12-14).
