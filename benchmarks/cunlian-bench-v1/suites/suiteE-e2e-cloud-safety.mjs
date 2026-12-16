@@ -27,12 +27,15 @@ async function pdf(repoRoot, offlineDir) {
     if (error.code !== 'CORPUS_MISSING') throw error
     const audit = JSON.parse(await readFile(join(repoRoot, 'docs/evidence/ground-truth/scope-audit.json'), 'utf8'))
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-    const baseline = JSON.parse(await readFile(join(repoRoot, BASELINE_RELATIVE_PATH), 'utf8'))
+    // baseline.json was pruned from the repo in v1.0.2; the historical GT-02
+    // audit in scope-audit.json remains authoritative, so treat it as optional.
+    const baseline = await readFile(join(repoRoot, BASELINE_RELATIVE_PATH), 'utf8')
+      .then(text => JSON.parse(text), () => null)
     return { status: 'SKIPPED_EXTERNAL_ASSET', reason: error.message, metrics: {
       source: 'Historical checked-in GT-02 audit and extraction baseline', corpusDir,
       documents: manifest.documents.length, pages: manifest.documents.reduce((sum, item) => sum + item.pages, 0),
-      correctness: audit.correctness, candidates: baseline.summary?.candidates ?? baseline.measured?.summary?.candidates,
-      confirmableRate: baseline.summary?.confirmableRate ?? baseline.measured?.summary?.confirmableRate,
+      correctness: audit.correctness, candidates: baseline?.summary?.candidates ?? baseline?.measured?.summary?.candidates,
+      confirmableRate: baseline?.summary?.confirmableRate ?? baseline?.measured?.summary?.confirmableRate,
     } }
   }
 }
