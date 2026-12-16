@@ -7,8 +7,10 @@
  *
  * 解析只读取页数；文件字节、哈希与容量检查都在写事务之前完成。
  */
-import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+// 使用 legacy build：其内置 core-js 兼容层，覆盖 Node 24.0 等运行时尚未提供
+// 的 ES2025 方法（如 Uint8Array.prototype.toHex、Map.prototype.getOrInsertComputed）。
+import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 // Vitest 的 Node 环境没有可用的 Worker，pdfjs 会自动使用 fake worker；
 // 此时把 workerSrc 设成 Vite 的开发 URL 反而会让 fake worker 解析失败。
