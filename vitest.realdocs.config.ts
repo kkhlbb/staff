@@ -8,7 +8,7 @@ import { defineConfig } from 'vitest/config'
  * - CI 上没有语料时它会以 CORPUS_MISSING 失败（有意如此，不静默跳过），
  *   因此默认套件不包含它，避免无关改动因缺语料变红。
  *
- * 判据见 docs/evidence/real-doc-baseline/README.md。
+ * 判据见 docs/BENCHMARK.md 与 docs/evidence/real-doc-baseline/corpus-manifest.json。
  */
 export default defineConfig({
   test: {
