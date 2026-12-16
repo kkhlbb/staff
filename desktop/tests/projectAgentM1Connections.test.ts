@@ -25,7 +25,14 @@ async function fixture(
   cleanup.push(() => rm(home, { recursive: true, force: true }))
   const appData = path.join(home, 'AppData')
   const bin = path.join(home, 'bin')
-  const service = new M1AgentRegistration({ platform, home, env: { PATH: bin, APPDATA: appData }, runCli })
+  const service = new M1AgentRegistration({
+    platform,
+    home,
+    env: { PATH: bin, APPDATA: appData },
+    runCli,
+    systemPaths: [],
+    systemAppsDir: null,
+  })
   const put = async (file: string, text: string) => {
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, text, { mode: 0o700 })

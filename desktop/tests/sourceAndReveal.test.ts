@@ -7,7 +7,7 @@
  */
 import { promises as fsp } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createHarness, type Harness, type HarnessOptions } from './helpers/a04'
+import { createHarness, failingWriteOps, type Harness, type HarnessOptions } from './helpers/a04'
 import { IPC_CHANNELS } from '../shared/contracts'
 import type {
   ProjectFileSnapshot,
@@ -255,7 +255,8 @@ describe('project:reveal', () => {
   })
 
   it('未落盘会话：path=null 时返回 NOT_FOUND，不调用 reveal', async () => {
-    const harness = await makeHarness()
+    // 新建项目默认自动落盘；注入写入失败使自动落盘退化为 path=null 的未落盘会话。
+    const harness = await makeHarness({ fileOps: failingWriteOps('EACCES') })
     const created = await harness.invoke<ProjectOpenValue>(IPC_CHANNELS.projectNew, {
       name: '尚未保存',
       template: 'empty',

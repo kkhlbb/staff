@@ -22,11 +22,14 @@ import {
   type SafeStorageLike,
 } from '../main/keychain'
 import { ModelConfig } from '../main/modelConfig'
+import { createFakeSecurityRunner } from './helpers/fakeSecurityRunner'
 
 // 真实供应商密钥是 ASCII；`security -w` 对非 ASCII 值会输出十六进制（既有实现特性，不在本单范围）。
 const SECRET = 'sk-platform-seam-key-0001'
 const SERVICE = `com.kkhlbb.cunlian.keystore.test.${process.pid}`
-const LEGACY = new MacKeychainStore(SERVICE)
+const LEGACY = process.platform === 'darwin'
+  ? new MacKeychainStore(SERVICE)
+  : new MacKeychainStore(SERVICE, createFakeSecurityRunner())
 const dirs: string[] = []
 
 afterEach(async () => {

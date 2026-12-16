@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import path from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
@@ -33,7 +34,7 @@ const providerKey = 'fixture-secret-model-key'
 type Endpoint = Awaited<ReturnType<typeof startM1LocalEndpoint>>
 
 async function fixture(packaged = true) {
-  const root = await mkdtemp('/private/tmp/dsh-m1-workbench-')
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-m1-workbench-'))
   cleanup.push(() => rm(root, { recursive: true, force: true }))
   const file = path.join(root, 'Project with spaces.cunlian')
   await writeFile(file, 'formal')
@@ -66,10 +67,10 @@ async function fixture(packaged = true) {
   const handlers = new Map<string, Handler>()
   const { invalidate } = installM1WorkbenchChannels({ handle: (key, handler) => { handlers.set(key, handler) } }, {
     guard, sessionFor, authority, runtime, confirm, endpoint: async () => endpoint,
-    agents: new M1AgentRegistration({ home: root, platform: 'darwin', env: {} }),
+    agents: new M1AgentRegistration({ home: root, platform: 'darwin', env: {}, systemPaths: [], systemAppsDir: null }),
     installInfo() {
       if (!packaged) throw Error('LOCAL_ENDPOINT_UNAVAILABLE')
-      return getLocalAgentInstallInfo(executable, path.resolve(executable, '../../Resources'))
+      return getLocalAgentInstallInfo(executable, path.resolve(executable, '../../Resources'), 'darwin')
     },
     pollMs: 20,
   })

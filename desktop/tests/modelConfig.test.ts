@@ -14,6 +14,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MacKeychainStore, MemoryKeychainStore } from '../main/keychain'
 import { ModelConfig, validateProviderInput } from '../main/modelConfig'
+import { createFakeSecurityRunner } from './helpers/fakeSecurityRunner'
 
 const SECRET = 'sk-config-test-abcdef0123456789'
 const dirs: string[] = []
@@ -96,7 +97,9 @@ describe('V4.0 阶段4：模型配置（密钥零落盘）', () => {
 
   it('MacKeychainStore 经系统 security 真实写入/读取/删除（测试专用 service）', async () => {
     const service = `com.kkhlbb.cunlian.test.${process.pid}`
-    const store = new MacKeychainStore(service)
+    const store = process.platform === 'darwin'
+      ? new MacKeychainStore(service)
+      : new MacKeychainStore(service, createFakeSecurityRunner())
     const account = 'unit-test'
     try {
       expect(await store.read(account)).toBeNull()
