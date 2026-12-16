@@ -55,7 +55,10 @@ test('packaged SHA256SUMS only lists packaged runtime files and verifies cleanly
   assert.match(sums, /  cunlian_occt\.mjs$/m)
   assert.doesNotMatch(sums, /cunlian_occt\.d\.mts/)
   if (process.platform !== 'win32') {
-    const check = spawnSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: original, encoding: 'utf8' })
-    assert.equal(check.status, 0, check.stderr || check.stdout)
+    let check = spawnSync('shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: original, encoding: 'utf8' })
+    if (check.error && check.error.code === 'ENOENT') {
+      check = spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: original, encoding: 'utf8' })
+    }
+    assert.equal(check.status, 0, check.stderr || check.stdout || check.error?.message)
   }
 })
