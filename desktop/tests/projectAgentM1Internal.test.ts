@@ -1,11 +1,13 @@
 import { it, expect } from 'vitest'
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const c = { callerId: 'external', userId: 'u', projectId: 'synthetic', authorizationRef: 'grant', canWrite: true }
 const req = { version: '0.1.0-m0', requestId: 'r', projectId: c.projectId, authorizationRef: 'grant', expectedWriterEpoch: 0 }
 it('serializes competing entries, revokes epochs, shares cuts and recovers receipts', async () => {
-  await fs.mkdir(root, { recursive: true }); const dir = await fs.mkdtemp(root + 'round-')
+  await fs.mkdir(root, { recursive: true }); const dir = await fs.mkdtemp(path.join(root, 'round-'))
   const s = new M1InternalService(dir)
   const both = await Promise.allSettled([s.acquire(c.projectId,c,req),s.acquire(c.projectId,c,req)])
   expect(both.map(x=>x.status)).toEqual(['fulfilled','rejected'])

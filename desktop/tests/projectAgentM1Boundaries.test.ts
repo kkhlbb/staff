@@ -1,11 +1,13 @@
 import { it, expect } from 'vitest'
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const caller = { callerId: 'reader', userId: 'u', projectId: 'synthetic-boundary', authorizationRef: 'grant', canWrite: false }
 async function setup() {
   await fs.mkdir(root, { recursive: true })
-  const directory = await fs.mkdtemp(root + 'boundary-')
+  const directory = await fs.mkdtemp(path.join(root, 'boundary-'))
   return { directory, service: new M1InternalService(directory) }
 }
 it('allows an authorized reader to read context', async () => {
