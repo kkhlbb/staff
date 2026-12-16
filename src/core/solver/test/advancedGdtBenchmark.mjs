@@ -49,9 +49,16 @@ try {
     mates: input.assembly.mates.length, parameters: input.parameters.length, measurements: input.assembly.measurements.length,
     gdt: input.assembly.gdt.length, compliantModels: input.assembly.physics.compliantModels.length, rounds,
   }, null, 2))
+  // Thresholds are wall-clock budgets calibrated on a developer laptop. Shared
+  // CI runners are far slower and noisier, so the budget can be raised via env
+  // (e.g. CUNLIAN_BENCH_BUDGET_SCALE=3 in GitHub Actions). Local default stays strict.
+  const scale = Number(process.env.CUNLIAN_BENCH_BUDGET_SCALE ?? '1')
+  assert.ok(Number.isFinite(scale) && scale > 0, 'CUNLIAN_BENCH_BUDGET_SCALE must be a positive number')
+  const fullBudget = Math.round(2200 * scale)
+  const incrementalBudget = Math.round(350 * scale)
   for (const { full, ...incremental } of rounds) {
-    assert.ok(full < 2200, 'Full round trip exceeded 2200 ms')
-    assert.ok(Object.values(incremental).every(ms => ms < 350), 'Incremental round trip exceeded 350 ms')
+    assert.ok(full < fullBudget, `Full round trip exceeded ${fullBudget} ms`)
+    assert.ok(Object.values(incremental).every(ms => ms < incrementalBudget), `Incremental round trip exceeded ${incrementalBudget} ms`)
   }
 } finally {
   await solver.close()

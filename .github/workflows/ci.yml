@@ -53,6 +53,9 @@ jobs:
           npm run test:step-kernel
 
       - name: Solver native tests & GD&T benchmark
+        env:
+          # 共享 runner 比开发机慢数倍，放宽压测墙钟预算（默认 2200/350 ms，此处 ×3）
+          CUNLIAN_BENCH_BUDGET_SCALE: '3'
         run: |
           node --import ./mcp/register-ts.mjs --test src/core/solver/test/*.node.test.mjs
           node src/core/solver/test/advancedGdtBenchmark.mjs
