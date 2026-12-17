@@ -1,8 +1,10 @@
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { expect, it } from 'vitest'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
 
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const c = { projectId: 'p', userId: 'u', callerId: 'a', authorizationRef: 'first', canWrite: true }
 const other = { ...c, callerId: 'b', canWrite: false }
 const fresh = { ...c, authorizationRef: 'second' }
@@ -11,7 +13,7 @@ const source = { type: 'userInput' }
 const sources = { innerDiameterQ: source, outerDiameterQ: source, lengthQ: source }
 async function setup() {
   await fs.mkdir(root, { recursive: true })
-  const dir = await fs.mkdtemp(root + 'auth-')
+  const dir = await fs.mkdtemp(path.join(root, 'auth-'))
   const service = new M1InternalService(dir)
   const acquire = (caller = c, epoch = 0, takeover = false) => service.acquire('p', caller, {
     version: '0.1.0-m0', requestId: 'r', projectId: 'p', authorizationRef: caller.authorizationRef,

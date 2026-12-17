@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LocalM1Authority } from '../main/project-agent/m1LocalAuthority.ts'
 import { isM1ContextFields } from '../shared/project-agent/m1-fields.ts'
 import { isM1FullEventPage } from '../shared/project-agent/m1-protocol-1915.ts'
 
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const req = { projectId: 'p', requestId: 'r', requestGeneration: 1 }
 const sender = { webContentsId: 1, frameUrl: 'file:///desktop.html', isMainFrame: true }
 async function setup(decision: 'approve' | 'deny' | 'cancel' = 'approve') {
   await fs.mkdir(root, { recursive: true })
-  const dir = await fs.mkdtemp(root + 'identity-')
+  const dir = await fs.mkdtemp(path.join(root, 'identity-'))
   const file = path.join(dir, 'project.cunlian')
   await fs.writeFile(file, 'synthetic project')
   let session = { sessionId: 's', projectId: 'p', path: file, fingerprint: createHash('sha256').update('synthetic project').digest('hex') }

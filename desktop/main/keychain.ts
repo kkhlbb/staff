@@ -37,13 +37,19 @@ export const KEYCHAIN_SERVICE = 'com.kkhlbb.cunlian.model'
 /** 密文文件名（放在 userData 下，不进项目工作区，避免被备份/导出带走）。 */
 export const KEY_FILE_NAME = 'model-key-store.json'
 
-interface RunResult {
+export interface KeychainRunResult {
   code: number
   stdout: string
   stderr: string
 }
 
-function run(file: string, args: string[], stdin?: string): Promise<RunResult> {
+export type KeychainCommandRunner = (
+  file: string,
+  args: string[],
+  stdin?: string,
+) => Promise<KeychainRunResult>
+
+function run(file: string, args: string[], stdin?: string): Promise<KeychainRunResult> {
   return new Promise((resolve) => {
     const child = execFile(file, args, { timeout: 15_000, maxBuffer: 256 * 1024 }, (error, stdout, stderr) => {
       const code = error === null ? 0 : typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : 1
@@ -64,13 +70,15 @@ function quoted(value: string): string {
 /** 旧的 macOS `security` Keychain 实现：现在只作为迁移读取源（以及测试用）。 */
 export class MacKeychainStore implements KeychainStore {
   readonly service: string
+  private readonly runner: KeychainCommandRunner
 
-  constructor(service: string = KEYCHAIN_SERVICE) {
+  constructor(service: string = KEYCHAIN_SERVICE, runner: KeychainCommandRunner = run) {
     this.service = service
+    this.runner = runner
   }
 
   async read(account: string): Promise<string | null> {
-    const result = await run('security', ['find-generic-password', '-s', this.service, '-a', account, '-w'])
+    const result = await this.runner('security', ['find-generic-password', '-s', this.service, '-a', account, '-w'])
     if (result.code !== 0) return null
     const secret = result.stdout.replace(/\n$/u, '')
     return secret === '' ? null : secret
@@ -79,12 +87,12 @@ export class MacKeychainStore implements KeychainStore {
   async write(account: string, secret: string): Promise<void> {
     if (secret === '') throw new Error('KEYCHAIN_EMPTY_SECRET')
     const command = `add-generic-password -U -s ${quoted(this.service)} -a ${quoted(account)} -w ${quoted(secret)}\n`
-    const result = await run('security', ['-i'], command)
+    const result = await this.runner('security', ['-i'], command)
     if (result.code !== 0) throw new Error('KEYCHAIN_WRITE_FAILED')
   }
 
   async remove(account: string): Promise<void> {
-    await run('security', ['delete-generic-password', '-s', this.service, '-a', account])
+    await this.runner('security', ['delete-generic-password', '-s', this.service, '-a', account])
   }
 }
 

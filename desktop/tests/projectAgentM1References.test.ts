@@ -1,13 +1,15 @@
 import { promises as fs } from 'node:fs'
 import { createHash } from 'node:crypto'
+import os from 'node:os'
+import path from 'node:path'
 import { expect, it } from 'vitest'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const caller = { projectId: 'p', callerId: 'c', userId: 'u', authorizationRef: 'a', canWrite: true }
 const input = { type: 'createSpacerDraft', innerDiameterQ: 200000, outerDiameterQ: 320000, lengthQ: 120000 }
 async function setup() {
   await fs.mkdir(root, { recursive: true })
-  const dir = await fs.mkdtemp(root + 'ref-')
+  const dir = await fs.mkdtemp(path.join(root, 'ref-'))
   let fail = false
   const service = new M1InternalService(dir, phase => { if (fail && phase === 'beforeRename') throw Error('injected') })
   const acquire = async (s = service, c = caller) => {

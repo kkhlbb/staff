@@ -8,8 +8,8 @@
  *   不自动打开链接，也不把文件上传到任何服务器。
  * - 加密/损坏/无法创建 canvas 都抛出明确错误；调用方必须把错误显示给用户。
  */
-import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PageViewportLike } from './pdfCoordinates'
 import { PdfInspectError, toPdfInspectError } from './pdfInspect'
 

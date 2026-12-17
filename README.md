@@ -17,7 +17,7 @@
 | **AI 装配配合关系草稿与人机确认闭环** | 基于装配几何特征自动生成配合关系草稿（面接触、同轴、浮动间隙等），经 SE(3) 求解器执行收敛性与欠约束诊断；**零静默改图**——必需条款未通过严禁提交正式版，所有写入授权、接管与正式提交均须人工确认并校验修订指纹（`checksetFingerprint`）。 |
 | **离线工程审计报告（HTML / PDF / CSV / JSON）** | 一键导出四格式自包含离线报告（零外部 CDN/字体依赖），内置 `EvidenceRef` 完整溯源、`appVersion` 版本标识、`projectId`、`revision`、`checksetFingerprint`、确定性随机种子 `seed`、SHA-256 摘要及 GD&T/柔性贡献度图表；桌面 IPC、MCP（`export_simulation_report`）与 Cloud REST 全链路同源一致。 |
 | **工业级严格审查门禁与 AgentArts RAG 知识库** | 内置 7 项带标准条款编号的确定性放行门禁（`evaluate_review_gate`：`GATE-EVID-01`、`GATE-DRAW-01`、`GATE-ASME-01`、`GATE-INTF-01`、`GATE-CPK-01`、`GATE-THERM-01`、`GATE-ISO286-01`），在云端 Web 审阅台（`ReviewPage`）显式展示 `BLOCK`（硬拦截）/ `WARN`（预警）/ `PASS` 清单；配套 4 份单一真源 AgentArts RAG 知识库（[`cloud/agentarts/kb/`](cloud/agentarts/kb/)），支持审签备注 `reviewNote` 自动沉淀 `ragLesson` Markdown 回流知识库。 |
-| **双模部署：桌面端 + 云端 / AgentArts** | **桌面端**：一键检测并配置 Claude Code / Codex / Claude Desktop / Cursor / Windsurf 的 `cunlian-local` stdio MCP 桥接 + 10 家 OpenAI 兼容内置模型 API 预设。<br>**云端 / AgentArts**：支持 **33 个**扁平 Schema Streamable HTTP MCP 工具、4 角色最小权限 ACL、OpenAPI REST、写入租约（Writer Lease）、多温区热-公差耦合（`-40/+20/+85℃`）、ISO 286 工艺成本优化与帕累托多方案对比。 |
+| **双模部署：桌面端 + 云端 / AgentArts** | **桌面端**：一键检测并配置 Claude Code / Antigravity / Codex / DSH / Claude Desktop / Cursor / Windsurf 的 `cunlian-local` stdio MCP 桥接与本地 CLI 对话工作流（自 `v1.2.1` 起桌面 UI 已收敛至本地 Agent CLI + MCP，不再内置模型 API 表单）。<br>**云端 / AgentArts**：支持 **33 个**扁平 Schema Streamable HTTP MCP 工具、4 角色最小权限 ACL、OpenAPI REST、写入租约（Writer Lease）、多温区热-公差耦合（`-40/+20/+85℃`）、ISO 286 工艺成本优化与帕累托多方案对比。 |
 | **旧项目数据兼容** | 完整兼容旧版 `.cunlian` 隔套一维整数 `q`（`1q = 0.0001 mm`）尺寸链项目与安装板任务书项目存档，统一在现代化 M1 双入口工作台内打开与编辑。 |
 
 ---
@@ -26,14 +26,14 @@
 
 完整评测口径、逐项状态、实测缺陷与数据归属见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md)，机器可读逐项指标见 [`docs/benchmarks/cunlian-bench-v1-report.json`](docs/benchmarks/cunlian-bench-v1-report.json)。
 
-- **External 模式总成绩（`v1.0.2`）**：**`25 PASS / 4 FAIL / 4 SKIP`**（共 33 项；较 `v1.0.1` 的 `19 PASS / 10 FAIL / 4 SKIP` 提升 **+6 PASS**，且 `benchmarks/` 目录零改动；冷缓存离线模式 `18 PASS / 1 FAIL / 14 SKIP`）。
+- **External 模式总成绩（最近一次全量外部实测基线：`v1.0.2`，待接入 CI 刷新至 `v1.3.0`）**：**`25 PASS / 4 FAIL / 4 SKIP`**（共 33 项；较 `v1.0.1` 的 `19 PASS / 10 FAIL / 4 SKIP` 提升 **+6 PASS**，冷缓存离线模式 `18 PASS / 1 FAIL / 14 SKIP`）。
 - **测试环境与口径**：产品版本 `1.0.2`（实测源码 SHA `23499df`），Apple M4（10 逻辑核心、16 GiB、macOS arm64、Node `v26.12.1`），固定随机种子 `20261126`，统计仿真 `50,000` 样本。
 
 | 评测套件 | External 结果 (PASS/FAIL/SKIP) | 关键实测指标（严格对照 `cunlian-bench-v1-report.json`） |
 |---|---:|---|
-| **Suite A · NIST STEP 导入与 HLR** | `8 / 4 / 0` | NIST STEP 导入 **`10/10`（100%）**、三视图 HLR 投影 **`10/10`（100%）**；导入耗时 p50 / p95 **`733.82 / 1458.85 ms`**，HLR 耗时 p50 / p95 **`388.18 / 2394.78 ms`**；本地双件 XCAF 夹具（`A3-LOCAL-XCAF`）与 10 轮加载/释放内存门禁（`A5`）均 PASS。 |
-| **Suite B · AI 装配配合草稿与 SE(3) 求解** | `5 / 0 / 1` | Precision **`100%`** / Recall **`100%`** / F1 **`100%`**（`TP/FP/FN = 31/0/0`），求解收敛率 **`100%`**，欠约束分类准确率 **`100%`**，剩余自由度误差全 **`0`**，平均求解耗时 **`2.05 ms`**。 |
-| **Suite C · 公差求解精度与性能（10 类 GD&T）** | `6 / 0 / 0` | 轴向极值误差 **`0 q`**（50k MC vs RSS 相对误差 `0.27%`）；MMC 补偿与共享基准偏移相对误差 `0.0062%`；同轴度/跳动最大相对误差 `0.00028%`（序违例 `0`）；不等轮廓度相对误差 `0.055%`；50,000 样本 3D 全算 **`642.27 ms`**，MMC / RFS 增量 What-If **`3.21 / 2.59 ms`**。 |
+| **Suite A · NIST STEP 导入与 HLR** | `8 / 4 / 0` | NIST STEP 导入 **10/10 (100%)**、三视图 HLR 投影 **10/10 (100%)**；导入耗时 p50 / p95 **`733.82 / 1458.85 ms`**，HLR 耗时 p50 / p95 **`388.18 / 2394.78 ms`**；本地双件 XCAF 夹具（`A3-LOCAL-XCAF`）与 10 轮加载/释放内存门禁（`A5`）均 PASS。 |
+| **Suite B · AI 装配配合草稿与 SE(3) 求解** | `5 / 0 / 1` | Precision **100%** / Recall **100%** / F1 **100%**（`TP/FP/FN = 31/0/0`），求解收敛率 **100%**，欠约束分类准确率 **100%**，剩余自由度误差全 **0**，平均求解耗时 **2.05 ms**。 |
+| **Suite C · 公差求解精度与性能（10 类 GD&T）** | `6 / 0 / 0` | 轴向极值误差 **0 q**（50k MC vs RSS 相对误差 **0.27%**）；MMC 补偿与共享基准偏移相对误差 **0.0062%**；同轴度/跳动最大相对误差 **0.00028%**（序违例 **0**）；不等轮廓度相对误差 **0.055%**；50,000 样本 3D 全算 **642.27 ms**，MMC / RFS 增量 What-If **3.21 / 2.59 ms**。 |
 | **Suite D · 柔性形变仿真与 MIC 矩阵** | `4 / 0 / 1` | 轴向压紧、悬臂/简支梁弯曲、热膨胀/双层热翘曲解析对比最大相对误差 **`< 1e-15`**（轴向 `0`、悬臂梁 `1.25e-16`、热弯曲 `2.54e-16`）；MIC 矩阵最大相对误差 **`0`**，`16×6`（50,000 样本）批处理 **`7.73 ms`**，4 类柔性 + 10 类 GD&T 全耦合 **`874.11 ms`**。 |
 | **Suite E · 离线报告审计与工程安全合规** | `2 / 0 / 2` | `E3` 退化基准 / 非法修饰符 / 写入租约冲突 / 过期指纹提交拦截全 PASS；`E4` 自动化校验覆盖 HTML / CSV / JSON 三格式 `EvidenceRef` 与审计字段 **`3/3`**（产品导出四格式 HTML / PDF / CSV / JSON 均内置 `EvidenceRef` 与 `appVersion`），12 条报告结论按种子精确复现零偏差。 |
 
@@ -41,7 +41,7 @@
 > - **4 项 FAIL（`A3-FTC-07/08/09/10`）**：NIST 官方这 4 个 FTC STEP 源文件本身为单零件文件（`assemblyOccurrences = 0`），不满足多件装配门禁 `≥ 2` occurrence 的阈值；4 个文件均已成功导入实体并完成三视图投影（NIST 导入 `10/10`、投影 `10/10`），属外部测试数据特性而非导入失败，本地双件 XCAF 夹具（`A3-LOCAL-XCAF`）已 PASS。
 > - **4 项 SKIP**：`B-FUSION360`（缺少符合许可且带固定校验和的研究子集）、`D4`（四角夹紧单调性已执行，缺 CalculiX 与独立参考位移场）、`E1`（缺 6 份外部真 PDF，不以历史数据顶替）、`E2`（关闭 `FEATURE_3D_ASSEMBLY_M1` 时云端按预期返回 `FEATURE_DISABLED`，开启态数值零偏差）。
 
-**本地一行复现**（需 Node.js 20+）：
+**本地一行复现**（需 Node.js 24+）：
 
 ```bash
 # External 模式（自动下载并按 SHA-256 校验 NIST 样本）
@@ -59,10 +59,10 @@ npm run bench:v1 -- --out /tmp/cunlian-bench-v1-offline.json
 
 | 评测维度 | 对标权威 Benchmark | 实测状态 | 耗时 | 关键实测指标（对照 `benchmarks/asme-suite/reports/latest.json`） |
 |---|---|:---:|---:|---|
-| **1. GD&T 与工程图合规** | **NIST MBE PMI**（ASME Y14.5 / Y14.3） | **PASS** | `172.62 ms` | STEP 校准解析 **`100%`**；ASME Y14.3/Y14.5/Y14.2 DXF 2000 五项合规 **`100%`**（第三角符号、独立 `HIDDEN` 虚线层、`2:1` 线宽 `370=50/25`、`GDT` 框格、`SECTION` 剖面线）；ISO 286 公差重分配 **`Cpk = 1.33`** |
-| **2. 2D 工程图 ↔ 3D 模型** | **CADGenBench**（第三角多视图 ↔ STEP） | **PASS** | `32.55 ms` | 3 组参数化 3D 变体几何有效性 **`100%`**，改图回环尺寸保真度 **`100%`**，综合 **`CAD Score = 100`** |
-| **3. 多零件 3D 装配与多物理场** | **Fusion 360 Gallery Assembly** | **PASS** | `29.88 ms` | 3 零件装配 STEP 解析 **`100%`**，装配体包围盒干涉配对全检（`3` 对），`-40 / +20 / +85℃` 多温区热耦合最劣工况 **`Cpk = 1.7002`**，成本-良率帕累托前沿 **`2`** 个非支配解 |
-| **4. 机械蓝图读图与防幻觉** | **MechVQA** | **PASS** | `16.57 ms` | 生产提取器字段召回率 **`100%`**（3/3 候选组），空白/缺参图纸幻觉候选 **`0`**（**零幻觉率 `100%`**） |
+| **1. GD&T 与工程图合规** | **NIST MBE PMI**（ASME Y14.5 / Y14.3） | **PASS** | `172.62 ms` | STEP 校准解析 **100%**；ASME Y14.3/Y14.5/Y14.2 DXF 2000 五项合规 **100%**（第三角符号、独立 `HIDDEN` 虚线层、`2:1` 线宽 `370=50/25`、`GDT` 框格、`SECTION` 剖面线）；ISO 286 公差重分配 **Cpk = 1.33** |
+| **2. 2D 工程图 ↔ 3D 模型** | **CADGenBench**（第三角多视图 ↔ STEP） | **PASS** | `32.55 ms` | 3 组参数化 3D 变体几何有效性 **100%**，改图回环尺寸保真度 **100%**，综合 **CAD Score = 100** |
+| **3. 多零件 3D 装配与多物理场** | **Fusion 360 Gallery Assembly** | **PASS** | `29.88 ms` | 3 零件装配 STEP 解析 **100%**，装配体包围盒干涉配对全检（3 对），`-40 / +20 / +85℃` 多温区热耦合最劣工况 **Cpk = 1.7002**，成本-良率帕累托前沿 **2** 个非支配解 |
+| **4. 机械蓝图读图与防幻觉** | **MechVQA** | **PASS** | `16.57 ms` | 生产提取器字段召回率 **100%**（3/3 候选组），空白/缺参图纸幻觉候选 **0**（**零幻觉率 100%**） |
 
 ```bash
 # 一键运行 4 维度 ASME 离线基准并刷新 latest.json / latest.md
@@ -110,11 +110,15 @@ npm run bench:asme:external
 
 ## 五、本地验证与构建
 
-需要 Node.js 20+（推荐 22+）。
+需要 Node.js 24+。
 
 ```bash
 npm ci
 
+# 一键运行 CI 核心静态检查、合规门禁与全部单元/桌面/MCP/云端/STEP 测试
+npm run check:ci
+
+# 或按模块分步运行：
 # 代码、类型与 LGPL 2.1 / XCAF 合规门禁
 npm run lint
 npm run typecheck
@@ -145,7 +149,7 @@ npm run package:desktop -- --platform=win32 --arch=x64  # Windows x64
 
 - 几何构形、STEP XCAF 导入/导出、二维投影、10 类 GD&T 与柔性装配仿真、HTML/PDF/CSV/JSON 报告与 SVG/DXF 渲染全部在**本机完成，不联网**。
 - 项目存档保存在你指定的 `.cunlian` 文件（ZIP：项目数据、来源附件与 MIC 矩阵原始字节、版本、事件日志与快照）。
-- 唯一外发网络请求为你主动配置的模型 API 或自托管云端实例；密钥经 Electron `safeStorage` / 系统钥匙串加密保存，明文不落盘。
+- 唯一外发网络请求来自你主动调用的本地 Agent CLI 工具或自托管云端实例；凭据经系统钥匙串 / Electron `safeStorage` 加密保存，明文不落盘。
 
 ---
 

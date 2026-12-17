@@ -6,6 +6,15 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const good = { innerDiameter: 200000, outerDiameter: 320000, length: 120000 }
+
+async function waitForStepTimer(job: Promise<unknown>, timeoutMs = 15_000): Promise<void> {
+  let settled = false
+  void job.then(() => { settled = true }, () => { settled = true })
+  const deadline = process.hrtime.bigint() + BigInt(timeoutMs) * 1_000_000n
+  while (vi.getTimerCount() === 0 && !settled && process.hrtime.bigint() < deadline) {
+    await nextTurn()
+  }
+}
 describe('fixed low-level STEP worker', () => {
   it('rejects malformed and unsupported geometry without normalization', async () => {
     for (const input of [null, {}, { ...good, extra: 1 }, { ...good, length: NaN }, { ...good, length: 1.5 }, { ...good, innerDiameter: 0 }, { ...good, outerDiameter: 200000 }, { ...good, length: 1 }, { ...good, length: 10000000001 }]) {
@@ -23,7 +32,7 @@ describe('fixed low-level STEP worker', () => {
     try {
       const job = generateStep(good, { signal: controller.signal })
       const assertion = expect(job).rejects.toThrow('STEP_CANCELLED')
-      for (let turn = 0; vi.getTimerCount() === 0 && turn < 10000; turn++) await nextTurn()
+      await waitForStepTimer(job)
       expect(vi.getTimerCount()).toBe(1)
       controller.abort()
       await assertion
@@ -40,7 +49,7 @@ describe('fixed low-level STEP worker', () => {
       const job = generateStep(good)
       const assertion = expect(job).rejects.toThrow('STEP_TIMEOUT')
       await expect(generateStep(good)).rejects.toThrow('STEP_BUSY')
-      for (let turn = 0; vi.getTimerCount() === 0 && turn < 10000; turn++) await nextTurn()
+      await waitForStepTimer(job)
       expect(vi.getTimerCount()).toBe(1)
       await vi.advanceTimersByTimeAsync(30000)
       await assertion

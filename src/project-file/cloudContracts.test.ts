@@ -35,8 +35,17 @@ const resolve = (value: unknown): unknown => {
 
 describe('Cloud contract freeze', () => {
   it('publishes the same five stdio tool names and input schemas and ten local bridge operations', () => {
+    // 云端 /mcp 冻结 15 个工具（5 个通用只读 + 10 个旧版本地桥接操作）。
+    // create_project / describe_project / stage_change 是本地桌面桥接新增的
+    // 任意路径工具，不进入云端契约（其中 describe_project 仍属于前 5 个通用工具）。
+    const localPathOnlyOperations = new Set(['create_project', 'describe_project', 'stage_change'])
+    for (const name of localPathOnlyOperations) {
+      expect(M1_LOCAL_OPERATIONS).toContain(name)
+    }
     expect(mcp.tools.slice(0, TOOLS.length).map(tool => tool.name)).toEqual(TOOLS.map(tool => tool.definition.name))
-    expect(mcp.tools.slice(TOOLS.length).map(tool => tool.name).sort()).toEqual([...M1_LOCAL_OPERATIONS].sort())
+    expect(mcp.tools.slice(TOOLS.length).map(tool => tool.name).sort()).toEqual(
+      M1_LOCAL_OPERATIONS.filter(name => !localPathOnlyOperations.has(name)).sort(),
+    )
     for (const [index, tool] of TOOLS.entries()) {
       expect(mcp.tools[index].inputSchema).toEqual(tool.definition.inputSchema)
     }

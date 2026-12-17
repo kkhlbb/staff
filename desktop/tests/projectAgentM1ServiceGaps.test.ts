@@ -1,12 +1,14 @@
 import { it, expect } from 'vitest'
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { M1InternalService } from '../main/project-agent/m1InternalService'
-const root = '/Users/aston/DSH/tmp/cunlian-agent-refactor/isolated-2018-m1-binding-identity/tmp/'
+const root = path.join(os.tmpdir(), 'cunlian-m1-tests')
 const c = { callerId: 'c', userId: 'u', projectId: 'synthetic-gap', authorizationRef: 'a', canWrite: true }
 const request = { version: '0.1.0-m0', requestId: 'r', projectId: c.projectId, authorizationRef: 'a', expectedWriterEpoch: 0 }
 async function setup(fault?: (phase: string) => void) {
   await fs.mkdir(root, { recursive: true })
-  const dir = await fs.mkdtemp(root + 'gap-')
+  const dir = await fs.mkdtemp(path.join(root, 'gap-'))
   const service = new M1InternalService(dir, fault)
   return { dir, service, token: await service.acquire(c.projectId, c, request) }
 }

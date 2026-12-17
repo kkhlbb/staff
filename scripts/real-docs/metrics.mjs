@@ -513,8 +513,10 @@ export async function measureCorpus({
   unitAttestation = null,
 }) {
   const manifest = loadManifest(manifestPath)
-  const groundTruth = JSON.parse(readFileSync(new URL('../../docs/evidence/ground-truth/gt-02.json', import.meta.url), 'utf8')).entries
+  // Missing external corpus must surface as CORPUS_MISSING (callers convert it
+  // into SKIPPED_EXTERNAL_ASSET) before we try to read the external GT-02 asset.
   const verified = verifyCorpus(manifest, corpusDir)
+  const groundTruth = JSON.parse(readFileSync(new URL('../../docs/evidence/ground-truth/gt-02.json', import.meta.url), 'utf8')).entries
   const modules = await loadExtraction()
   const rules = {
     extractorVersion: modules.EXTRACTOR_VERSION,

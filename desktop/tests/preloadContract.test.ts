@@ -116,14 +116,24 @@ const ADDED_FUNCTIONS = [
 describe('B2/C preload 契约', () => {
   const source = readFileSync(PRELOAD, 'utf8')
 
-  it('原有 18 个函数仍在 api 对象中，B2/C 只允许新增具体函数', () => {
+  it('原有 18 个函数仍在 api 对象中，B2/C 只允许新增具体函数', async () => {
     for (const name of [...LEGACY_FUNCTIONS, ...ADDED_FUNCTIONS]) {
       expect(source).toContain(`\n  ${name}:`)
     }
-    // 除上述具体函数外，不得暴露通用 invoke/send/on 转义口。
-    const apiBlock = source.slice(source.indexOf('const api: CunlianApi = {'), source.indexOf('contextBridge.exposeInMainWorld'))
-    const keys = [...apiBlock.matchAll(/^ {2}([A-Za-z][A-Za-z0-9]*):/gm)].map((match) => match[1])
+    // 校验实际暴露给 renderer 的 window.cunlian 精确键集合，且不得暴露通用 invoke/send/on 转义口。
+    await import('../preload/index')
+    const api = electron.getApi()
+    const keys = Object.keys(api)
     expect(keys.sort()).toEqual([...LEGACY_FUNCTIONS, ...ADDED_FUNCTIONS].sort())
+    for (const name of [...LEGACY_FUNCTIONS, ...ADDED_FUNCTIONS]) {
+      expect(typeof api[name]).toBe('function')
+    }
+    expect('invoke' in api).toBe(false)
+    expect('send' in api).toBe(false)
+    expect('on' in api).toBe(false)
+    const apiStart = source.indexOf('const api = {')
+    const apiBlock = source.slice(apiStart, source.indexOf('contextBridge.exposeInMainWorld'))
+    expect(apiStart).toBeGreaterThan(-1)
     expect(apiBlock).not.toMatch(/^ {2}(invoke|send|on):/m)
   })
 
@@ -137,9 +147,18 @@ describe('B2/C preload 契约', () => {
     expect(source.match(/IPC_CHANNELS\.sourceRead/g) ?? []).toHaveLength(1)
   })
 
-  it('STEP uses dedicated export/cancel channels, not current drawing export', () => {
-    expect(source).toMatch(/stepExport:.*IPC_CHANNELS\.stepExport, request/)
-    expect(source).toMatch(/stepCancel:.*IPC_CHANNELS\.stepCancel, request/)
+  it('STEP uses dedicated export/cancel channels, not current drawing export', async () => {
+    expect(source).toMatch(/stepExport:\s*IPC_CHANNELS\.stepExport\b/)
+    expect(source).toMatch(/stepCancel:\s*IPC_CHANNELS\.stepCancel\b/)
+    await import('../preload/index')
+    const api = electron.getApi()
+    const exportReq = { sessionId: 's1' }
+    const cancelReq = { requestId: 'r1' }
+    electron.invoke.mockResolvedValue({ ok: true, value: null })
+    await api.stepExport(exportReq as never)
+    expect(electron.invoke).toHaveBeenLastCalledWith(ipc.stepExport, exportReq)
+    await api.stepCancel(cancelReq as never)
+    expect(electron.invoke).toHaveBeenLastCalledWith(ipc.stepCancel, cancelReq)
   })
 })
 

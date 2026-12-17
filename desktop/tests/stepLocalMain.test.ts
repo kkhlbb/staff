@@ -5,6 +5,15 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { behaviorModifiedWasm } from './narrowWasmFixture'
+
+async function waitForStepTimer(job: Promise<unknown>, timeoutMs = 15_000): Promise<void> {
+  let settled = false
+  void job.then(() => { settled = true }, () => { settled = true })
+  const deadline = process.hrtime.bigint() + BigInt(timeoutMs) * 1_000_000n
+  while (vi.getTimerCount() === 0 && !settled && process.hrtime.bigint() < deadline) {
+    await nextTurn()
+  }
+}
 it('captures launch consent, reads only selected bytes, isolates worker, and never bypasses packaged default guards', async () => {
   const root = mkdtempSync(path.join(process.cwd(), 'node_modules/.cache/local-main-'))
   const bytes = behaviorModifiedWasm()
@@ -35,7 +44,7 @@ it('captures launch consent, reads only selected bytes, isolates worker, and nev
         const job = generateStep(input, { signal: controller.signal })
         const rejected = expect(job).rejects.toThrow(mode === 'cancel' ? 'STEP_CANCELLED' : 'STEP_TIMEOUT')
         await expect(generateStep(input)).rejects.toThrow('STEP_BUSY')
-        for (let turn = 0; vi.getTimerCount() === 0 && turn < 10000; turn++) await nextTurn()
+        await waitForStepTimer(job)
         expect(vi.getTimerCount()).toBe(1)
         if (mode === 'cancel') controller.abort(); else await vi.advanceTimersByTimeAsync(30000)
         await rejected

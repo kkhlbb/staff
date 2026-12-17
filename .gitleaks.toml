@@ -1,0 +1,20 @@
+# Gitleaks configuration for kkhlbb/staff (Cunlian).
+# Extends the default ruleset so real credential patterns stay fully covered.
+# The allowlist only suppresses known *test/benchmark fixture* identifiers that
+# trip the generic-api-key heuristic; none of them are real secrets.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Non-secret test/benchmark fixture placeholders"
+regexes = [
+  '''blob-mechvqa-\d''',
+  '''bench02-datum''',
+  '''AKTEST\d{10}''',
+  '''SKTEST\d{10}SECRET''',
+  '''approval-secret-123456''',
+  '''intent-[0-9a-f]{16}''',
+  '''mcp-blob-[0-9a-f]{40}''',
+  '''blob-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''',
+]

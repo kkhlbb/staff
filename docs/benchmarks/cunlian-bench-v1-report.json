@@ -13,8 +13,8 @@
     "node": "v26.12.1"
   },
   "options": {
-    "repoRoot": "/Users/aston/DSH/wt/cunlian-v102-release/",
-    "cacheDir": "/Users/aston/DSH/wt/cunlian-v102-release/.cache/benchmarks",
+    "repoRoot": "<HOME>/DSH/wt/cunlian-v102-release/",
+    "cacheDir": "<HOME>/DSH/wt/cunlian-v102-release/.cache/benchmarks",
     "allowExternal": true,
     "offlineDir": null,
     "seed": 20261126,
@@ -2521,7 +2521,7 @@
           },
           "metrics": {
             "source": "Historical checked-in GT-02 audit and extraction baseline",
-            "corpusDir": "/Users/aston/DSH/tmp/cunlian-v36/real-docs",
+            "corpusDir": "<HOME>/DSH/tmp/cunlian-v36/real-docs",
             "documents": 6,
             "pages": 269,
             "correctness": {
@@ -2547,7 +2547,7 @@
             "confirmableRate": 0.414286
           },
           "status": "SKIPPED_EXTERNAL_ASSET",
-          "reason": "语料校验失败（/Users/aston/DSH/tmp/cunlian-v36/real-docs）：\nMISSING r1-assembly-course.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r1-assembly-course.pdf）\nMISSING r2-tolerance-domain.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r2-tolerance-domain.pdf）\nMISSING r3-rv-3dcs.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r3-rv-3dcs.pdf）\nMISSING r4-mtt1097.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r4-mtt1097.pdf）\nMISSING r5-tolerance-analysis.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r5-tolerance-analysis.pdf）\nMISSING r6-segments-assembly.pdf（期望在 /Users/aston/DSH/tmp/cunlian-v36/real-docs/r6-segments-assembly.pdf）\n本任务不允许静默跳过或用别的文件顶替；请按 README 获取这 6 份并放在 REAL_DOC_CORPUS 目录。",
+          "reason": "语料校验失败（<HOME>/DSH/tmp/cunlian-v36/real-docs）：\nMISSING r1-assembly-course.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r1-assembly-course.pdf）\nMISSING r2-tolerance-domain.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r2-tolerance-domain.pdf）\nMISSING r3-rv-3dcs.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r3-rv-3dcs.pdf）\nMISSING r4-mtt1097.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r4-mtt1097.pdf）\nMISSING r5-tolerance-analysis.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r5-tolerance-analysis.pdf）\nMISSING r6-segments-assembly.pdf（期望在 <HOME>/DSH/tmp/cunlian-v36/real-docs/r6-segments-assembly.pdf）\n本任务不允许静默跳过或用别的文件顶替；请按 README 获取这 6 份并放在 REAL_DOC_CORPUS 目录。",
           "durationMs": 2.4636670000036247
         },
         {

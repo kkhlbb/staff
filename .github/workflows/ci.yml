@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout (full history required by evidenceRepro.test.ts)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Static checks (lint & typecheck)
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run typecheck:desktop
+
+      - name: OCCT LGPL-2.1 & SBOM release gate
+        run: |
+          npm run check:release:step
+          npm run test:step-license
+
+      - name: Core unit & renderer tests
+        run: npx vitest run --pool=forks --maxWorkers=1
+
+      - name: Desktop, MCP, Cloud & STEP kernel tests
+        run: |
+          npm run test:desktop
+          npm run test:mcp
+          npm run test:cloud
+          npm run test:step-kernel
+
+      - name: Solver native tests & GD&T benchmark
+        env:
+          # 共享 runner 比开发机慢数倍，放宽压测墙钟预算（默认 2200/350 ms，此处 ×3）
+          CUNLIAN_BENCH_BUDGET_SCALE: '3'
+        run: |
+          node --import ./mcp/register-ts.mjs --test src/core/solver/test/*.node.test.mjs
+          node src/core/solver/test/advancedGdtBenchmark.mjs
+
+      - name: Cloud dual-state smoke test
+        run: npm run cloud:smoke
+
+      - name: Production builds (Web & Cloud Web)
+        run: |
+          npm run build
+          npx vite build --config cloud/web/vite.config.ts
+
+      - name: ASME 4-dimension offline benchmark (blocking gate)
+        run: npm run bench:asme -- --out-dir /tmp/cunlian-ci-asme
+
+      - name: Cunlian-Bench v1 core suites B/C/D/E (blocking gate)
+        run: npm run bench:v1 -- --suite B,C,D,E --out /tmp/cunlian-ci-bench-v1-bcde.json
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-benchmark-reports
+          path: |
+            /tmp/cunlian-ci-asme/
+            /tmp/cunlian-ci-bench-v1-bcde.json
+          retention-days: 14

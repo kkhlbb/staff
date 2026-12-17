@@ -7,7 +7,7 @@
       "type": "application",
       "bom-ref": "cunlian",
       "name": "\u5bf8\u94fe unified OCCT + XCAF WASM integration",
-      "version": "0.6.0-beta",
+      "version": "1.3.0",
       "licenses": [
         {
           "license": {

@@ -18,6 +18,8 @@ type Locations = {
   home: string
   env: NodeJS.ProcessEnv
   runCli?: (file: string, args: string[]) => Promise<unknown>
+  systemPaths?: readonly string[]
+  systemAppsDir?: string | null
 }
 type Agent = { id: M1LocalAgentId; name: string; configPath: string | null; cli?: string; detected: boolean }
 
@@ -89,9 +91,13 @@ export class M1AgentRegistration {
       .map(dir => dir.replace(/^"(.*)"$/u, '$1')).filter(dir => path.isAbsolute(dir))
     const cli = async (name: string) => {
       const file = win ? name + '.exe' : name
-      const candidates = [...dirs, join(home, '.local', 'bin'), join(home, 'bin'),
-        ...(win ? [join(roaming, 'npm'), join(local, 'Programs', name)] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']),
-      ].map(dir => join(dir, file))
+      const fallbackDirs = this.locations.systemPaths !== undefined
+        ? [...this.locations.systemPaths]
+        : win
+          ? [join(roaming, 'npm'), join(local, 'Programs', name)]
+          : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+      const candidates = [...dirs, join(home, '.local', 'bin'), join(home, 'bin'), ...fallbackDirs]
+        .map(dir => join(dir, file))
       const found = await Promise.all(candidates.map(candidate => exists(candidate, true)))
       return candidates.find((_, index) => found[index])
     }
@@ -104,7 +110,10 @@ export class M1AgentRegistration {
       exists(dshHomeBin, true),
     ])
     const dshRun = dshCli ?? (dshHomeBinExists ? dshHomeBin : undefined)
-    const macApps = (name: string) => [join('/Applications', name + '.app'), join(home, 'Applications', name + '.app')]
+    const macApps = (name: string) => [
+      ...(this.locations.systemAppsDir === null ? [] : [join(this.locations.systemAppsDir ?? '/Applications', name + '.app')]),
+      join(home, 'Applications', name + '.app'),
+    ]
     const agents = [
       { id: 'claude-code', name: 'Claude Code', cli: claude, configPath: join(home, '.claude.json'),
         apps: win ? [...dirs, join(roaming, 'npm')].map(dir => join(dir, 'claude.cmd')) : [] },

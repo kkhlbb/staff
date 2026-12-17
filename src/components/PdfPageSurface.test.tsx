@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRef, useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { getDocument } from 'pdfjs-dist'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildSyntheticPdf } from '../test/pdfFixtures'
 import {

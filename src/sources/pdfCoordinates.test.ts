@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { getDocument } from 'pdfjs-dist'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildSyntheticPdf } from '../test/pdfFixtures'
 import {

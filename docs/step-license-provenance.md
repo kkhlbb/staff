@@ -1,6 +1,6 @@
-# 统一 OCCT 7.8.1 WASM 内核：来源溯源、许可义务与发布门禁（`v1.2.1`）
+# 统一 OCCT 7.8.1 WASM 内核：来源溯源、许可义务与发布门禁（`v1.3.0`）
 
-本文件记录寸链 `v1.2.1` 所打包的统一 **OCCT 7.8.1 XCAF WASM** 运行时资产的来源溯源、许可边界与自动化发布门禁。历史 `replicad-opencascadejs` 与 `step-narrow-v1` 过渡期文档已归档至 Git 标签 `archive/pre-cleanup-v1.0.2`。
+本文件记录寸链 `v1.3.0` 所打包的统一 **OCCT 7.8.1 XCAF WASM** 运行时资产的来源溯源、许可边界与自动化发布门禁。历史 `replicad-opencascadejs` 与 `step-narrow-v1` 过渡期文档已归档至 Git 标签 `archive/pre-cleanup-v1.0.2`。
 
 ## 一、运行资产字节身份（已闭环）
 
@@ -23,7 +23,7 @@
 
 - **应用代码**：MIT（见根目录 `LICENSE`）。
 - **OCCT 7.8.1**：LGPL-2.1-only + OCCT LGPL Exception（完整原文见 `vendor/occt-unified/LICENSE_LGPL_21.txt` 与 `vendor/occt-unified/OCCT_LGPL_EXCEPTION.txt`）。OCCT Exception 仅覆盖头文件中的模板/内联实例化，不免除整个库的 LGPL-2.1 条款。
-- **Emscripten 运行时与传递组件**：musl、libc++/libc++abi、libunwind、compiler-rt、dlmalloc、David Gay `strtod` 等原始许可文本完整随包保留于 `licenses/STEP-NARROW-RUNTIME-NOTICES.txt`、`licenses/STEP-TRANSITIVE-NOTICES.txt` 与 `licenses/STEP-CANDIDATE-LICENSES.txt`，不统称为 MIT。
+- **Emscripten 运行时与传递组件**：musl、libc++/libc++abi、libunwind、compiler-rt、dlmalloc、David Gay `strtod` 等原始许可文本完整随包保留于 `licenses/STEP-NARROW-RUNTIME-NOTICES.txt`、`licenses/STEP-TRANSITIVE-NOTICES.txt` 与 `licenses/STEP-CANDIDATE-LICENSES.txt`，不统称为 MIT。说明：`scripts/occt-wasm-build/build.sh` 已显式传入 `-DUSE_FREETYPE=OFF`，实际编译产物未链接 FreeType，`STEP-CANDIDATE-LICENSES.txt` 仅保守保留上游源码通知。
 - **Electron / Chromium 与前端运行时**：完整许可汇总保留于 `licenses/APP-RUNTIME-NOTICES.txt`、`licenses/RELEASE-SUPPLEMENTAL-NOTICES.txt`、`licenses/ELECTRON-LICENSE.txt` 与 `licenses/ELECTRON-CHROMIUM-LICENSES.html`。
 
 ## 四、LGPL-2.1 义务与可机器校验门禁

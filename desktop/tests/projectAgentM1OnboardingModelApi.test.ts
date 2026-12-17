@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,7 +58,7 @@ function createStubFetch() {
 }
 
 async function createOnboardingFixture(options: { bindSession?: boolean } = {}) {
-  const root = await mkdtemp('/private/tmp/dsh-m1-onboarding-')
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-m1-onboarding-'))
   cleanup.push(() => rm(root, { recursive: true, force: true }))
   const file = path.join(root, 'template.cunlian')
   await writeFile(file, 'formal')
@@ -102,7 +103,7 @@ async function createOnboardingFixture(options: { bindSession?: boolean } = {}) 
       runtime,
       confirm: async () => 'approve',
       endpoint: async () => undefined,
-      agents: new M1AgentRegistration({ home: root, platform: 'darwin', env: {} }),
+      agents: new M1AgentRegistration({ home: root, platform: 'darwin', env: {}, systemPaths: [], systemAppsDir: null }),
       installInfo: () => { throw Error('LOCAL_ENDPOINT_UNAVAILABLE') },
       fetchImpl,
     },

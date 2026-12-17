@@ -2,6 +2,26 @@
 
 All notable changes to **寸链 (Cunlian)** are documented in this file.
 
+## v1.3.0 - 2026-12-05 (with post-tag main updates through 2026-12-08)
+
+3D Cloud/AgentArts MCP expansion, ASME Y14 drawing & 4-dimension benchmark suite, thermal/ISO 286/Pareto optimization, strict 7-rule `reviewGate` & AgentArts RAG KB, structural preload/bridge/template refactors, and native CAD workbench UI overhaul.
+
+### Added
+- **Cloud / AgentArts 3D MCP & Deployment (`cloud/server/safeFetch.mjs`, `obsStorage.mjs`, `cloud/deploy/ecs-setup.sh`)**: Aligned 3D assembly MCP tools (`cloud/contracts/mcp-assembly-3d-tools.json`), added SSRF-safe dual input fetching, OBS storage adapter, and AgentArts ECS deployment scripts.
+- **3D Interference Check, Thermal-Tolerance Coupling, ISO 286 & Pareto Optimization (`src/core/geometry/interferenceCheck.mjs`, `src/core/solver/toleranceOptimizer.mjs`)**: Added assembly bounding-box/interference checks, multi-temperature thermal-tolerance coupling (`-40/+20/+85℃`), ISO 286 tolerance reallocation, and cost-yield Pareto frontier analysis.
+- **ASME Y14 Drawing Export & 4-Dimension Benchmark Suite (`src/drawing/asmeDrawing.ts`, `benchmarks/asme-suite/`)**: Added ASME Y14.3/Y14.5/Y14.2 third-angle DXF 2000 & SVG drawing export and the automated 4-dimension ASME benchmark suite (`npm run bench:asme` / `bench:asme:external`).
+- **Strict Review Gate & AgentArts RAG Knowledge Base (`src/core/solver/reviewGate.mjs`, `cloud/agentarts/kb/`, post-tag `a928f7b`)**: Added 7 deterministic release gate rules (`GATE-EVID-01`..`GATE-ISO286-01`), 4 single-source-of-truth RAG knowledge-base documents, and review-note feedback capture in Cloud Web `ReviewPage`.
+- **Cloud Web Console & Engineering Visuals (`cloud/web/src/ConsolePage.tsx`, `EngineeringVisuals.tsx`, `IndustrialBootSplash.tsx`)**: Added interactive cloud console, engineering charts, and industrial CAD motion/splash polish.
+
+### Changed
+- **Preload IPC, Bridge & Template Modularization (`566df4d`, `4e7826c`, `5710974`)**: Replaced hand-written preload IPC wrappers with declarative channel tables and unified `subscribeScoped`; extracted shared `bridgeProbe` and `modelProviderPresets`; isolated builtin mounting-plate and shaft-spacer demo templates into a declarative `templatePlugins` registry.
+- **Native CAD Workbench UI Overhaul (`cfc7b50`, `932b526`, post-tag)**: Enforced text containment across panels/overlays, eliminated horizontal scrollbars, de-webified desktop CAD modals and inspectors, and transformed Cloud Web into a native 2-pane workbench.
+
+### Removed
+- **Legacy Module Pruning (`7a39919`)**: Removed unreachable legacy agent-tools, table-import, and old Three.js scene modules.
+
+---
+
 ## v1.2.1 - 2026-12-01
 
 Zero-demo empty projects, end-to-end 3D persistence & solver alignment, auto-saved new `.cunlian` drafts, unified CLI-first MCP with `import_step` & build-gate verification, V4.0 dead-code removal, and giant frontend component splits.
